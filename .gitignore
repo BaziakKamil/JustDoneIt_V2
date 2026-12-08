@@ -1,0 +1,29 @@
+# Secrets and local config
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.keystore
+application-local.*
+secrets/
+
+# Build
+backend/build/
+backend/target/
+.gradle/
+*.class
+*.log
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Android / iOS
+android/build/
+android/local.properties
+ios/build/
+ios/Pods/
+xcuserdata/
