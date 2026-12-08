@@ -4,18 +4,15 @@ import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
-import jakarta.persistence.Id
-import jakarta.persistence.PreUpdate
 import jakarta.persistence.Table
+import pl.justdoneit.shared.BaseUuidEntity
 import java.time.Instant
 import java.util.UUID
 
 @Entity
 @Table(name = "users")
 class UserEntity(
-    @Id
-    @Column(name = "id", nullable = false, updatable = false)
-    val id: UUID = UUID.randomUUID(),
+    id: UUID = UUID.randomUUID(),
 
     @Column(name = "full_name", nullable = false, length = 255)
     var fullName: String,
@@ -43,18 +40,5 @@ class UserEntity(
     val createdAt: Instant = Instant.now(),
 
     @Column(name = "updated_at", nullable = false)
-    var updatedAt: Instant = Instant.now()
-) {
-    @PreUpdate
-    fun onPreUpdate() {
-        updatedAt = Instant.now()
-    }
-
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is UserEntity) return false
-        return id == other.id
-    }
-
-    override fun hashCode(): Int = id.hashCode()
-}
+    var updatedAt: Instant = createdAt
+) : BaseUuidEntity(id)

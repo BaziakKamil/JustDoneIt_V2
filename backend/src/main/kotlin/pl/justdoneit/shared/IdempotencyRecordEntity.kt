@@ -2,7 +2,6 @@ package pl.justdoneit.shared
 
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
-import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 import java.util.UUID
@@ -10,9 +9,7 @@ import java.util.UUID
 @Entity
 @Table(name = "idempotency_records")
 class IdempotencyRecordEntity(
-    @Id
-    @Column(name = "id", nullable = false, updatable = false)
-    val id: UUID = UUID.randomUUID(),
+    id: UUID = UUID.randomUUID(),
 
     @Column(name = "user_id", nullable = false, updatable = false)
     val userId: UUID,
@@ -37,12 +34,4 @@ class IdempotencyRecordEntity(
 
     @Column(name = "created_at", nullable = false, updatable = false)
     val createdAt: Instant = Instant.now()
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is IdempotencyRecordEntity) return false
-        return id == other.id
-    }
-
-    override fun hashCode(): Int = id.hashCode()
-}
+) : BaseUuidEntity(id)

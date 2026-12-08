@@ -5,5 +5,4 @@ import java.util.UUID
 
 interface UserRepository : JpaRepository<UserEntity, UUID> {
     fun findByPhone(phone: String): UserEntity?
-    fun existsByPhone(phone: String): Boolean
 }

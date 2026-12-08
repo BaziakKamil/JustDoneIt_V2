@@ -1,0 +1,8 @@
+app:
+  scheduling:
+    enabled: false
+  jwt:
+    secret: test-only-jwt-signing-secret-at-least-32-bytes-long
+    issuer: justdoneit-test
+    access-token-ttl: 15m
+    refresh-token-ttl: 30d
