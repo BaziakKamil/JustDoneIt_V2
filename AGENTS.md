@@ -11,15 +11,14 @@ Aplikacja do zarządzania firmą wykończeniowo-budowlaną: projekty, główny e
 - Gdy zadanie czegoś nie opisuje lub wymaga doprecyzowania, najpierw sprawdź ten plik i trzymaj się go.
 - Jeśli plan nadal nie rozstrzyga kwestii, zapytaj użytkownika zamiast zgadywać; ustaloną decyzję zapisz w `AGENTS_LOG.md`.
 
-## Stack, wersje i komendy (aktualizowane po BE-01)
-- **Backend:** Kotlin, Spring Boot, pakiet bazowy `pl.justdoneit`, PostgreSQL, Flyway (`backend/src/main/resources/db/migration`), springdoc-openapi, Testcontainers.
-- **Build:** wyłącznie Gradle z Kotlin DSL (`build.gradle.kts`, `settings.gradle.kts`) i wersjami w `gradle/libs.versions.toml`; bez Groovy i bez Mavena (dotyczy backendu i Androida).
-- **Wersje (orientacyjne, z wyszukiwania z 2026-12-08):** Spring Boot 4.2.0, Kotlin 2.5.0, Gradle 9.9.3, Android Gradle Plugin 9.5.0. Zawsze używaj najnowszych stabilnych, sprawdzonych wersji (bez RC/milestone/snapshot); w BE-01 potwierdź je w oficjalnych źródłach (start.spring.io, gradle.org, kotlinlang.org) i wpisz tu ostateczne. PostgreSQL: najnowszy stabilny major w obrazie Docker, bez świeżych wydań `.0`, ustalany w BE-01.
+## Stack, wersje i komendy (potwierdzone w BE-01)
+- **Backend:** Kotlin `2.5.0`, JDK `25` (LTS), Spring Boot `4.2.0`, pakiet bazowy `pl.justdoneit`, PostgreSQL `17-alpine`, Flyway (`backend/src/main/resources/db/migration`), springdoc-openapi `3.2.1`, Testcontainers `2.0.5`.
+- **Build:** wyłącznie Gradle `9.9.3` z Kotlin DSL (`build.gradle.kts`, `settings.gradle.kts`) i wersjami w `gradle/libs.versions.toml`; bez Groovy i bez Mavena (dotyczy backendu i Androida).
 - **Komendy (katalog `backend/`):**
-  - Baza lokalna: `docker compose up -d`
+  - Baza lokalna: `cp .env.example .env && docker compose up -d` (`.env` jest w `.gitignore`)
   - Budowanie i testy: `./gradlew check`
   - Uruchomienie lokalne: `./gradlew bootRun`
-- **Klienci:** Android (`pl.justdoneit.android`, Kotlin + Jetpack Compose, Gradle Kotlin DSL), iOS (`pl.justdoneit.ios`, SwiftUI).
+- **Klienci:** Android (`pl.justdoneit.android`, Kotlin + Jetpack Compose, Gradle Kotlin DSL, AGP `9.5.0`), iOS (`pl.justdoneit.ios`, SwiftUI).
 
 ## Granice pracy agenta
 - **Zawsze:**
