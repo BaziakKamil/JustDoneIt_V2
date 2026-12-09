@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.util.matcher.RequestMatcher
 import org.springframework.web.filter.OncePerRequestFilter
+import pl.justdoneit.shared.ErrorCodes
 import pl.justdoneit.shared.ProblemDetailResponseWriter
 
 class MustChangePasswordFilter(
@@ -25,7 +26,7 @@ class MustChangePasswordFilter(
                 request = request,
                 response = response,
                 status = HttpStatus.FORBIDDEN,
-                code = AuthErrorCodes.PASSWORD_CHANGE_REQUIRED,
+                code = ErrorCodes.PASSWORD_CHANGE_REQUIRED,
                 detail = "Password change is required before accessing this resource"
             )
             return

@@ -54,12 +54,23 @@ class AuthIntegrationTest : IntegrationTestBase() {
     private lateinit var refreshTokenCleanupJob: RefreshTokenCleanupJob
 
     @Autowired
+    private lateinit var loginRateLimiter: LoginRateLimiter
+
+    @Autowired
+    private lateinit var userAuthStateCache: UserAuthStateCache
+
+    @Autowired
+    private lateinit var userSessionService: UserSessionService
+
+    @Autowired
     private lateinit var clock: Clock
 
     private lateinit var activeUser: UserEntity
 
     @BeforeEach
     fun setUp() {
+        loginRateLimiter.clear()
+        userAuthStateCache.evictAll()
         refreshTokenRepository.deleteAll()
         userRepository.deleteAll()
 
@@ -291,6 +302,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
         activeUser.isActive = false
         userRepository.save(activeUser)
+        userSessionService.invalidateUserSessions(activeUser.id)
 
         mockMvc.post("/api/v1/auth/change-password") {
             header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")
@@ -338,6 +350,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
         // Valid JWT for a deleted user -> 401
         refreshTokenRepository.deleteAll()
         userRepository.deleteById(activeUser.id)
+        userAuthStateCache.evict(activeUser.id)
 
         mockMvc.post("/api/v1/auth/change-password") {
             header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")

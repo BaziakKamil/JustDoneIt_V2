@@ -20,39 +20,58 @@ class AuthService(
     private val jwtService: JwtService,
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val jwtProperties: JwtProperties,
+    private val loginRateLimiter: LoginRateLimiter,
+    private val userSessionService: UserSessionService,
     private val transactionTemplate: TransactionTemplate,
     private val clock: Clock
 ) {
     private val dummyPasswordHash: String =
         checkNotNull(passwordEncoder.encode("justdoneit-timing-equalizer-placeholder"))
 
-    fun login(request: LoginRequest): AuthTokenResponse {
+    fun login(request: LoginRequest, clientIp: String): AuthTokenResponse {
         val normalizedPhone = phoneNumberNormalizer.normalizeOrNull(request.phone)
-        val user = normalizedPhone?.let { userRepository.findByPhone(it) }
+        val rateLimitPhoneKey = normalizedPhone ?: request.phone.trim().lowercase()
+        loginRateLimiter.acquirePermit(clientIp, rateLimitPhoneKey)
 
-        if (user == null || exceedsBcryptByteLimit(request.password)) {
-            passwordEncoder.matches("timing-equalizer", dummyPasswordHash)
-            throw InvalidCredentialsException()
-        }
+        var permitSettled = false
+        try {
+            val user = normalizedPhone?.let { userRepository.findByPhone(it) }
 
-        if (!passwordEncoder.matches(request.password, user.passwordHash) || !user.isActive) {
-            throw InvalidCredentialsException()
-        }
-
-        val now = clock.instant()
-        val accessToken = jwtService.generateAccessToken(user)
-        val rawRefreshToken = checkNotNull(
-            transactionTemplate.execute {
-                issueRefreshToken(user.id, familyId = UUID.randomUUID(), now = now)
+            if (user == null || exceedsBcryptByteLimit(request.password)) {
+                passwordEncoder.matches("timing-equalizer", dummyPasswordHash)
+                loginRateLimiter.recordFailure(clientIp, rateLimitPhoneKey)
+                permitSettled = true
+                throw InvalidCredentialsException()
             }
-        )
 
-        return AuthTokenResponse(
-            accessToken = accessToken,
-            refreshToken = rawRefreshToken,
-            expiresInSeconds = jwtService.accessTokenExpiresInSeconds(),
-            user = user.toProfileResponse()
-        )
+            if (!passwordEncoder.matches(request.password, user.passwordHash) || !user.isActive) {
+                loginRateLimiter.recordFailure(clientIp, rateLimitPhoneKey)
+                permitSettled = true
+                throw InvalidCredentialsException()
+            }
+
+            loginRateLimiter.recordSuccess(clientIp, rateLimitPhoneKey)
+            permitSettled = true
+
+            val now = clock.instant()
+            val accessToken = jwtService.generateAccessToken(user)
+            val rawRefreshToken = checkNotNull(
+                transactionTemplate.execute {
+                    issueRefreshToken(user.id, familyId = UUID.randomUUID(), now = now)
+                }
+            )
+
+            return AuthTokenResponse(
+                accessToken = accessToken,
+                refreshToken = rawRefreshToken,
+                expiresInSeconds = jwtService.accessTokenExpiresInSeconds(),
+                user = user.toProfileResponse()
+            )
+        } finally {
+            if (!permitSettled) {
+                loginRateLimiter.releaseOnUnexpectedError(clientIp, rateLimitPhoneKey)
+            }
+        }
     }
 
     @Transactional(noRollbackFor = [InvalidTokenException::class])
@@ -76,7 +95,7 @@ class AuthService(
 
         val user = userRepository.findById(storedToken.userId).orElse(null)
         if (user == null || !user.isActive) {
-            refreshTokenRepository.revokeAllByUserId(storedToken.userId, now)
+            userSessionService.invalidateUserSessions(storedToken.userId, now)
             throw InvalidTokenException()
         }
 
@@ -124,7 +143,7 @@ class AuthService(
         user.updatedAt = now
         userRepository.save(user)
 
-        refreshTokenRepository.revokeAllByUserId(user.id, now)
+        userSessionService.invalidateUserSessions(user.id, now)
     }
 
     private fun exceedsBcryptByteLimit(rawPassword: String): Boolean =

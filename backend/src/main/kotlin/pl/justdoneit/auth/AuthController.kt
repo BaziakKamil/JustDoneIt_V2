@@ -1,6 +1,7 @@
 package pl.justdoneit.auth
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirements
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -17,8 +18,11 @@ class AuthController(
 ) {
     @PostMapping("/login")
     @SecurityRequirements
-    fun login(@Valid @RequestBody request: LoginRequest): AuthTokenResponse =
-        authService.login(request)
+    fun login(
+        @Valid @RequestBody request: LoginRequest,
+        httpRequest: HttpServletRequest
+    ): AuthTokenResponse =
+        authService.login(request, clientIp = httpRequest.remoteAddr ?: "unknown")
 
     @PostMapping("/refresh")
     @SecurityRequirements

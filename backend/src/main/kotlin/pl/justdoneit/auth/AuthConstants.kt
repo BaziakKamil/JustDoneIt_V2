@@ -1,15 +1,5 @@
 package pl.justdoneit.auth
 
-object AuthErrorCodes {
-    const val UNAUTHORIZED = "UNAUTHORIZED"
-    const val INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
-    const val INVALID_TOKEN = "INVALID_TOKEN"
-    const val INVALID_CURRENT_PASSWORD = "INVALID_CURRENT_PASSWORD"
-    const val NEW_PASSWORD_SAME_AS_CURRENT = "NEW_PASSWORD_SAME_AS_CURRENT"
-    const val PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED"
-    const val VALIDATION_ERROR = "VALIDATION_ERROR"
-}
-
 object PasswordLimits {
     const val MIN_LENGTH = 10
     const val BCRYPT_MAX_BYTES = 72

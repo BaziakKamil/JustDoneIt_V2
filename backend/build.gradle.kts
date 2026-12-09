@@ -32,6 +32,7 @@ dependencies {
     implementation(libs.jackson.module.kotlin)
     implementation(libs.springdoc.openapi.webmvc.ui)
     implementation(libs.libphonenumber)
+    implementation(libs.caffeine)
 
     runtimeOnly(libs.flyway.database.postgresql)
     runtimeOnly(libs.postgresql)
