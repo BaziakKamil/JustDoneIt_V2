@@ -19,7 +19,7 @@ interface ProjectRepository : JpaRepository<ProjectEntity, UUID> {
         SELECT p FROM ProjectEntity p
         WHERE (
             :isAdmin = TRUE
-            OR p.supervisorId = :actorId
+            OR (:isSupervisor = TRUE AND p.supervisorId = :actorId)
             OR EXISTS (
                 SELECT 1 FROM StageEntity s
                 JOIN StageAssignmentEntity a ON a.stageId = s.id
@@ -65,6 +65,7 @@ interface ProjectRepository : JpaRepository<ProjectEntity, UUID> {
     )
     fun searchVisibleProjects(
         isAdmin: Boolean,
+        isSupervisor: Boolean,
         actorId: UUID,
         poolOnly: Boolean,
         filterStatuses: Boolean,

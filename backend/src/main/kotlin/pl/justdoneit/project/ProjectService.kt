@@ -30,6 +30,7 @@ class ProjectService(
     private val stageAssignmentRepository: StageAssignmentRepository,
     private val userRepository: UserRepository,
     private val projectAccessGuard: ProjectAccessGuard,
+    private val projectDetailsAssembler: ProjectDetailsAssembler,
     private val clock: Clock
 ) {
     @Transactional(readOnly = true)
@@ -61,6 +62,7 @@ class ProjectService(
 
         return projectRepository.searchVisibleProjects(
             isAdmin = actor.role == UserRole.ADMIN,
+            isSupervisor = actor.role == UserRole.SUPERVISOR,
             actorId = actor.userId,
             poolOnly = poolOnly,
             filterStatuses = filterStatuses,
@@ -76,7 +78,7 @@ class ProjectService(
     @Transactional(readOnly = true)
     fun getProjectDetails(actor: AuthenticatedUser, projectId: UUID): ProjectDetailsResponse {
         val project = projectAccessGuard.requireVisibleProject(actor, projectId)
-        return buildDetailsResponse(project)
+        return projectDetailsAssembler.buildDetailsResponse(project)
     }
 
     @Transactional
@@ -165,7 +167,7 @@ class ProjectService(
             }
         }
 
-        return buildDetailsResponse(project)
+        return projectDetailsAssembler.buildDetailsResponse(project)
     }
 
     @Transactional
@@ -212,7 +214,7 @@ class ProjectService(
             stageRepository.save(stage)
         }
 
-        val activeAssignments = stageAssignmentRepository.findAllByStageIdInAndFinishedAtIsNull(listOf(stage.id))
+        val activeAssignments = stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)
         return stage.toResponse(activeAssignments)
     }
 
@@ -324,31 +326,6 @@ class ProjectService(
             changed = true
         }
         return changed
-    }
-
-    private fun buildDetailsResponse(project: ProjectEntity): ProjectDetailsResponse {
-        val stages = stageRepository.findAllByProjectIdOrderBySortOrderAsc(project.id)
-        val stageIds = stages.map { it.id }
-        val activeAssignmentsByStage = if (stageIds.isEmpty()) {
-            emptyMap()
-        } else {
-            stageAssignmentRepository.findAllByStageIdInAndFinishedAtIsNull(stageIds).groupBy { it.stageId }
-        }
-
-        val stageResponses = stages.map { stage ->
-            stage.toResponse(activeAssignmentsByStage[stage.id].orEmpty())
-        }
-        val completedStages = stages.count { it.status == StageStatus.COMPLETED }
-        val activeAssignmentsCount = activeAssignmentsByStage.values.sumOf { it.size }
-
-        return project.toDetailsResponse(
-            stages = stageResponses,
-            counters = ProjectCountersResponse(
-                totalStages = stages.size,
-                completedStages = completedStages,
-                activeAssignmentsCount = activeAssignmentsCount
-            )
-        )
     }
 
     private fun statusesForView(view: ProjectView): List<ProjectStatus> = when (view) {

@@ -308,11 +308,11 @@ Pełna lista endpointów:
   - *Kryteria akceptacji:* testy sprawdzają wszystkie dozwolone i zabronione przejścia stanów oraz pełną blokadę modyfikacji po ustawieniu `CLOSED`.
 
 ### Sprint 3 — Backend: Braki materiałowe, załączniki, komentarze i powiadomienia
-- **`BE-08`: Migracja `V3` i braki materiałowe (`MaterialRequest`) z idempotentnością**
-  - *Zakres:* migracja `V3` (`material_requests`, `attachments`, `project_comments`, `notifications`), `GET / POST .../material-requests` (obsługa nagłówka `Idempotency-Key`, kopiowanie `targetSupervisorId`), `PATCH .../material-requests/{id}/status` (`PREPARED`, `RESOLVED`, `resolvedById`) wraz z automatycznym tworzeniem powiadomień.
+- **`BE-08`: Migracja `V4` i braki materiałowe (`MaterialRequest`) z idempotentnością**
+  - *Zakres:* migracja `V4` (`material_requests`, `attachments`, `project_comments`, `notifications`), `GET / POST .../material-requests` (obsługa nagłówka `Idempotency-Key`, kopiowanie `targetSupervisorId`), `PATCH .../material-requests/{id}/status` (`PREPARED`, `RESOLVED`, `resolvedById`) wraz z automatycznym tworzeniem powiadomień.
   - *Kryteria akceptacji:* testy potwierdzają brak duplikatów przy ponowieniu żądania z tym samym `Idempotency-Key`, `422/409` przy zmianie ciała dla tego samego klucza oraz generowanie powiadomienia dla supervisora.
 - **`BE-09`: Załączniki (PDF i zdjęcia z budowy) z weryfikacją zawartości**
-  - *Zakres:* `GET / POST / DELETE .../attachments` (`multipart/form-data`, limit 15 MB, weryfikacja magic bytes dla `application/pdf`, `image/jpeg`, `image/png`, `image/webp`, `PLAN_PDF` tylko dla `ADMIN`/`SUPERVISOR`), `GET .../attachments/{id}/content`, lokalny `FileStorageService`.
+  - *Zakres:* `GET / POST / DELETE .../attachments` (`multipart/form-data`, limit 15 MB, weryfikacja magic bytes dla `application/pdf`, `image/jpeg`, `image/png`, `image/webp`, `PLAN_PDF` tylko dla `ADMIN`/`SUPERVISOR`), `GET .../attachments/{id}/content`, lokalny `FileStorageService`, dodanie `Content-Disposition` do `EXPOSED_CORS_HEADERS` w `SecurityConfig` (dla pobierania plików w kliencie Web `wasmJs`).
   - *Kryteria akceptacji:* testy odrzucają fałszywy plik `.exe` przemianowany na `.pdf`, przekroczenie limitu 15 MB oraz usuwanie po zamknięciu projektu (`CLOSED`).
 - **`BE-10`: Komentarze na projekcie i system powiadomień w aplikacji**
   - *Zakres:* `GET / POST .../comments` (z obsługą `Idempotency-Key`, bez edycji i usuwania), `GET /notifications` (z `unreadCount`), `POST /notifications/{id}/read`, `POST /notifications/read-all`, harmonogram `@Scheduled` czyszczący wygasłe tokeny i klucze idempotencji.

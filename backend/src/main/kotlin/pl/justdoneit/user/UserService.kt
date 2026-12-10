@@ -185,6 +185,7 @@ class UserService(
             }
             managed.passwordHash = encodedPassword
             managed.mustChangePassword = true
+            managed.tokenVersion += 1L
             managed.updatedAt = now
             userRepository.save(managed)
             userSessionInvalidator.invalidateUserSessions(managed.id, now)

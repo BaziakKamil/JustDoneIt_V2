@@ -37,6 +37,9 @@ class UserEntity(
     @Column(name = "is_active", nullable = false)
     var isActive: Boolean = true,
 
+    @Column(name = "token_version", nullable = false)
+    var tokenVersion: Long = 0L,
+
     @Column(name = "created_at", nullable = false, updatable = false)
     val createdAt: Instant = Instant.now(),
 

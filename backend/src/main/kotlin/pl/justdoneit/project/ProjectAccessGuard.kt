@@ -26,11 +26,12 @@ class ProjectAccessGuard(
         return ensureVisible(actor, project)
     }
 
-    fun requireEditableProject(actor: AuthenticatedUser, projectId: UUID): ProjectEntity =
-        ensureEditable(actor, requireVisibleProject(actor, projectId))
-
     fun requireEditableProjectForUpdate(actor: AuthenticatedUser, projectId: UUID): ProjectEntity =
         ensureEditable(actor, requireVisibleProjectForUpdate(actor, projectId))
+
+    fun isManager(actor: AuthenticatedUser, project: ProjectEntity): Boolean =
+        actor.role == UserRole.ADMIN ||
+            (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId)
 
     fun assertNotClosed(project: ProjectEntity) {
         if (project.status == ProjectStatus.CLOSED) {
@@ -53,9 +54,7 @@ class ProjectAccessGuard(
     }
 
     private fun ensureEditable(actor: AuthenticatedUser, project: ProjectEntity): ProjectEntity {
-        val canManage = actor.role == UserRole.ADMIN ||
-            (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId)
-        if (!canManage) {
+        if (!isManager(actor, project)) {
             throw ForbiddenException("Only ADMIN or the assigned SUPERVISOR can modify this project")
         }
         assertNotClosed(project)
@@ -64,7 +63,7 @@ class ProjectAccessGuard(
 
     private fun isVisibleTo(actor: AuthenticatedUser, project: ProjectEntity): Boolean {
         if (actor.role == UserRole.ADMIN) return true
-        if (project.supervisorId == actor.userId) return true
+        if (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId) return true
         if (stageAssignmentRepository.existsActiveAssignmentForUserInProject(project.id, actor.userId)) return true
         return isInPool(project)
     }

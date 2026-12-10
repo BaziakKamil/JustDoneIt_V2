@@ -25,7 +25,7 @@ class JwtAuthenticationFilter(
             val parsed = jwtService.parseAccessToken(bearerToken)
             if (parsed != null) {
                 val userState = userAuthStateCache.getOrLoad(parsed.userId)
-                if (userState != null && userState.isActive) {
+                if (userState != null && userState.isActive && parsed.tokenVersion == userState.tokenVersion) {
                     val principal = AuthenticatedUser(
                         userId = userState.userId,
                         role = userState.role,
