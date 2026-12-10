@@ -77,3 +77,8 @@ Dziennik zmian i postępu. Tylko dopisywanie na końcu – wcześniejszych wpis�
 ## 2026-12-10 19:47 – SETUP – Zasada branchowania per zadanie (`<id>_<krotka_nazwa>` do `main`)
 - Co: dodano do `AGENTS.md` i `.agents/skills/justdoneit-review/SKILL.md` obowiązek tworzenia osobnego brancha z `main` przed każdym zadaniem (format `<nr-zadania>_<krotka_nazwa_snake_case>`, np. `be-05_projects_crud_and_visibility`).
 - Gdzie: `AGENTS.md`, `.agents/skills/justdoneit-review/SKILL.md`, `AGENTS_LOG.md`
+
+
+## 2026-12-10 19:50 – DOCS – Dodanie README.md i dostosowanie katalogów klientów do KMP
+- Co: dodano główny `README.md` z opisem projektu, stacku, struktury KMP i szybkiego startu backendu; zastąpiono puste katalogi `android/` i `ios/` katalogami `shared/`, `androidApp/`, `iosApp/`, `webApp/` (z `.gitkeep`) zgodnie z `just_done_it_plan_architektura.md` i `AGENTS.md` oraz zaktualizowano odpowiadające wpisy w `.gitignore`.
+- Gdzie: `README.md`, `shared/.gitkeep`, `androidApp/.gitkeep`, `iosApp/.gitkeep`, `webApp/.gitkeep`, usunięte `android/.gitkeep` i `ios/.gitkeep`, `.gitignore`, `AGENTS_LOG.md`
