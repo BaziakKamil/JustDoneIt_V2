@@ -14,13 +14,18 @@ import org.springframework.security.oauth2.jwt.JwtTimestampValidator
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
 import org.springframework.stereotype.Service
-import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.UserRole
 import pl.justdoneit.user.UserEntity
 import java.time.Clock
 import java.time.Duration
 import java.util.UUID
 import javax.crypto.spec.SecretKeySpec
+
+data class ParsedAccessToken(
+    val userId: UUID,
+    val role: UserRole,
+    val tokenVersion: Long
+)
 
 @Service
 class JwtService(
@@ -46,22 +51,25 @@ class JwtService(
             .issuedAt(now)
             .expiresAt(now.plus(jwtProperties.accessTokenTtl))
             .claim(ROLE_CLAIM, user.role.name)
+            .claim(TOKEN_VERSION_CLAIM, user.tokenVersion)
             .build()
 
         val header = JwsHeader.with(MacAlgorithm.HS256).build()
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).tokenValue
     }
 
-    fun parseAccessToken(token: String): AuthenticatedUser? = try {
+    fun parseAccessToken(token: String): ParsedAccessToken? = try {
         val jwt = jwtDecoder.decode(token)
         if (jwt.expiresAt == null || jwt.issuedAt == null) {
             null
         } else {
             val subject = jwt.subject ?: return null
             val roleClaim = jwt.getClaimAsString(ROLE_CLAIM) ?: return null
-            AuthenticatedUser(
+            val tokenVersion = (jwt.claims[TOKEN_VERSION_CLAIM] as? Number)?.toLong() ?: return null
+            ParsedAccessToken(
                 userId = UUID.fromString(subject),
-                role = UserRole.valueOf(roleClaim)
+                role = UserRole.valueOf(roleClaim),
+                tokenVersion = tokenVersion
             )
         }
     } catch (_: JwtException) {
@@ -75,6 +83,7 @@ class JwtService(
     companion object {
         private const val HMAC_ALGORITHM = "HmacSHA256"
         private const val ROLE_CLAIM = "role"
+        private const val TOKEN_VERSION_CLAIM = "tv"
         private val CLOCK_SKEW: Duration = Duration.ofSeconds(10)
     }
 }

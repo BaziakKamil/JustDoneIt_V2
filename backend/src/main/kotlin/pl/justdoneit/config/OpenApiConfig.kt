@@ -47,11 +47,17 @@ class OpenApiConfig {
             addProperty("instance", StringSchema())
             schemas["ProblemDetail"] = this
         }
+        problemSchema.properties?.remove("properties")
         problemSchema.addProperty("code", StringSchema().description("Machine-readable error code"))
         problemSchema.addProperty(
             "fieldErrors",
             MapSchema().additionalProperties(StringSchema()).description("Field-level validation errors")
         )
+        listOf("status", "detail", "code").forEach { field ->
+            if (problemSchema.required?.contains(field) != true) {
+                problemSchema.addRequiredItem(field)
+            }
+        }
     }
 
     companion object {

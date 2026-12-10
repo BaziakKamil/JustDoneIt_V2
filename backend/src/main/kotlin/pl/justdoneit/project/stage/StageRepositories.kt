@@ -11,16 +11,15 @@ interface StageRepository : JpaRepository<StageEntity, UUID> {
     @EntityGraph(attributePaths = ["toolsToBring"])
     fun findAllByProjectIdOrderBySortOrderAsc(projectId: UUID): List<StageEntity>
 
-    @EntityGraph(attributePaths = ["toolsToBring"])
-    fun findByIdAndProjectId(id: UUID, projectId: UUID): StageEntity?
-
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM StageEntity s WHERE s.id = :id AND s.projectId = :projectId")
     fun findByIdAndProjectIdForUpdate(id: UUID, projectId: UUID): StageEntity?
+
+    fun existsByProjectIdAndStatusNot(projectId: UUID, status: StageStatus): Boolean
 }
 
 interface StageAssignmentRepository : JpaRepository<StageAssignmentEntity, UUID> {
-    fun findAllByStageIdInAndFinishedAtIsNull(stageIds: Collection<UUID>): List<StageAssignmentEntity>
+    fun findAllByStageIdInAndFinishedAtIsNullOrderByIdAsc(stageIds: Collection<UUID>): List<StageAssignmentEntity>
     fun findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stageId: UUID): List<StageAssignmentEntity>
     fun findByStageIdAndUserId(stageId: UUID, userId: UUID): StageAssignmentEntity?
     fun findByStageIdAndUserIdAndFinishedAtIsNull(stageId: UUID, userId: UUID): StageAssignmentEntity?

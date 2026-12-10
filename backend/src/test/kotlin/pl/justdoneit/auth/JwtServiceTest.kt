@@ -9,7 +9,6 @@ import org.springframework.security.oauth2.jwt.JwsHeader
 import org.springframework.security.oauth2.jwt.JwtClaimsSet
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
-import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.UserRole
 import pl.justdoneit.user.UserEntity
 import java.time.Clock
@@ -42,7 +41,7 @@ class JwtServiceTest {
         val token = jwtService.generateAccessToken(sampleUser)
         val parsed = jwtService.parseAccessToken(token)
 
-        assertEquals(AuthenticatedUser(sampleUser.id, UserRole.SUPERVISOR), parsed)
+        assertEquals(ParsedAccessToken(sampleUser.id, UserRole.SUPERVISOR, 0L), parsed)
     }
 
     @Test
@@ -108,6 +107,18 @@ class JwtServiceTest {
                     .build()
             )
         ).tokenValue
-        assertNull(jwtService.parseAccessToken(badSubjectToken))
+        val missingTvToken = encoder.encode(
+            JwtEncoderParameters.from(
+                header,
+                JwtClaimsSet.builder()
+                    .issuer(properties.issuer)
+                    .subject(sampleUser.id.toString())
+                    .issuedAt(baseTime)
+                    .expiresAt(baseTime.plusSeconds(300))
+                    .claim("role", "WORKER")
+                    .build()
+            )
+        ).tokenValue
+        assertNull(jwtService.parseAccessToken(missingTvToken))
     }
 }

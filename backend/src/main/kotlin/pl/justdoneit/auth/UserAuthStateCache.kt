@@ -14,7 +14,8 @@ data class UserAuthState(
     val userId: UUID,
     val role: UserRole,
     val isActive: Boolean,
-    val mustChangePassword: Boolean
+    val mustChangePassword: Boolean,
+    val tokenVersion: Long
 )
 
 @Component
@@ -38,7 +39,8 @@ class UserAuthStateCache(
                         userId = it.id,
                         role = it.role,
                         isActive = it.isActive,
-                        mustChangePassword = it.mustChangePassword
+                        mustChangePassword = it.mustChangePassword,
+                        tokenVersion = it.tokenVersion
                     )
                 }
             )

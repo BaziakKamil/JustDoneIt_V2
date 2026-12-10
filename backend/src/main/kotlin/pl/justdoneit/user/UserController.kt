@@ -1,6 +1,8 @@
 package pl.justdoneit.user
 
+import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.security.access.prepost.PreAuthorize
@@ -21,11 +23,13 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/api/v1/users")
+@Tag(name = "Users", description = "Team member management and password reset")
 class UserController(
     private val userService: UserService
 ) {
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
+    @Operation(summary = "List users with filtering, search, and pagination")
     fun listUsers(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @RequestParam(required = false) isActive: Boolean?,
@@ -50,6 +54,7 @@ class UserController(
 
     @GetMapping("/{userId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
+    @Operation(summary = "Get user profile by ID")
     fun getUserById(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @PathVariable userId: UUID
@@ -58,11 +63,13 @@ class UserController(
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create user with generated temporary password")
     fun createUser(@Valid @RequestBody request: CreateUserRequest): CreateUserResponse =
         userService.createUser(request)
 
     @PatchMapping("/{userId}")
     @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Update user profile, role, or active status")
     fun updateUser(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @PathVariable userId: UUID,
@@ -71,6 +78,7 @@ class UserController(
 
     @PostMapping("/{userId}/reset-password")
     @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Reset user password and revoke active sessions")
     fun resetPassword(@PathVariable userId: UUID): ResetPasswordResponse =
         userService.resetPassword(userId)
 }

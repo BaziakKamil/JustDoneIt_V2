@@ -1,72 +1,75 @@
 # JustDoneIt v2
 
-Aplikacja do zarządzania firmą wykończeniowo-budowlaną w terenie i na biurku: projekty, etapy prac, wolna pula (`POOL`) i przypisania, braki materiałowe, załączniki (PDF / zdjęcia), komentarze oraz powiadomienia.
+Construction and renovation company management application for field and office teams: projects, work stages, open task pool (`POOL`) and assignments, material shortage requests, attachments (PDF / photos), comments, and notifications.
 
-## Architektura i stack
+## Architecture & Tech Stack
 
-- **Backend (`backend/`)** — źródło prawdy, reguły biznesowe, bezpieczeństwo i REST API (`/api/v1`):
+- **Backend (`backend/`)** — source of truth, business rules, security, and REST API (`/api/v1`):
   - Kotlin `2.5.0`, JDK `25`, Spring Boot `4.2.0`
   - PostgreSQL `17`, Flyway, springdoc-openapi `3.2.1`, Testcontainers `2.0.5`
   - Gradle `9.9.3` (Kotlin DSL + `gradle/libs.versions.toml`)
-- **Klienci KMP + Compose Multiplatform**:
-  - `shared/` — wspólny moduł Kotlin Multiplatform (Ktor client, `kotlinx.serialization`, Koin, `StateFlow`, `commonMain` / `expect`+`actual` / `commonTest`)
-  - `androidApp/` — klient Android (Compose Multiplatform, AGP `9.5.0`)
-  - `iosApp/` — klient iOS (Compose Multiplatform + natywny `Keychain` przez `actual`)
-  - `webApp/` — klient Web (`wasmJs` + Compose Multiplatform)
+- **KMP + Compose Multiplatform Clients *(planned)***:
+  - `shared/` — shared Kotlin Multiplatform module (Ktor client, `kotlinx.serialization`, Koin, `StateFlow`, `commonMain` / `expect`+`actual` / `commonTest`)
+  - `androidApp/` — Android client (Compose Multiplatform, AGP `9.5.0`)
+  - `iosApp/` — iOS client (Compose Multiplatform + native `Keychain` via `actual`)
+  - `webApp/` — Web client (`wasmJs` + Compose Multiplatform)
 
-## Struktura repozytorium
+> **Current status:** Backend Sprints 1–2 (`BE-01`–`BE-07`: auth, users, projects, stages, pool/assignments, and project/stage workflow) are implemented. Sprint 3 (material requests, attachments, comments, notifications) and KMP clients are in the backlog.
+
+## Repository Structure
 
 ```text
 .
-├── backend/       # Spring Boot (Kotlin), REST API /api/v1, migracje Flyway, testy integracyjne
-├── shared/        # Wspólny moduł KMP (modele, sieć, stany, reguły domenowe)
-├── androidApp/    # Klient Android (Compose Multiplatform)
-├── iosApp/        # Klient iOS (Compose Multiplatform + Keychain)
-├── webApp/        # Klient Web (KMP wasmJs + Compose Multiplatform)
-├── .github/       # Workflow GitHub Actions CI
-├── just_done_it_plan_architektura.md  # Plan zadań, model danych i kontrakt API
-├── AGENTS.md      # Zasady pracy i konwencje repozytorium
-└── AGENTS_LOG.md  # Dziennik zmian i postępu (append-only)
+├── backend/       # Spring Boot (Kotlin), REST API /api/v1, Flyway migrations, integration tests
+├── shared/        # Shared KMP module (planned: models, networking, state, domain rules)
+├── androidApp/    # Android client (planned: Compose Multiplatform)
+├── iosApp/        # iOS client (planned: Compose Multiplatform + Keychain)
+├── webApp/        # Web client (planned: KMP wasmJs + Compose Multiplatform)
+├── .github/       # GitHub Actions CI workflows
+├── just_done_it_plan_architektura.md  # Task plan, data model, and API contract
+├── AGENTS.md      # Engineering guidelines and repository conventions
+└── AGENTS_LOG.md  # Append-only changelog and progress log
 ```
 
-## Role w systemie
+## User Roles
 
-- **`ADMIN`** — pełne zarządzanie projektami, zespołem, rolami i resetem haseł.
-- **`SUPERVISOR`** — nadzór nad przypisanymi projektami, przypisania pracowników, narzędzia na etapie, obsługa braków materiałowych, zarządzanie statusami (w tym nieodwracalne `CLOSED`).
-- **`WORKER`** — dostęp do własnych projektów i wolnej puli (`POOL`), podejmowanie prac (`claim`), `start`/`complete`, zgłaszanie braków materiałowych, zdjęcia i komentarze.
+- **`ADMIN`** — full management of projects, team members, roles, and password resets.
+- **`SUPERVISOR`** — oversight of assigned projects, worker assignments, stage tools, material shortage handling, and project status transitions (including irreversible `CLOSED`).
+- **`WORKER`** — access to assigned projects and the open pool (`POOL`), self-claiming stages (`claim`), `start`/`complete` workflow, material shortage reporting, photos, and comments.
 
-## Szybki start (Backend)
+## Quick Start (Backend)
 
-Wymagania: JDK 25, Docker (dla lokalnego PostgreSQL oraz Testcontainers).
+Prerequisites: JDK 25, Docker (for local PostgreSQL and Testcontainers).
 
 ```bash
 cd backend
 
-# 1. Konfiguracja lokalna (.env jest w .gitignore)
+# 1. Local configuration (.env is gitignored)
 cp .env.example .env
 
-# 2. Uruchomienie PostgreSQL 17
+# 2. Start PostgreSQL 17
 docker compose up -d
 
-# 3. Budowanie i testy (wymaga Dockera dla Testcontainers)
+# 3. Build and run tests (requires Docker for Testcontainers)
 ./gradlew check
 
-# 4. Uruchomienie aplikacji lokalnie
+# 4. Load .env into shell and run the application locally
+set -a && source .env && set +a
 ./gradlew bootRun
 ```
 
-Po starcie aplikacji:
-- Dokumentacja OpenAPI (Swagger UI): `http://localhost:8080/swagger-ui/index.html` (kontrolowana przez `OPENAPI_ENABLED`)
+Once running:
+- OpenAPI documentation (Swagger UI): `http://localhost:8080/swagger-ui/index.html` (controlled by `OPENAPI_ENABLED`)
 - Healthcheck: `http://localhost:8080/actuator/health`
 
-## Dokumentacja projektu
+## Project Documentation
 
-- [just_done_it_plan_architektura.md](just_done_it_plan_architektura.md) — pełna architektura, model danych, macierz uprawnień, kontrakt `/api/v1` i backlog sprintów (`BE-XX`, `KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`).
-- [AGENTS.md](AGENTS.md) — stack, konwencje kodu, reguły bezpieczeństwa i workflow branchowania.
-- [AGENTS_LOG.md](AGENTS_LOG.md) — chronologiczny dziennik wdrożonych zmian.
+- [just_done_it_plan_architektura.md](just_done_it_plan_architektura.md) — full architecture, data model, permission matrix, `/api/v1` contract, and sprint backlog (`BE-XX`, `KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`).
+- [AGENTS.md](AGENTS.md) — tech stack, code conventions, security rules, and branching workflow.
+- [AGENTS_LOG.md](AGENTS_LOG.md) — chronological log of implemented changes.
 
-## Licencja i prawa autorskie
+## License & Copyright
 
 Copyright © 2026 Kamil Baziak. **All rights reserved.**
 
-Kod w tym repozytorium jest udostępniony publicznie wyłącznie do wglądu. Kopiowanie, modyfikowanie, dystrybucja oraz wykorzystywanie kodu (w całości lub w części, komercyjnie lub niekomercyjnie) bez uprzedniej pisemnej zgody autora jest zabronione — szczegóły w [LICENSE](LICENSE).
+The code in this repository is made publicly visible for viewing purposes only. Copying, modifying, distributing, or using this code (in whole or in part, commercially or non-commercially) without prior written permission from the author is prohibited — see [LICENSE](LICENSE) for details.

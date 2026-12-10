@@ -1,5 +1,6 @@
 package pl.justdoneit.project
 
+import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
@@ -61,6 +62,7 @@ data class UpdateStageRequest(
     @field:Size(max = 255, message = "Stage title is too long")
     val title: String? = null,
 
+    @field:Schema(description = "Omit or send null to keep unchanged; send blank string \"\" to clear")
     @field:Size(max = 5000, message = "Stage description is too long")
     val description: String? = null,
 
@@ -72,6 +74,27 @@ data class AssignUsersRequest(
     @field:NotEmpty(message = "At least one userId is required")
     @field:Size(max = 50, message = "At most 50 users can be assigned at once")
     val userIds: List<@NotNull(message = "User ID must not be null") UUID>
+)
+
+data class CompleteStageRequest(
+    @field:Size(max = 5000, message = "Completion summary is too long")
+    val completionSummary: String? = null
+)
+
+data class ChangeProjectStatusRequest(
+    @field:Schema(description = "Target project status (DELAYED, IN_PROGRESS, or irreversible CLOSED)")
+    val status: ProjectStatus,
+
+    @field:Schema(description = "Required when status is CLOSED")
+    @field:Size(max = 2000, message = "Closure reason is too long")
+    val closureReason: String? = null,
+
+    @field:Schema(description = "Optional audit reason when transitioning to DELAYED or IN_PROGRESS")
+    @field:Size(max = 2000, message = "Reason is too long")
+    val reason: String? = null,
+
+    @field:Schema(description = "Stage to reopen when transitioning COMPLETED -> IN_PROGRESS (optional for single-stage projects, required for multi-stage)")
+    val stageId: UUID? = null
 )
 
 data class ProjectSummaryResponse(

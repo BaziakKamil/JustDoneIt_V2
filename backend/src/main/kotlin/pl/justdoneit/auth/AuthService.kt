@@ -155,7 +155,7 @@ class AuthService(
             permitSettled = true
 
             val now = clock.instant()
-            val newRefreshToken = checkNotNull(
+            val (updatedUser, newRefreshToken) = checkNotNull(
                 transactionTemplate.execute {
                     val managedUser = userRepository.findById(userId).orElseThrow { InvalidCredentialsException() }
                     if (!managedUser.isActive) {
@@ -163,16 +163,17 @@ class AuthService(
                     }
                     managedUser.passwordHash = encodedNewPassword
                     managedUser.mustChangePassword = false
+                    managedUser.tokenVersion += 1L
                     managedUser.updatedAt = now
                     userRepository.save(managedUser)
 
                     userSessionInvalidator.invalidateUserSessions(managedUser.id, now)
-                    issueRefreshToken(managedUser.id, familyId = UUID.randomUUID(), now = now)
+                    managedUser to issueRefreshToken(managedUser.id, familyId = UUID.randomUUID(), now = now)
                 }
             )
 
             return TokenPairResponse(
-                accessToken = jwtService.generateAccessToken(user),
+                accessToken = jwtService.generateAccessToken(updatedUser),
                 refreshToken = newRefreshToken,
                 expiresInSeconds = jwtService.accessTokenExpiresInSeconds()
             )

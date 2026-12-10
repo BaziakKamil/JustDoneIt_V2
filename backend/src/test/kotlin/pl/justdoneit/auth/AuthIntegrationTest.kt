@@ -618,6 +618,43 @@ class AuthIntegrationTest : IntegrationTestBase() {
     }
 
     @Test
+    fun `change password immediately invalidates previously issued access tokens while new token works`() {
+        activeUser.mustChangePassword = false
+        userRepository.save(activeUser)
+        val oldSession = login(activeUser.phone, INITIAL_PASSWORD)
+
+        // Old access token works before password change
+        mockMvc.get("/api/v1/me") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer ${oldSession.accessToken}")
+        }.andExpect { status { isOk() } }
+
+        val changeResult = mockMvc.post("/api/v1/auth/change-password") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer ${oldSession.accessToken}")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(
+                ChangePasswordRequest(
+                    currentPassword = INITIAL_PASSWORD,
+                    newPassword = "BrandNewPassword123!"
+                )
+            )
+        }.andExpect {
+            status { isOk() }
+        }.andReturn()
+
+        val newTokens = objectMapper.readValue(changeResult.response.contentAsString, TokenPairResponse::class.java)
+
+        // Previously issued JWT is immediately rejected (401)
+        mockMvc.get("/api/v1/me") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer ${oldSession.accessToken}")
+        }.andExpect { status { isUnauthorized() } }
+
+        // Newly issued JWT works immediately (200)
+        mockMvc.get("/api/v1/me") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer ${newTokens.accessToken}")
+        }.andExpect { status { isOk() } }
+    }
+
+    @Test
     fun `purges only refresh tokens expired more than 7 days ago`() {
         val now = clock.instant()
         val oldExpired = refreshTokenRepository.save(

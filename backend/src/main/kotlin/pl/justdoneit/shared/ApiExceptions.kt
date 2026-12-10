@@ -33,3 +33,9 @@ class ValidationException(
     fieldErrors: Map<String, String>,
     message: String = "Validation failed"
 ) : ApiException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, message, fieldErrors)
+
+class BadRequestException(
+    code: String,
+    message: String,
+    fieldErrors: Map<String, String>? = null
+) : ApiException(HttpStatus.BAD_REQUEST, code, message, fieldErrors)
