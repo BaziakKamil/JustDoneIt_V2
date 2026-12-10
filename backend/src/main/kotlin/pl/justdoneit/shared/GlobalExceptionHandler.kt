@@ -4,6 +4,7 @@ import jakarta.persistence.OptimisticLockException
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.ConstraintViolationException
 import org.slf4j.LoggerFactory
+import org.springframework.dao.PessimisticLockingFailureException
 import org.springframework.orm.ObjectOptimisticLockingFailureException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -151,8 +152,12 @@ class GlobalExceptionHandler {
         return response(HttpStatus.FORBIDDEN, ErrorCodes.FORBIDDEN, "Access denied", request)
     }
 
-    @ExceptionHandler(ObjectOptimisticLockingFailureException::class, OptimisticLockException::class)
-    fun handleOptimisticLock(
+    @ExceptionHandler(
+        ObjectOptimisticLockingFailureException::class,
+        OptimisticLockException::class,
+        PessimisticLockingFailureException::class
+    )
+    fun handleConcurrencyLock(
         ex: Exception,
         request: HttpServletRequest
     ): ResponseEntity<ProblemDetail> =

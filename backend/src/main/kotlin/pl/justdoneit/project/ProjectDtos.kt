@@ -1,6 +1,7 @@
 package pl.justdoneit.project
 
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.Size
 import pl.justdoneit.project.stage.AssignmentSource
 import pl.justdoneit.project.stage.StageAssignmentEntity
@@ -64,6 +65,12 @@ data class UpdateStageRequest(
 
     @field:Size(max = 100, message = "At most 100 tools can be listed")
     val toolsToBring: List<String>? = null
+)
+
+data class AssignUsersRequest(
+    @field:NotEmpty(message = "At least one userId is required")
+    @field:Size(max = 50, message = "At most 50 users can be assigned at once")
+    val userIds: List<UUID>
 )
 
 data class ProjectSummaryResponse(
