@@ -73,3 +73,7 @@ Dziennik zmian i postępu. Tylko dopisywanie na końcu – wcześniejszych wpis�
 ## 2026-12-10 19:38 – SETUP – Workspace skill `justdoneit-review` (task review + sprint audit)
 - Co: utworzono workspace skill `.agents/skills/justdoneit-review/SKILL.md` standaryzujący 2-osobowe niezależne review po każdym zadaniu oraz 3-osobowy audyt na koniec każdego sprintu (AppSec/Pentest, modularyzacja/DAG, API/KMP-Readiness) i dodano odwołanie w `AGENTS.md`.
 - Gdzie: `.agents/skills/justdoneit-review/SKILL.md`, `AGENTS.md`, `AGENTS_LOG.md`
+
+## 2026-12-10 19:47 – SETUP – Zasada branchowania per zadanie (`<id>_<krotka_nazwa>` do `main`)
+- Co: dodano do `AGENTS.md` i `.agents/skills/justdoneit-review/SKILL.md` obowiązek tworzenia osobnego brancha z `main` przed każdym zadaniem (format `<nr-zadania>_<krotka_nazwa_snake_case>`, np. `be-05_projects_crud_and_visibility`).
+- Gdzie: `AGENTS.md`, `.agents/skills/justdoneit-review/SKILL.md`, `AGENTS_LOG.md`

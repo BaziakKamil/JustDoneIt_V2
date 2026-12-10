@@ -15,6 +15,11 @@ All subagents MUST be launched in parallel with `invoke_subagent` (`TypeName: "r
 
 Always respect `AGENTS.md` (especially: never implement "Poza zakresem MVP" items, ask before adding new dependencies or changing API contracts/entity names, keep `AGENTS_LOG.md` append-only).
 
+## Pre-Implementation Checklist (Before Writing Code for Any Task)
+Before starting any task (`BE-XX`, `KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`):
+1. Ensure you are on a fresh feature branch created from `main` named `<task-id>_<short_snake_case_description>` (e.g., `be-05_projects_crud_and_visibility`), NEVER directly on `main`.
+2. In Task Review, verify `git branch --show-current` matches the task branch naming convention targeting `main`.
+
 ---
 
 ## Mode 1: Task Review (after each `BE-XX` / `KMP-XX` / `AND-XX` / `IOS-XX` / `WEB-XX`)

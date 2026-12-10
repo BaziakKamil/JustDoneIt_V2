@@ -24,6 +24,7 @@ Aplikacja do zarządzania firmą wykończeniowo-budowlaną: projekty, główny e
 
 ## Granice pracy agenta
 - **Zawsze:**
+  - **Przed rozpoczęciem każdego zadania utwórz nowy branch z `main`** o nazwie `<nr-zadania>_<krotka_nazwa_snake_case>` (np. `be-05_projects_crud_and_visibility`, `kmp-01_shared_skeleton`) celujący docelowo do `main`. Nigdy nie implementuj nowego zadania bezpośrednio na `main`.
   - Pracuj wyłącznie nad jednym wskazanym zadaniem (`BE-XX`, `KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`) zgodnie z jego kryteriami akceptacji i (dla KMP) celem nauki.
   - Trzymaj reguły biznesowe w serwisach, a nie w kontrolerach; zwracaj DTO i błędy w formacie RFC 9457 `ProblemDetail`.
   - W KMP trzymaj logikę, modele, klienta sieciowego i stany (`StateFlow`) w `commonMain`, a kod platformowy ograniczaj do minimalnych implementacji `expect`/`actual` (np. magazyn tokenów).
