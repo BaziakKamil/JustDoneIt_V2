@@ -8,10 +8,12 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.ConflictException
+import pl.justdoneit.shared.InputValidation
 import pl.justdoneit.shared.PageRequestFactory
 import pl.justdoneit.shared.PageResponse
 import pl.justdoneit.shared.PhoneNumberNormalizer
 import pl.justdoneit.shared.ResourceNotFoundException
+import pl.justdoneit.shared.SqlLikeUtils
 import pl.justdoneit.shared.UserRole
 import pl.justdoneit.shared.UserSessionInvalidator
 import pl.justdoneit.shared.ValidationException
@@ -52,10 +54,7 @@ class UserService(
             allowedSortFields = ALLOWED_SORT_FIELDS
         )
 
-        val trimmedSearch = search?.trim().orEmpty()
-        if (trimmedSearch.length > MAX_SEARCH_LENGTH) {
-            throw ValidationException(mapOf("search" to "Search query must not exceed $MAX_SEARCH_LENGTH characters"))
-        }
+        val trimmedSearch = InputValidation.validateSearchQuery(search)
 
         val isAdmin = actor.role == UserRole.ADMIN
         if (!isAdmin && isActive == false) {
@@ -70,7 +69,7 @@ class UserService(
 
         val effectiveActiveFilter = if (isAdmin) isActive else true
         val hasSearch = trimmedSearch.isNotEmpty()
-        val searchPattern = if (hasSearch) "%${escapeLikePattern(trimmedSearch.lowercase())}%" else ""
+        val searchPattern = if (hasSearch) SqlLikeUtils.containsPattern(trimmedSearch) else ""
 
         return userRepository.searchUsers(
             isActive = effectiveActiveFilter,
@@ -96,8 +95,8 @@ class UserService(
         if (normalizedPhone == null) {
             errors["phone"] = "Invalid phone number format"
         }
-        val cleanFullName = validateTextField("fullName", request.fullName, "Full name", errors)
-        val cleanSpecialization = validateTextField("specialization", request.specialization, "Specialization", errors)
+        val cleanFullName = InputValidation.validateRequiredText("fullName", request.fullName, "Full name", errors)
+        val cleanSpecialization = InputValidation.validateRequiredText("specialization", request.specialization, "Specialization", errors)
         val providedPassword = request.password
         if (providedPassword != null && providedPassword.isBlank()) {
             errors["password"] = "Password must not be blank"
@@ -218,8 +217,8 @@ class UserService(
 
     private fun parseAndValidatePatch(request: UpdateUserRequest): ValidatedPatch {
         val errors = mutableMapOf<String, String>()
-        val fullName = request.fullName?.let { validateTextField("fullName", it, "Full name", errors) }
-        val specialization = request.specialization?.let { validateTextField("specialization", it, "Specialization", errors) }
+        val fullName = request.fullName?.let { InputValidation.validateRequiredText("fullName", it, "Full name", errors) }
+        val specialization = request.specialization?.let { InputValidation.validateRequiredText("specialization", it, "Specialization", errors) }
         val phone = request.phone?.let { raw ->
             val normalized = phoneNumberNormalizer.normalizeOrNull(raw)
             if (normalized == null) errors["phone"] = "Invalid phone number format"
@@ -279,30 +278,6 @@ class UserService(
         throw ex
     }
 
-    private fun validateTextField(
-        fieldName: String,
-        rawValue: String,
-        label: String,
-        errors: MutableMap<String, String>
-    ): String? {
-        if (rawValue.contains('\u0000')) {
-            errors[fieldName] = "$label contains invalid characters"
-            return null
-        }
-        val trimmed = rawValue.trim()
-        if (trimmed.isEmpty()) {
-            errors[fieldName] = "$label must not be blank"
-            return null
-        }
-        return trimmed
-    }
-
-    private fun escapeLikePattern(input: String): String =
-        input
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_")
-
     private fun phoneAlreadyExistsException(): ConflictException = ConflictException(
         code = UserErrorCodes.PHONE_ALREADY_EXISTS,
         message = "A user with this phone number already exists"
@@ -317,7 +292,6 @@ class UserService(
     )
 
     companion object {
-        private const val MAX_SEARCH_LENGTH = 100
         private const val UNIQUE_PHONE_CONSTRAINT = "uq_users_phone"
         private val DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "createdAt")
         private val ALLOWED_SORT_FIELDS = setOf("createdAt", "fullName", "role", "isActive")
