@@ -3,10 +3,9 @@ package pl.justdoneit.auth
 import com.github.benmanes.caffeine.cache.Cache
 import com.github.benmanes.caffeine.cache.Caffeine
 import org.springframework.stereotype.Component
-import pl.justdoneit.config.AuthCacheProperties
+import pl.justdoneit.shared.UserRole
 import pl.justdoneit.shared.toCaffeineTicker
 import pl.justdoneit.user.UserRepository
-import pl.justdoneit.user.UserRole
 import java.time.Clock
 import java.util.Optional
 import java.util.UUID

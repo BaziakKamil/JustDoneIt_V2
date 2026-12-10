@@ -3,10 +3,10 @@
 ## 1. Cel produktu i kontekst działania
 Aplikacja wspierająca zarządzanie firmą wykończeniowo-budowlaną (prace wykończeniowe, płytki, regipsy, hydraulika, elektryka itd.) w terenie oraz na biurku. Zastępuje rozproszone notatniki, telefony i gubienie informacji o brakujących materiałach czy kolejnych etapach prac.
 
-System działa na jednym wspólnym backendzie w **Spring Boocie w Kotlinie** (**Kotlin**, **Spring Boot**, pakiet bazowy `pl.justdoneit`, `/api/v1`) obsługującym klientów:
-- **Android** (Kotlin, Jetpack Compose, pakiet bazowy `pl.justdoneit.android`),
-- **iOS** (SwiftUI, Bundle ID `pl.justdoneit.ios`),
-- **Web**.
+System opiera się na:
+- **Backendzie w Spring Boocie (Kotlin)** (`/api/v1`) — jednym źródle prawdy, bazie danych, regułach biznesowych i bezpieczeństwie,
+- **Wspólnym module Kotlin Multiplatform (`shared`)** współdzielącym modele, serializację, klienta sieciowego, reguły/stany i logikę aplikacji,
+- **Klientach KMP:** **Android** (Jetpack Compose), **iOS** (Compose Multiplatform / SwiftUI) oraz **Web** (target webowy KMP / Compose Multiplatform).
 
 ### Role i hierarchia w firmie
 - **ADMIN (szef):** pełny dostęp do zarządzania projektami, ludźmi, hasłami i ustawieniami; może też pełnić rolę supervisora lub pracownika przy konkretnych realizacjach.
@@ -15,7 +15,7 @@ System działa na jednym wspólnym backendzie w **Spring Boocie w Kotlinie** (**
 
 ---
 
-## 2. Założenia MVP, przejścia stanów i zakres
+## 2. Założenia MVP, przejścia stanów, nauka KMP i zakres
 
 ### 2.1. Etapy i stany projektu
 - **Jeden etap główny w MVP z gotowością na wiele etapów:** w pierwszej wersji każdy projekt ma domyślnie jeden główny etap (`Stage`), ale model danych i kontrakt API trzymają pojęcie etapu jako osobny byt (`stages`), aby w przyszłości łatwo dodać wiele etapów (np. wykucie, hydraulika, hydroizolacja, płytki, montaż) z osobnymi datami startu/końca, przypisaniami i zdjęciami. Pole `toolsToBring` należy wyłącznie do encji `Stage`.
@@ -42,11 +42,12 @@ System działa na jednym wspólnym backendzie w **Spring Boocie w Kotlinie** (**
   - Wieloosobowe obsadzenie już rozpoczętego lub przypisanego etapu odbywa się wyłącznie przez `POST .../stages/{stageId}/assignments` (wykonywane przez `ADMIN` lub przypisanego `SUPERVISOR`), a nie przez `claim`.
 - **Zmiana supervisora projektu:** zmiana `supervisorId` przez `PATCH /api/v1/projects/{projectId}` jest dozwolona wyłącznie dla `ADMIN`, zapisuje wpis w historii zmian projektu i wysyła powiadomienie `SUPERVISOR_CHANGED` do nowego (oraz poprzedniego) opiekuna.
 
-### 2.4. Braki materiałowe, powiadomienia, teren i zakres poza MVP
+### 2.4. Braki materiałowe, powiadomienia, teren, nauka KMP i zakres poza MVP
 - **Braki materiałowe (`MaterialRequest`):** oddzielone od komentarzy (`ProjectComment`), aby nie ginęły w długich wątkach. Przy utworzeniu kopiują `targetSupervisorId = project.supervisorId` w chwili zgłoszenia; po ewentualnej zmianie supervisora projektu otwarte zgłoszenia (`OPEN`, `PREPARED`) pozostają widoczne dla bieżącego supervisora projektu.
 - **Powiadomienia w MVP:** generowane wyłącznie dla zdarzeń `MATERIAL_REQUEST_CREATED`, `MATERIAL_REQUEST_STATUS_CHANGED`, `STAGE_ASSIGNED`, `PROJECT_CLOSED` oraz `SUPERVISOR_CHANGED`. **Komentarze (`ProjectComment`) oraz zmiana na `DELAYED` świadomie nie generują powiadomień w MVP.**
 - **Praca w terenie i słaby zasięg:** w MVP nie budujemy silnika offline-first z lokalną bazą i synchronizacją konfliktów. Klienci zachowują dane formularza/zdjęcia przy błędzie sieci i oferują przycisk `Retry`, a dla `POST /material-requests` oraz `POST /comments` backend wspiera opcjonalny nagłówek `Idempotency-Key`.
-- **Poza zakresem MVP:** powiadomienia push (FCM/APNs), pełny tryb offline z synchronizacją, wiele równoległych/sekwencyjnych etapów w UI, generowanie miniatur obrazów po stronie serwera, eksport raportów PDF, zewnętrzny magazyn obiektowy S3.
+- **Świadoma nauka z KMP (bez „vibecodowania”):** każde zadanie KMP ma wyraźny cel edukacyjny (np. granice `commonMain` vs `expect`/`actual`, `kotlinx.serialization`, obsługa błędów i odświeżania tokenów w Ktorze, współdzielony stan `StateFlow`, integracja z iOS oraz target webowy). Agent przygotowuje szkielet i testy, a Ty weryfikujesz decyzje architektoniczne i kluczowe miejsca w kodzie.
+- **Poza zakresem MVP:** powiadomienia push (FCM/APNs), pełny tryb offline z lokalną bazą i synchronizacją konfliktów, wiele równoległych/sekwencyjnych etapów w UI, generowanie miniatur obrazów po stronie serwera, eksport raportów PDF, zewnętrzny magazyn obiektowy S3.
 
 ---
 
@@ -186,7 +187,7 @@ System działa na jednym wspólnym backendzie w **Spring Boocie w Kotlinie** (**
   - `refreshToken`: losowy kryptograficznie token nieprzezroczysty (256-bit), zapisywany jako hash SHA-256 w tabeli `refresh_tokens` z **TTL 30 dni** i rotacją przy każdym `POST /api/v1/auth/refresh`. Ponowne użycie unieważnionego tokena z tej samej rodziny (`familyId`) unieważnia całą rodzinę.
 - **Rate limiting:** **max 5 nieudanych prób logowania na 15 minut** na parę `IP + znormalizowany telefon` (`429 Too Many Requests`). Mechanizm w pamięci (Bucket4j / Caffeine) przy założeniu **pojedynczej instancji backendu w MVP**. Neutralny błąd `401` przy złych danych.
 - **HTTPS, CORS i nagłówki bezpieczeństwa:** produkcyjnie wymuszony HTTPS; konfiguracja CORS z białą listą domen klienta Web (bez `*` przy poświadczeniach); w Spring Security włączone nagłówki `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` oraz `Strict-Transport-Security`.
-- **Przechowywanie tokenów na klientach:** Android — `EncryptedSharedPreferences` / Keystore; iOS — `Keychain`; Web — bezpieczne ciasteczko `HttpOnly; Secure; SameSite=Strict` dla `refreshToken` i pamięć aplikacji dla `accessToken` (nigdy `localStorage`).
+- **Przechowywanie tokenów na klientach KMP:** Android — `EncryptedSharedPreferences` / Keystore; iOS — `Keychain` (przez warstwę natywną / `actual`); Web — bezpieczne mechanizmy sesji bez trzymania wrażliwych tokenów w `localStorage`.
 
 ### 4.2. Załączniki i przechowywanie plików
 - **Dozwolone typy MIME (weryfikowane po zawartości / magic bytes, nie tylko po rozszerzeniu):**
@@ -243,47 +244,43 @@ Pełna lista endpointów:
 
 ### Architektura wysokiego poziomu i stack
 - **Backend:** **Kotlin**, **Spring Boot**, pakiet bazowy `pl.justdoneit`, **PostgreSQL**, **Flyway**, `docker-compose.yml` dla lokalnego środowiska, `springdoc-openapi` (Swagger UI), testy integracyjne z **Testcontainers**, **GitHub Actions CI**.
-- **Warstwy aplikacji:** `SecurityFilterChain` (JWT, aktywność konta, role, rate-limit, nagłówki bezpieczeństwa) -> `Controllers` (DTO, walidacja, mapowanie wyjątków na RFC 9457 `ProblemDetail`) -> `Services` (reguły biznesowe, transakcje, historia statusów) -> `Repositories` (SQL), `FileStorageService` oraz `NotificationService`.
+- **Wspólny klient KMP (`shared`):** Ktor client, `kotlinx.serialization`, Koin, `StateFlow`, reguły domenowe i mapowanie błędów RFC 9457, współdzielone przez **Android**, **iOS** oraz **Web**.
+- **Warstwy backendu:** `SecurityFilterChain` (JWT, aktywność konta, role, rate-limit, nagłówki bezpieczeństwa) -> `Controllers` (DTO, walidacja, mapowanie wyjątków na RFC 9457 `ProblemDetail`) -> `Services` (reguły biznesowe, transakcje, historia statusów) -> `Repositories` (SQL), `FileStorageService` oraz `NotificationService`.
 
 ### Podział migracji Flyway (`backend/src/main/resources/db/migration/`)
 - `V1__init_users_and_auth.sql` — tabele `users`, `refresh_tokens` oraz `idempotency_records`.
 - `V2__init_projects_stages_assignments.sql` — tabele `projects`, `project_status_history`, `stages` oraz `stage_assignments` (z unikalnym indeksem `(stage_id, user_id)`).
 - `V3__init_materials_attachments_comments_notifications.sql` — tabele `material_requests`, `attachments`, `project_comments` oraz `notifications`.
 
-### Szkic katalogów
+### Szkic katalogów (Backend + KMP `shared` + Android + iOS + Web)
 - **Backend (`backend/src/main/`):**
   - `resources/db/migration/V1..V3__*.sql`
   - `kotlin/pl/justdoneit/config/` (`SecurityConfig.kt`, `RateLimitConfig.kt`, `StorageProperties.kt`, `OpenApiConfig.kt`)
   - `kotlin/pl/justdoneit/auth/`, `user/`, `project/`, `materialrequest/`, `attachment/`, `comment/`, `notification/`, `shared/`
-- **Android (`android/app/src/main/java/pl/justdoneit/android/`):**
-  - `core/network/`, `core/security/`, `core/ui/`, `navigation/`
-  - `feature/auth/`, `feature/projects/`, `feature/materials/`, `feature/attachments/`, `feature/notifications/`
-  - `domain/model/`, `domain/usecase/`
-- **iOS (`ios/JustDoneIt/`):**
-  - `App/`, `Core/Network/`, `Core/Security/`, `Core/Components/`
-  - `Features/Auth/`, `Features/Projects/`, `Features/Materials/`, `Features/Attachments/`
-  - `Models/APIModels.swift`
-- **Web (`web/src/`):**
-  - `api/` (klient HTTP, interceptor `Authorization: Bearer`, obsługa RFC 9457 `ProblemDetail`)
-  - `auth/` (ekran logowania, zmiana hasła `mustChangePassword`, zarządzanie sesją)
-  - `layout/` (pasek boczny nawigacji, powiadomienia z licznikiem nieprzeczytanych)
-  - `features/projects/` (lista z filtrami `ACTIVE`/`POOL`/`COMPLETED`/`CLOSED`, tworzenie i edycja projektu, przypisania)
-  - `features/materials/` (tabela/lista braków materiałowych i zmiana statusów dla supervisora/admina)
-  - `features/attachments/` (podgląd dokumentacji `PLAN_PDF` i zdjęć w przeglądarce, upload plików)
-  - `features/users/` (panel zarządzania zespołem i resetu haseł dla `ADMIN`)
-
+- **Wspólny moduł KMP (`shared/src/`):**
+  - `commonMain/kotlin/pl/justdoneit/shared/model/` (modele, enumy, stany UI)
+  - `commonMain/kotlin/pl/justdoneit/shared/network/` (Ktor client, serializacja, obsługa RFC 9457, rotacja tokenów, `Idempotency-Key`)
+  - `commonMain/kotlin/pl/justdoneit/shared/domain/` (reguły widoczności/przejść, logika aplikacji / ViewModele oparte o `StateFlow`)
+  - `commonMain/kotlin/pl/justdoneit/shared/security/` (interfejs bezpiecznego magazynu tokenów)
+  - `androidMain/`, `iosMain/`, `wasmJsMain/` (implementacje `expect`/`actual` dla platform)
+- **Android (`androidApp/src/main/java/pl/justdoneit/android/`):**
+  - `MainActivity.kt`, `navigation/`, `ui/screens/`, `ui/components/`, `security/AndroidTokenStorage.kt`
+- **iOS (`iosApp/JustDoneIt/`):**
+  - `App/`, `UI/` (Compose Multiplatform / SwiftUI), `Security/KeychainTokenStore.swift`
+- **Web (`webApp/src/wasmJsMain/`):**
+  - punkt wejścia przeglądarkowy (`wasmJs`), widoki panelu biurowego / projektów, obsługa sesji w przeglądarce
 
 ---
 
 ## 7. Przepływ danych (kluczowe scenariusze)
-1. **Logowanie i sesja:** `POST /auth/login` -> rate limit (5/15 min per `IP + znormalizowany telefon`) -> weryfikacja hasła (`PasswordEncoder`) i `isActive` -> wydanie JWT `accessToken` (15 min) + `refreshToken` (30 dni, `familyId`) -> zapis w bezpiecznym magazynie klienta -> rotacja przez `POST /auth/refresh` przy wygaśnięciu.
+1. **Logowanie i sesja:** `POST /auth/login` -> rate limit (5/15 min per `IP + znormalizowany telefon`) -> weryfikacja hasła (`PasswordEncoder`) i `isActive` -> wydanie JWT `accessToken` (15 min) + `refreshToken` (30 dni, `familyId`) -> zapis w bezpiecznym magazynie platformy (`actual` / Keychain / sesja web) -> wywołania Ktor z `Bearer` -> rotacja przez `POST /auth/refresh` przy wygaśnięciu.
 2. **Utworzenie projektu i wejście ekipy:** `POST /projects` (z wymaganym `supervisorId`) tworzy `Project` (`PLANNED`), wpis w `ProjectStatusHistory` oraz główny `Stage` (`PENDING`) -> brak aktywnych przypisań kieruje projekt do `POOL` -> supervisor przypisuje/odpina ludzi (`assignments`) lub pracownik pobiera z puli (`claim`) -> `start` ustawia `startedAt` etapu i automatycznie przełącza projekt z `PLANNED` na `IN_PROGRESS`.
-3. **Brak materiałowy i reakcja supervisora:** pracownik wysyła `POST .../material-requests` (`OPEN`, z `Idempotency-Key`) -> backend tworzy powiadomienie (`MATERIAL_REQUEST_CREATED`) dla `targetSupervisorId` -> supervisor zmienia status na `PREPARED` / `RESOLVED` (`PATCH .../status`, zapisując `resolvedById` i powiadomienie `MATERIAL_REQUEST_STATUS_CHANGED`) oraz dopisuje ustalenia w `POST .../comments`.
+3. **Brak materiałowy i reakcja supervisora:** pracownik wysyła `POST .../material-requests` (`OPEN`, z `Idempotency-Key` wygenerowanym w `shared`) -> backend tworzy powiadomienie (`MATERIAL_REQUEST_CREATED`) dla `targetSupervisorId` -> supervisor zmienia status na `PREPARED` / `RESOLVED` (`PATCH .../status`, zapisując `resolvedById` i powiadomienie `MATERIAL_REQUEST_STATUS_CHANGED`) oraz dopisuje ustalenia w `POST .../comments`.
 4. **Zakończenie i zamknięcie projektu:** wykonawca wywołuje `POST .../complete` (z opisem i opcjonalnymi zdjęciami `STAGE_PHOTO`), co ustawia `COMPLETED` na etapie i projekcie (gdy wszystkie etapy są ukończone) -> `ADMIN` lub przypisany `SUPERVISOR` potwierdza i ustawia `CLOSED` (z `closedAt`, `closedById`, wpisem w `ProjectStatusHistory` oraz wymaganym `closureReason`, blokując dalsze edycje) albo cofa do `IN_PROGRESS`.
 
 ---
 
-## 8. Plan zadań (Pełny backlog Agile)
+## 8. Plan zadań (Pełny backlog Agile z KMP i celami nauki)
 
 ### Sprint 1 — Backend: Fundament, bezpieczeństwo, CI i użytkownicy
 - **`BE-01`: Szkielet Spring Boot (Kotlin), baza PostgreSQL, Flyway `V1`, OpenAPI i GitHub Actions CI**
@@ -321,46 +318,46 @@ Pełna lista endpointów:
   - *Zakres:* `GET / POST .../comments` (z obsługą `Idempotency-Key`, bez edycji i usuwania), `GET /notifications` (z `unreadCount`), `POST /notifications/{id}/read`, `POST /notifications/read-all`, harmonogram `@Scheduled` czyszczący wygasłe tokeny i klucze idempotencji.
   - *Kryteria akceptacji:* testy end-to-end obejmują pełny scenariusz budowy od utworzenia projektu, przez zgłoszenie braku worków na gruz i komentarz supervisora, po odbiór i zamknięcie.
 
-### Sprint 4 — Klient Android (Jetpack Compose): Fundament, logowanie i lista projektów
-- **`AND-01`: Szkielet projektu Android (`pl.justdoneit.android`), sieć i bezpieczne przechowywanie tokenów**
-  - *Zakres:* konfiguracja modułów/pakietów (`core/network`, `core/security`, `core/ui`, `domain`, `feature`), klient HTTP (Ktor/Retrofit) z obsługą RFC 9457 `ProblemDetail`, `SecureTokenStorage` (`EncryptedSharedPreferences` / Keystore), automatyczny interceptor `Bearer` i odświeżanie `refreshToken`.
-  - *Kryteria akceptacji:* aplikacja bezpiecznie zapisuje sesję, automatycznie odświeża wygasły `accessToken` i wylogowuje użytkownika przy odrzuceniu refresh tokena.
-- **`AND-02`: Ekran logowania, zmiana wymuszonego hasła (`mustChangePassword`) i profil**
-  - *Zakres:* ekran logowania (numer telefonu + hasło, obsługa błędów `401` i `429`), ekran wymuszonej zmiany hasła po resecie przez admina, podgląd profilu `/me` z rolą i specjalizacją.
-  - *Kryteria akceptacji:* pełny przepływ logowania i zmiany hasła przetestowany z lokalnym backendem.
-- **`AND-03`: Ekran listy projektów (zakładki `Aktywne`, `Wolna pula`, `Ukończone`), powiadomienia i tworzenie projektu**
-  - *Zakres:* dolna nawigacja (`Projekty`, `Powiadomienia`, `Zespół/Profil`), karty projektów z badge'ami statusów i licznikiem otwartych braków, pobieranie projektu z puli (`claim`), formularz tworzenia projektu dla `ADMIN`/`SUPERVISOR`.
-  - *Kryteria akceptacji:* widoki dynamicznie dopasowują się do roli zalogowanego użytkownika (`WORKER` nie widzi akcji przypisywania ani tworzenia).
+### Sprint 4 — KMP (`shared`): Fundament wieloplatformowy, sieć, auth i reguły domenowe
+- **`KMP-01`: Szkielet KMP (`shared` z targetami Android, iOS, Web), Ktor i `kotlinx.serialization`**
+  - *Zakres:* konfiguracja modułu `shared` (`commonMain`, `androidMain`, `iosMain`, `wasmJsMain`), wspólne modele/enumy, klient Ktor, parsowanie RFC 9457 `ProblemDetail` oraz interfejs `TokenStorage` z `expect`/`actual`. *Cel nauki:* zrozumienie granic `commonMain` vs `expect`/`actual` oraz serializacji bez refleksji.
+  - *Kryteria akceptacji:* moduł `shared` kompiluje się dla wszystkich targetów i posiada testy jednostkowe modeli oraz mapowania błędów.
+- **`KMP-02`: Wspólna obsługa sesji, rotacji `refreshToken`, logowania i zmiany hasła**
+  - *Zakres:* wspólne repozytorium auth i logika odświeżania wygasłego `accessToken` (`POST /auth/refresh`) z bezpiecznym wylogowaniem przy odrzuceniu sesji, obsługa `mustChangePassword` oraz `/me`. *Cel nauki:* samodzielne przeanalizowanie wyścigu przy jednoczesnym odświeżaniu tokena przez kilka żądań.
+  - *Kryteria akceptacji:* testy jednostkowe/integracyjne potwierdzają poprawne odświeżanie tokena i wyczyszczenie sesji po utracie ważności `refreshToken`.
+- **`KMP-03`: Wspólne ViewModele / stany domenowe dla projektów, etapu, braków i powiadomień**
+  - *Zakres:* współdzielone stany (`StateFlow`) i akcje dla list projektów (`ACTIVE`, `POOL`, `COMPLETED`, `CLOSED`), `claim`, `start`, `complete`, `MaterialRequest` oraz `ProjectComment` z generowaniem `Idempotency-Key` przy ponawianiu (`Retry`). *Cel nauki:* oddzielenie logiki stanów w `commonMain` od konkretnego frameworka UI.
+  - *Kryteria akceptacji:* przepływy stanów są w pełni testowalne w `commonTest` bez uruchamiania emulatora lub przeglądarki.
 
-### Sprint 5 — Klient Android (Jetpack Compose): Szczegóły projektu, teren i odbiory
-- **`AND-04`: Szczegóły projektu, główny etap, narzędzia do wzięcia i przypisania**
-  - *Zakres:* widok szczegółów budowy, lista narzędzi (`toolsToBring`) z edycją dla supervisora, przypisywanie/odpinanie pracowników, przyciski `Rozpocznij` (`start`) i `Zakończ prace` (`complete` z podsumowaniem).
-  - *Kryteria akceptacji:* pracownik może wystartować i zakończyć przypisany etap; supervisor może przypisać ekipę.
-- **`AND-05`: Braki materiałowe, komentarze i obsługa słabego zasięgu (`Idempotency-Key` + `Retry`)**
-  - *Zakres:* osobna sekcja braków materiałowych (zgłaszanie braku z generowanym lokalnie `Idempotency-Key`, zmiana statusu `OPEN -> PREPARED -> RESOLVED` przez supervisora), wątek komentarzy, zachowanie stanu formularza przy błędzie sieci z przyciskiem `Retry`.
-  - *Kryteria akceptacji:* ponowienie wysyłki po chwilowym braku sieci nie tworzy duplikatów zgłoszeń ani komentarzy.
-- **`AND-06`: Załączniki (podgląd PDF i zdjęć w terenie, upload z aparatu/galerii) i zamykanie projektu**
-  - *Zakres:* podgląd dokumentacji `PLAN_PDF` oraz galerii zdjęć `SITE_PHOTO`/`STAGE_PHOTO`, dodawanie zdjęć z terenu, modal zmiany statusu na `DELAYED`, `IN_PROGRESS` (cofnięcie) oraz `CLOSED` z obowiązkowym polem `closureReason`.
-  - *Kryteria akceptacji:* projekt po zamknięciu przechodzi w tryb tylko do odczytu w UI.
+### Sprint 5 — KMP Android (Jetpack Compose): Pełny klient terenowy i biurowy
+- **`AND-01`: Integracja `shared` z Androidem, `AndroidTokenStorage` i logowanie / zmiana hasła**
+  - *Zakres:* podłączenie `shared` do aplikacji Android (`pl.justdoneit.android`), implementacja `actual` bezpiecznego magazynu tokenów (`EncryptedSharedPreferences` / Keystore), ekrany logowania, wymuszonej zmiany hasła oraz profilu `/me`.
+  - *Kryteria akceptacji:* logowanie, automatyczne odświeżanie sesji i wymuszona zmiana hasła działają z lokalnym backendem.
+- **`AND-02`: Lista projektów (`Aktywne`, `Wolna pula`, `Ukończone`), `claim`, powiadomienia i tworzenie projektu**
+  - *Zakres:* nawigacja, lista projektów z filtrami i pulą, pobieranie z puli (`claim`), powiadomienia z licznikiem nieprzeczytanych, formularz tworzenia projektu i zarządzania zespołem dla ról uprawnionych.
+  - *Kryteria akceptacji:* interfejs i dostępne akcje odpowiadają macierzy ról `ADMIN`, `SUPERVISOR` i `WORKER`.
+- **`AND-03`: Szczegóły projektu, braki materiałowe, komentarze, załączniki i zamykanie (`CLOSED`)**
+  - *Zakres:* widok szczegółów budowy, narzędzia (`toolsToBring`), przypisania, `start`/`complete`, braki materiałowe i komentarze z obsługą słabego zasięgu (`Retry` + `Idempotency-Key`), podgląd PDF i zdjęć, upload zdjęć oraz zmiana statusu / zamknięcie `CLOSED` z `closureReason`.
+  - *Kryteria akceptacji:* projekt w stanie `CLOSED` jest w UI wyłącznie do odczytu, a błędy sieci nie gubią danych formularza.
 
-### Sprint 6 — Klient iOS (SwiftUI): Pełny odpowiednik funkcji terenowych i biurowych
-- **`IOS-01`: Szkielet projektu iOS (`pl.justdoneit.ios`), `KeychainTokenStore` i warstwa sieciowa**
-  - *Zakres:* struktura katalogów (`App`, `Core`, `Features`, `Models`), `APIClient` (`URLSession` + `async/await`), zapis tokenów w `Keychain`, obsługa rotacji `refreshToken` i błędów RFC 9457.
-  - *Kryteria akceptacji:* działające logowanie, wymuszona zmiana hasła oraz profil `/me`.
-- **`IOS-02`: Lista projektów (`Aktywne`, `Wolna pula`, `Ukończone`), powiadomienia i tworzenie projektu**
-  - *Zakres:* widoki list z filtrowaniem, `claim` z puli, powiadomienia z licznikiem nieprzeczytanych oraz formularz nowego projektu dla supervisora/admina.
-  - *Kryteria akceptacji:* pełna spójność danych z kontraktem `/api/v1`.
-- **`IOS-03`: Szczegóły projektu, braki materiałowe, komentarze, podgląd PDF (`PDFKit`) i zdjęcia**
-  - *Zakres:* obsługa głównego etapu (`start`, `complete`, przypisania, narzędzia), sekcja braków materiałowych i komentarzy z `Idempotency-Key`, podgląd PDF przez natywny `PDFKit`, upload zdjęć z aparatu/biblioteki oraz zamykanie projektu (`CLOSED` z powodem).
-  - *Kryteria akceptacji:* wszystkie kluczowe przepływy terenowe działają na symulatorze/urządzeniu iOS przeciwko wspólnemu backendowi.
+### Sprint 6 — KMP iOS: Integracja wspólnego kodu i natywny styk z ekosystemem Apple
+- **`IOS-01`: Konfiguracja targetu iOS w KMP, `KeychainTokenStore` i przepływ autoryzacji**
+  - *Zakres:* podłączenie `shared` do aplikacji iOS (`pl.justdoneit.ios`), implementacja bezpiecznego zapisu tokenów w `Keychain`, obsługa logowania, wymuszonej zmiany hasła i odświeżania sesji. *Cel nauki:* zrozumienie, jak Kotlin/KMP łączy się z iOS i gdzie warto użyć natywnego mechanizmu Apple (`Keychain`).
+  - *Kryteria akceptacji:* działające logowanie i utrzymanie sesji na symulatorze/urządzeniu iOS.
+- **`IOS-02`: Ekrany projektów, wolnej puli (`claim`), powiadomień i szczegółów budowy**
+  - *Zakres:* widoki list projektów (`Aktywne`, `Wolna pula`, `Ukończone`), szczegóły projektu i głównego etapu, przypisania, `start`/`complete`, tworzenie projektu (dla uprawnionych ról) oraz powiadomienia.
+  - *Kryteria akceptacji:* spójność działania z Androidem i kontraktem `/api/v1`.
+- **`IOS-03`: Braki materiałowe, komentarze, załączniki (PDF/zdjęcia) i zamykanie projektu (`CLOSED`)**
+  - *Zakres:* zgłoszenia braków materiałowych i komentarze z obsługą `Retry` i `Idempotency-Key`, podgląd dokumentacji PDF i zdjęć, dodawanie zdjęć z aparatu/biblioteki oraz zamykanie projektu (`CLOSED` z powodem).
+  - *Kryteria akceptacji:* pełny obieg pracy w terenie i odbioru projektu działa na iOS przeciwko wspólnemu backendowi.
 
-### Sprint 7 — Klient Web: Panel biurowy i podgląd realizacji
-- **`WEB-01`: Szkielet aplikacji Web, warstwa sieciowa i bezpieczna obsługa sesji**
-  - *Zakres:* konfiguracja projektu front-endowego (`web/`), klient API pod `/api/v1` z obsługą RFC 9457 `ProblemDetail`, przechowywanie `accessToken` w pamięci aplikacji i odświeżanie sesji przez `POST /api/v1/auth/refresh` (bez trzymania wrażliwych tokenów w `localStorage`), ekran logowania oraz ekran wymuszonej zmiany hasła (`mustChangePassword`).
-  - *Kryteria akceptacji:* użytkownik loguje się telefonem i hasłem, sesja odświeża się automatycznie po wygaśnięciu `accessToken`, a wylogowanie unieważnia sesję.
-- **`WEB-02`: Dashboard projektów, zarządzanie zespołem (`ADMIN`) i tworzenie budów**
-  - *Zakres:* widok listy projektów z paskiem bocznym i zakładkami (`Aktywne`, `Wolna pula`, `Do odbioru`, `Zamknięte`), formularz tworzenia i edycji projektu (wybór supervisora, dat, narzędzi `toolsToBring`), panel `ADMIN` do dodawania pracowników (`POST /users`), dezaktywacji kont (`PATCH /users/{id}`) i resetu haseł (`POST /users/{id}/reset-password`).
-  - *Kryteria akceptacji:* widoki i akcje respektują role `ADMIN`, `SUPERVISOR` i `WORKER`.
-- **`WEB-03`: Szczegóły projektu, braki materiałowe, podgląd PDF/zdjęć i zamykanie realizacji**
-  - *Zakres:* pełny widok projektu na biurko (przypisywanie i odpinanie ekipy, obsługa braków materiałowych `OPEN -> PREPARED -> RESOLVED`, wątek komentarzy z `Idempotency-Key`, podgląd dokumentów `PLAN_PDF` i zdjęć z budowy, powiadomienia w górnym pasku oraz zmiana statusu projektu na `DELAYED`, cofnięcie z `COMPLETED` i zamknięcie `CLOSED` z wymaganym `closureReason`).
-  - *Kryteria akceptacji:* pełny obieg dokumentów i decyzji biurowych działa spójnie z aplikacjami mobilnymi Android i iOS, a projekt w stanie `CLOSED` jest w pełni zablokowany przed edycją.
+### Sprint 7 — KMP Web: Panel biurowy w przeglądarce oparty o wspólny moduł KMP
+- **`WEB-01`: Konfiguracja targetu webowego KMP, bezpieczna sesja i logowanie**
+  - *Zakres:* uruchomienie targetu webowego (`wasmJs`) korzystającego ze wspólnego modułu `shared`, bezpieczna obsługa sesji w przeglądarce (bez trzymania wrażliwych tokenów w `localStorage`), ekran logowania i zmiana hasła. *Cel nauki:* zrozumienie specyfiki uruchomienia KMP w przeglądarce (CORS, cykl życia sesji, ograniczenia środowiska webowego).
+  - *Kryteria akceptacji:* aplikacja webowa uruchamia się w przeglądarce, loguje użytkownika i komunikuje się z `/api/v1`.
+- **`WEB-02`: Widok biurowy projektów, zarządzanie zespołem i tworzenie budów**
+  - *Zakres:* lista projektów (`Aktywne`, `Wolna pula`, `Do odbioru`, `Zamknięte`), tworzenie i edycja projektów/etapów, panel zarządzania użytkownikami i resetu haseł dla `ADMIN`.
+  - *Kryteria akceptacji:* akcje i widoki respektują role `ADMIN`, `SUPERVISOR` i `WORKER`.
+- **`WEB-03`: Szczegóły projektu, braki materiałowe, podgląd PDF/zdjęć i zamykanie projektu**
+  - *Zakres:* obsługa braków materiałowych i komentarzy, podgląd planów PDF i zdjęć, powiadomienia oraz zmiana statusu / zamknięcie `CLOSED` z `closureReason` i blokadą dalszych zmian.
+  - *Kryteria akceptacji:* panel biurowy pozwala nadzorować realizacje, braki i zamknięcia projektów w jednym spójnym ekosystemie KMP + Spring Boot.

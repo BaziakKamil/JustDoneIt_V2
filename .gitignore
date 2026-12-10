@@ -7,7 +7,9 @@
 *.jks
 *.keystore
 application-local.*
+application-prod.*
 secrets/
+storage/
 
 # Build
 backend/build/

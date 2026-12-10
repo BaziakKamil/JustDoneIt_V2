@@ -3,95 +3,220 @@ package pl.justdoneit.auth
 import com.github.benmanes.caffeine.cache.Cache
 import com.github.benmanes.caffeine.cache.Caffeine
 import org.springframework.stereotype.Component
-import pl.justdoneit.config.LoginRateLimitProperties
 import pl.justdoneit.shared.TooManyRequestsException
 import pl.justdoneit.shared.toCaffeineTicker
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 @Component
 class LoginRateLimiter(
     private val properties: LoginRateLimitProperties,
     private val clock: Clock
 ) {
-    private val attemptsCache: Cache<String, AttemptState> = Caffeine.newBuilder()
-        .maximumSize(MAX_TRACKED_KEYS)
-        .expireAfterWrite(properties.window)
-        .ticker(clock.toCaffeineTicker())
-        .build()
+    private val ipAndPhoneBucket = SlidingWindowBucket(properties.maxAttempts, properties.window, clock)
+    private val ipBucket = SlidingWindowBucket(properties.maxAttemptsPerIp, properties.window, clock)
+    private val phoneBucket = SlidingWindowBucket(properties.maxAttemptsPerPhone, properties.window, clock)
+    private val changePasswordBucket = SlidingWindowBucket(properties.maxAttempts, properties.window, clock)
+    private val authEndpointIpBucket = FixedCountWindowBucket(
+        maxRequests = properties.authEndpointMaxRequestsPerMinute,
+        window = Duration.ofMinutes(1),
+        clock = clock
+    )
 
-    fun acquirePermit(clientIp: String, phoneKey: String) {
-        val key = buildKey(clientIp, phoneKey)
-        val now = clock.instant()
-        val cutoff = now.minus(properties.window)
-        var retryAfterSeconds: Long? = null
+    fun acquireLoginPermit(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
+        val ipKey = normalizeKey(clientIp)
+        val normalizedPhoneKey = normalizeKey(phoneKey)
+        val compositeKey = "$ipKey|$normalizedPhoneKey"
 
-        attemptsCache.asMap().compute(key) { _, existing ->
-            val activeFailures = existing?.failedAttempts?.filter { it.isAfter(cutoff) }.orEmpty()
-            val inFlight = existing?.inFlight ?: 0
-            if (activeFailures.size + inFlight >= properties.maxAttempts) {
-                retryAfterSeconds = computeRetryAfterSeconds(now, activeFailures)
-                AttemptState(failedAttempts = activeFailures, inFlight = inFlight)
-            } else {
-                AttemptState(failedAttempts = activeFailures, inFlight = inFlight + 1)
+        ipBucket.acquire(ipKey)
+        try {
+            if (isNormalizedPhone) {
+                phoneBucket.acquire(normalizedPhoneKey)
             }
-        }
-
-        retryAfterSeconds?.let { throw TooManyRequestsException(retryAfterSeconds = it) }
-    }
-
-    fun recordFailure(clientIp: String, phoneKey: String) {
-        val key = buildKey(clientIp, phoneKey)
-        val now = clock.instant()
-        val cutoff = now.minus(properties.window)
-
-        attemptsCache.asMap().compute(key) { _, existing ->
-            val activeFailures = existing?.failedAttempts?.filter { it.isAfter(cutoff) }.orEmpty()
-            val remainingInFlight = maxOf(0, (existing?.inFlight ?: 0) - 1)
-            AttemptState(failedAttempts = activeFailures + now, inFlight = remainingInFlight)
+            try {
+                ipAndPhoneBucket.acquire(compositeKey)
+            } catch (ex: RuntimeException) {
+                if (isNormalizedPhone) {
+                    phoneBucket.releaseUnexpected(normalizedPhoneKey)
+                }
+                throw ex
+            }
+        } catch (ex: RuntimeException) {
+            ipBucket.releaseUnexpected(ipKey)
+            throw ex
         }
     }
 
-    fun recordSuccess(clientIp: String, phoneKey: String) {
-        val key = buildKey(clientIp, phoneKey)
-        attemptsCache.asMap().compute(key) { _, existing ->
-            val remainingInFlight = maxOf(0, (existing?.inFlight ?: 0) - 1)
-            if (remainingInFlight == 0) {
-                null
-            } else {
-                AttemptState(failedAttempts = emptyList(), inFlight = remainingInFlight)
-            }
+    fun recordLoginFailure(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
+        val ipKey = normalizeKey(clientIp)
+        val normalizedPhoneKey = normalizeKey(phoneKey)
+        ipAndPhoneBucket.recordFailure("$ipKey|$normalizedPhoneKey")
+        ipBucket.recordFailure(ipKey)
+        if (isNormalizedPhone) {
+            phoneBucket.recordFailure(normalizedPhoneKey)
         }
     }
 
-    fun releaseOnUnexpectedError(clientIp: String, phoneKey: String) {
-        val key = buildKey(clientIp, phoneKey)
-        val cutoff = clock.instant().minus(properties.window)
-        attemptsCache.asMap().computeIfPresent(key) { _, existing ->
-            val activeFailures = existing.failedAttempts.filter { it.isAfter(cutoff) }
-            val remainingInFlight = maxOf(0, existing.inFlight - 1)
-            if (activeFailures.isEmpty() && remainingInFlight == 0) {
-                null
-            } else {
-                AttemptState(failedAttempts = activeFailures, inFlight = remainingInFlight)
-            }
+    fun recordLoginSuccess(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
+        val ipKey = normalizeKey(clientIp)
+        val normalizedPhoneKey = normalizeKey(phoneKey)
+        ipAndPhoneBucket.recordSuccess("$ipKey|$normalizedPhoneKey")
+        ipBucket.releaseUnexpected(ipKey)
+        if (isNormalizedPhone) {
+            phoneBucket.releaseUnexpected(normalizedPhoneKey)
         }
+    }
+
+    fun releaseLoginOnUnexpectedError(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
+        val ipKey = normalizeKey(clientIp)
+        val normalizedPhoneKey = normalizeKey(phoneKey)
+        ipAndPhoneBucket.releaseUnexpected("$ipKey|$normalizedPhoneKey")
+        ipBucket.releaseUnexpected(ipKey)
+        if (isNormalizedPhone) {
+            phoneBucket.releaseUnexpected(normalizedPhoneKey)
+        }
+    }
+
+    fun acquireChangePasswordPermit(userId: UUID) {
+        changePasswordBucket.acquire(userId.toString())
+    }
+
+    fun recordChangePasswordFailure(userId: UUID) {
+        changePasswordBucket.recordFailure(userId.toString())
+    }
+
+    fun recordChangePasswordSuccess(userId: UUID) {
+        changePasswordBucket.recordSuccess(userId.toString())
+    }
+
+    fun releaseChangePasswordOnUnexpectedError(userId: UUID) {
+        changePasswordBucket.releaseUnexpected(userId.toString())
+    }
+
+    fun checkAuthEndpointRateLimit(clientIp: String, endpoint: String) {
+        authEndpointIpBucket.checkAndRecord("${normalizeKey(clientIp)}|$endpoint")
     }
 
     fun clear() {
-        attemptsCache.invalidateAll()
+        ipAndPhoneBucket.clear()
+        ipBucket.clear()
+        phoneBucket.clear()
+        changePasswordBucket.clear()
+        authEndpointIpBucket.clear()
     }
 
-    private fun computeRetryAfterSeconds(now: Instant, activeFailures: List<Instant>): Long {
-        val oldest = activeFailures.firstOrNull() ?: return 1L
-        val remaining = Duration.between(now, oldest.plus(properties.window))
-        val ceilSeconds = remaining.seconds + if (remaining.nano > 0) 1L else 0L
-        return maxOf(1L, ceilSeconds)
+    private fun normalizeKey(value: String): String = value.trim().lowercase()
+
+    private class SlidingWindowBucket(
+        private val maxAttempts: Int,
+        private val window: Duration,
+        private val clock: Clock
+    ) {
+        private val cache: Cache<String, AttemptState> = Caffeine.newBuilder()
+            .maximumSize(MAX_TRACKED_KEYS)
+            .expireAfterWrite(window)
+            .ticker(clock.toCaffeineTicker())
+            .build()
+
+        fun acquire(key: String) {
+            val now = clock.instant()
+            val cutoff = now.minus(window)
+            var retryAfterSeconds: Long? = null
+
+            cache.asMap().compute(key) { _, existing ->
+                val activeFailures = existing?.failedAttempts?.filter { it.isAfter(cutoff) }.orEmpty()
+                val inFlight = existing?.inFlight ?: 0
+                if (activeFailures.size + inFlight >= maxAttempts) {
+                    retryAfterSeconds = computeRetryAfterSeconds(now, activeFailures)
+                    AttemptState(failedAttempts = activeFailures, inFlight = inFlight)
+                } else {
+                    AttemptState(failedAttempts = activeFailures, inFlight = inFlight + 1)
+                }
+            }
+
+            retryAfterSeconds?.let { throw TooManyRequestsException(retryAfterSeconds = it) }
+        }
+
+        fun recordFailure(key: String) {
+            val now = clock.instant()
+            val cutoff = now.minus(window)
+            cache.asMap().compute(key) { _, existing ->
+                val activeFailures = existing?.failedAttempts?.filter { it.isAfter(cutoff) }.orEmpty()
+                val remainingInFlight = maxOf(0, (existing?.inFlight ?: 0) - 1)
+                AttemptState(failedAttempts = activeFailures + now, inFlight = remainingInFlight)
+            }
+        }
+
+        fun recordSuccess(key: String) {
+            cache.asMap().compute(key) { _, existing ->
+                val remainingInFlight = maxOf(0, (existing?.inFlight ?: 0) - 1)
+                if (remainingInFlight == 0) null else AttemptState(emptyList(), remainingInFlight)
+            }
+        }
+
+        fun releaseUnexpected(key: String) {
+            val cutoff = clock.instant().minus(window)
+            cache.asMap().computeIfPresent(key) { _, existing ->
+                val activeFailures = existing.failedAttempts.filter { it.isAfter(cutoff) }
+                val remainingInFlight = maxOf(0, existing.inFlight - 1)
+                if (activeFailures.isEmpty() && remainingInFlight == 0) {
+                    null
+                } else {
+                    AttemptState(activeFailures, remainingInFlight)
+                }
+            }
+        }
+
+        fun clear() = cache.invalidateAll()
+
+        private fun computeRetryAfterSeconds(now: Instant, activeFailures: List<Instant>): Long {
+            val oldest = activeFailures.firstOrNull() ?: return 1L
+            val remaining = Duration.between(now, oldest.plus(window))
+            val ceilSeconds = remaining.seconds + if (remaining.nano > 0) 1L else 0L
+            return maxOf(1L, ceilSeconds)
+        }
     }
 
-    private fun buildKey(clientIp: String, phoneKey: String): String =
-        "${clientIp.trim()}|${phoneKey.trim().lowercase()}"
+    private class FixedCountWindowBucket(
+        private val maxRequests: Int,
+        private val window: Duration,
+        private val clock: Clock
+    ) {
+        private val cache: Cache<String, List<Instant>> = Caffeine.newBuilder()
+            .maximumSize(MAX_TRACKED_KEYS)
+            .expireAfterWrite(window)
+            .ticker(clock.toCaffeineTicker())
+            .build()
+
+        fun checkAndRecord(key: String) {
+            val now = clock.instant()
+            val cutoff = now.minus(window)
+            var retryAfterSeconds: Long? = null
+
+            cache.asMap().compute(key) { _, existing ->
+                val active = existing?.filter { it.isAfter(cutoff) }.orEmpty()
+                if (active.size >= maxRequests) {
+                    val remaining = Duration.between(now, active.first().plus(window))
+                    val ceilSeconds = remaining.seconds + if (remaining.nano > 0) 1L else 0L
+                    retryAfterSeconds = maxOf(1L, ceilSeconds)
+                    active
+                } else {
+                    active + now
+                }
+            }
+
+            retryAfterSeconds?.let {
+                throw TooManyRequestsException(
+                    retryAfterSeconds = it,
+                    message = "Too many requests. Please try again later."
+                )
+            }
+        }
+
+        fun clear() = cache.invalidateAll()
+    }
 
     private data class AttemptState(
         val failedAttempts: List<Instant>,

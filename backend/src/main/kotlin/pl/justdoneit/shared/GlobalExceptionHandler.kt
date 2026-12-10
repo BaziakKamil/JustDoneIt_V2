@@ -45,7 +45,7 @@ class GlobalExceptionHandler {
         ex: ApiException,
         request: HttpServletRequest
     ): ResponseEntity<ProblemDetail> =
-        response(ex.status, ex.code, ex.message, request)
+        response(ex.status, ex.code, ex.message, request, ex.fieldErrors)
 
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleMethodArgumentNotValid(

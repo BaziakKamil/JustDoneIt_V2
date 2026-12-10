@@ -1,4 +1,4 @@
-package pl.justdoneit.user
+package pl.justdoneit.shared
 
 enum class UserRole {
     ADMIN,

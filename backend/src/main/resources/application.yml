@@ -29,8 +29,10 @@ management:
 
 springdoc:
   api-docs:
+    enabled: ${OPENAPI_ENABLED:true}
     path: /v3/api-docs
   swagger-ui:
+    enabled: ${OPENAPI_ENABLED:true}
     path: /swagger-ui.html
 
 app:
@@ -44,7 +46,15 @@ app:
   rate-limit:
     login:
       max-attempts: ${LOGIN_RATE_LIMIT_MAX_ATTEMPTS:5}
+      max-attempts-per-ip: ${LOGIN_RATE_LIMIT_MAX_ATTEMPTS_PER_IP:25}
+      max-attempts-per-phone: ${LOGIN_RATE_LIMIT_MAX_ATTEMPTS_PER_PHONE:15}
       window: ${LOGIN_RATE_LIMIT_WINDOW:15m}
+      auth-endpoint-max-requests-per-minute: ${AUTH_ENDPOINT_RATE_LIMIT_PER_MINUTE:60}
+  bootstrap-admin:
+    phone: ${BOOTSTRAP_ADMIN_PHONE:}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    full-name: ${BOOTSTRAP_ADMIN_FULL_NAME:Administrator}
+    specialization: ${BOOTSTRAP_ADMIN_SPECIALIZATION:admin}
   jwt:
     secret: ${JWT_SECRET}
     issuer: ${JWT_ISSUER:justdoneit}

@@ -15,9 +15,9 @@ import pl.justdoneit.auth.RefreshTokenEntity
 import pl.justdoneit.auth.RefreshTokenRepository
 import pl.justdoneit.shared.IdempotencyRecordEntity
 import pl.justdoneit.shared.IdempotencyRecordRepository
+import pl.justdoneit.shared.UserRole
 import pl.justdoneit.user.UserEntity
 import pl.justdoneit.user.UserRepository
-import pl.justdoneit.user.UserRole
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID

@@ -4,9 +4,11 @@ import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
-import pl.justdoneit.config.JwtProperties
+import pl.justdoneit.shared.PasswordPolicy
 import pl.justdoneit.shared.PhoneNumberNormalizer
+import pl.justdoneit.shared.UserSessionInvalidator
 import pl.justdoneit.user.UserRepository
+import pl.justdoneit.user.toProfileResponse
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
@@ -21,7 +23,7 @@ class AuthService(
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val jwtProperties: JwtProperties,
     private val loginRateLimiter: LoginRateLimiter,
-    private val userSessionService: UserSessionService,
+    private val userSessionInvalidator: UserSessionInvalidator,
     private val transactionTemplate: TransactionTemplate,
     private val clock: Clock
 ) {
@@ -30,27 +32,28 @@ class AuthService(
 
     fun login(request: LoginRequest, clientIp: String): AuthTokenResponse {
         val normalizedPhone = phoneNumberNormalizer.normalizeOrNull(request.phone)
+        val isNormalizedPhone = normalizedPhone != null
         val rateLimitPhoneKey = normalizedPhone ?: request.phone.trim().lowercase()
-        loginRateLimiter.acquirePermit(clientIp, rateLimitPhoneKey)
+        loginRateLimiter.acquireLoginPermit(clientIp, rateLimitPhoneKey, isNormalizedPhone)
 
         var permitSettled = false
         try {
             val user = normalizedPhone?.let { userRepository.findByPhone(it) }
 
-            if (user == null || exceedsBcryptByteLimit(request.password)) {
+            if (user == null || PasswordPolicy.exceedsBcryptByteLimit(request.password)) {
                 passwordEncoder.matches("timing-equalizer", dummyPasswordHash)
-                loginRateLimiter.recordFailure(clientIp, rateLimitPhoneKey)
+                loginRateLimiter.recordLoginFailure(clientIp, rateLimitPhoneKey, isNormalizedPhone)
                 permitSettled = true
                 throw InvalidCredentialsException()
             }
 
             if (!passwordEncoder.matches(request.password, user.passwordHash) || !user.isActive) {
-                loginRateLimiter.recordFailure(clientIp, rateLimitPhoneKey)
+                loginRateLimiter.recordLoginFailure(clientIp, rateLimitPhoneKey, isNormalizedPhone)
                 permitSettled = true
                 throw InvalidCredentialsException()
             }
 
-            loginRateLimiter.recordSuccess(clientIp, rateLimitPhoneKey)
+            loginRateLimiter.recordLoginSuccess(clientIp, rateLimitPhoneKey, isNormalizedPhone)
             permitSettled = true
 
             val now = clock.instant()
@@ -69,13 +72,15 @@ class AuthService(
             )
         } finally {
             if (!permitSettled) {
-                loginRateLimiter.releaseOnUnexpectedError(clientIp, rateLimitPhoneKey)
+                loginRateLimiter.releaseLoginOnUnexpectedError(clientIp, rateLimitPhoneKey, isNormalizedPhone)
             }
         }
     }
 
     @Transactional(noRollbackFor = [InvalidTokenException::class])
-    fun refresh(request: RefreshRequest): TokenPairResponse {
+    fun refresh(request: RefreshRequest, clientIp: String): TokenPairResponse {
+        loginRateLimiter.checkAuthEndpointRateLimit(clientIp, "refresh")
+
         val tokenHash = refreshTokenGenerator.sha256Hex(request.refreshToken)
         val storedToken = refreshTokenRepository.findByTokenHashForUpdate(tokenHash)
             ?: throw InvalidTokenException()
@@ -95,7 +100,7 @@ class AuthService(
 
         val user = userRepository.findById(storedToken.userId).orElse(null)
         if (user == null || !user.isActive) {
-            userSessionService.invalidateUserSessions(storedToken.userId, now)
+            userSessionInvalidator.invalidateUserSessions(storedToken.userId, now)
             throw InvalidTokenException()
         }
 
@@ -113,7 +118,9 @@ class AuthService(
     }
 
     @Transactional
-    fun logout(request: LogoutRequest) {
+    fun logout(request: LogoutRequest, clientIp: String) {
+        loginRateLimiter.checkAuthEndpointRateLimit(clientIp, "logout")
+
         val tokenHash = refreshTokenGenerator.sha256Hex(request.refreshToken)
         val storedToken = refreshTokenRepository.findByTokenHashForUpdate(tokenHash) ?: return
         if (storedToken.revokedAt == null) {
@@ -122,32 +129,59 @@ class AuthService(
         }
     }
 
-    @Transactional
-    fun changePassword(userId: UUID, request: ChangePasswordRequest) {
-        val user = userRepository.findById(userId).orElseThrow { InvalidCredentialsException() }
-        if (!user.isActive) {
-            throw InvalidCredentialsException()
-        }
-        if (exceedsBcryptByteLimit(request.currentPassword) ||
-            !passwordEncoder.matches(request.currentPassword, user.passwordHash)
-        ) {
-            throw InvalidCurrentPasswordException()
-        }
-        if (request.newPassword == request.currentPassword) {
-            throw NewPasswordSameAsCurrentException()
-        }
+    fun changePassword(userId: UUID, request: ChangePasswordRequest): TokenPairResponse {
+        loginRateLimiter.acquireChangePasswordPermit(userId)
+        var permitSettled = false
+        try {
+            val user = userRepository.findById(userId).orElseThrow { InvalidCredentialsException() }
+            if (!user.isActive) {
+                throw InvalidCredentialsException()
+            }
+            if (PasswordPolicy.exceedsBcryptByteLimit(request.currentPassword) ||
+                !passwordEncoder.matches(request.currentPassword, user.passwordHash)
+            ) {
+                loginRateLimiter.recordChangePasswordFailure(userId)
+                permitSettled = true
+                throw InvalidCurrentPasswordException()
+            }
+            if (request.newPassword == request.currentPassword) {
+                loginRateLimiter.recordChangePasswordSuccess(userId)
+                permitSettled = true
+                throw NewPasswordSameAsCurrentException()
+            }
 
-        val now = clock.instant()
-        user.passwordHash = checkNotNull(passwordEncoder.encode(request.newPassword))
-        user.mustChangePassword = false
-        user.updatedAt = now
-        userRepository.save(user)
+            val encodedNewPassword = checkNotNull(passwordEncoder.encode(request.newPassword))
+            loginRateLimiter.recordChangePasswordSuccess(userId)
+            permitSettled = true
 
-        userSessionService.invalidateUserSessions(user.id, now)
+            val now = clock.instant()
+            val newRefreshToken = checkNotNull(
+                transactionTemplate.execute {
+                    val managedUser = userRepository.findById(userId).orElseThrow { InvalidCredentialsException() }
+                    if (!managedUser.isActive) {
+                        throw InvalidCredentialsException()
+                    }
+                    managedUser.passwordHash = encodedNewPassword
+                    managedUser.mustChangePassword = false
+                    managedUser.updatedAt = now
+                    userRepository.save(managedUser)
+
+                    userSessionInvalidator.invalidateUserSessions(managedUser.id, now)
+                    issueRefreshToken(managedUser.id, familyId = UUID.randomUUID(), now = now)
+                }
+            )
+
+            return TokenPairResponse(
+                accessToken = jwtService.generateAccessToken(user),
+                refreshToken = newRefreshToken,
+                expiresInSeconds = jwtService.accessTokenExpiresInSeconds()
+            )
+        } finally {
+            if (!permitSettled) {
+                loginRateLimiter.releaseChangePasswordOnUnexpectedError(userId)
+            }
+        }
     }
-
-    private fun exceedsBcryptByteLimit(rawPassword: String): Boolean =
-        rawPassword.toByteArray(Charsets.UTF_8).size > PasswordLimits.BCRYPT_MAX_BYTES
 
     private fun issueRefreshToken(userId: UUID, familyId: UUID, now: Instant): String {
         val rawToken = refreshTokenGenerator.generateRawToken()

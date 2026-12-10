@@ -28,7 +28,6 @@ import pl.justdoneit.auth.UserAuthStateCache
 import pl.justdoneit.auth.UserSessionService
 import pl.justdoneit.user.UserEntity
 import pl.justdoneit.user.UserRepository
-import pl.justdoneit.user.UserRole
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 
@@ -250,6 +249,8 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
             status { isOk() }
             header { string("X-Content-Type-Options", "nosniff") }
             header { string("X-Frame-Options", "DENY") }
+            header { string("Referrer-Policy", "no-referrer") }
+            header { exists("Permissions-Policy") }
             header { exists("Strict-Transport-Security") }
         }.andReturn()
 
@@ -263,7 +264,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
         mockMvc.options("/api/v1/auth/login") {
             header(HttpHeaders.ORIGIN, "http://localhost:3000")
             header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
-            header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization, Content-Type, Idempotency-Key")
+            header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization, Content-Type, Accept, Idempotency-Key")
         }.andExpect {
             status { isOk() }
             header { string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:3000") }

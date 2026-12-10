@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import pl.justdoneit.shared.UserSessionInvalidator
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
@@ -13,14 +14,15 @@ class UserSessionService(
     private val refreshTokenRepository: RefreshTokenRepository,
     private val userAuthStateCache: UserAuthStateCache,
     private val clock: Clock
-) {
+) : UserSessionInvalidator {
+
     @Transactional
-    fun invalidateUserSessions(userId: UUID, now: Instant? = null) {
+    override fun invalidateUserSessions(userId: UUID, now: Instant?) {
         refreshTokenRepository.revokeAllByUserId(userId, now ?: clock.instant())
-        evictCacheAfterCommit(userId)
+        evictAuthStateCache(userId)
     }
 
-    private fun evictCacheAfterCommit(userId: UUID) {
+    override fun evictAuthStateCache(userId: UUID) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
                 override fun afterCommit() {

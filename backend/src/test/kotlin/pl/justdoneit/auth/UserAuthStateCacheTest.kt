@@ -8,10 +8,9 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
-import pl.justdoneit.config.AuthCacheProperties
+import pl.justdoneit.shared.UserRole
 import pl.justdoneit.user.UserEntity
 import pl.justdoneit.user.UserRepository
-import pl.justdoneit.user.UserRole
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

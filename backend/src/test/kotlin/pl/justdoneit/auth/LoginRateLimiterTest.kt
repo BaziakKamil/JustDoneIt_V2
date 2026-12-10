@@ -4,13 +4,13 @@ import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
-import pl.justdoneit.config.LoginRateLimitProperties
 import pl.justdoneit.shared.TooManyRequestsException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.UUID
 
 class LoginRateLimiterTest {
 
@@ -23,27 +23,26 @@ class LoginRateLimiterTest {
         )
 
         repeat(5) {
-            assertDoesNotThrow { limiter.acquirePermit("10.0.0.1", "+48500100200") }
-            limiter.recordFailure("10.0.0.1", "+48500100200")
+            assertDoesNotThrow { limiter.acquireLoginPermit("10.0.0.1", "+48500100200", true) }
+            limiter.recordLoginFailure("10.0.0.1", "+48500100200", true)
             clock.advance(Duration.ofSeconds(10))
         }
-        // Advance 500ms so remaining is 849.5s -> ceil must be 850s
         clock.advance(Duration.ofMillis(500))
 
         val exception = assertThrows(TooManyRequestsException::class.java) {
-            limiter.acquirePermit("10.0.0.1", "+48500100200")
+            limiter.acquireLoginPermit("10.0.0.1", "+48500100200", true)
         }
         assertEquals(850L, exception.retryAfterSeconds)
 
         // Other IP or phone is isolated
-        assertDoesNotThrow { limiter.acquirePermit("10.0.0.2", "+48500100200") }
-        limiter.recordSuccess("10.0.0.2", "+48500100200")
-        assertDoesNotThrow { limiter.acquirePermit("10.0.0.1", "+48500100299") }
-        limiter.recordSuccess("10.0.0.1", "+48500100299")
+        assertDoesNotThrow { limiter.acquireLoginPermit("10.0.0.2", "+48500100200", true) }
+        limiter.recordLoginSuccess("10.0.0.2", "+48500100200", true)
+        assertDoesNotThrow { limiter.acquireLoginPermit("10.0.0.1", "+48500100299", true) }
+        limiter.recordLoginSuccess("10.0.0.1", "+48500100299", true)
 
         // After Retry-After seconds elapse, oldest failure has expired and next attempt is allowed
         clock.advance(Duration.ofSeconds(exception.retryAfterSeconds))
-        assertDoesNotThrow { limiter.acquirePermit("10.0.0.1", "+48500100200") }
+        assertDoesNotThrow { limiter.acquireLoginPermit("10.0.0.1", "+48500100200", true) }
     }
 
     @Test
@@ -54,25 +53,55 @@ class LoginRateLimiterTest {
             clock = clock
         )
 
-        // Failure #1 at T=0:00
-        limiter.acquirePermit("10.0.0.1", "+48500100200")
-        limiter.recordFailure("10.0.0.1", "+48500100200")
+        limiter.acquireLoginPermit("10.0.0.1", "+48500100200", true)
+        limiter.recordLoginFailure("10.0.0.1", "+48500100200", true)
 
-        // Failures #2-#5 at T=14:00 (must refresh cache write timestamp!)
         clock.advance(Duration.ofMinutes(14))
         repeat(4) {
-            limiter.acquirePermit("10.0.0.1", "+48500100200")
-            limiter.recordFailure("10.0.0.1", "+48500100200")
+            limiter.acquireLoginPermit("10.0.0.1", "+48500100200", true)
+            limiter.recordLoginFailure("10.0.0.1", "+48500100200", true)
         }
 
-        // At T=15:01, Failure #1 expired, but Failures #2-#5 from T=14:00 must STILL be tracked!
         clock.advance(Duration.ofSeconds(61))
-        assertDoesNotThrow { limiter.acquirePermit("10.0.0.1", "+48500100200") }
-        limiter.recordFailure("10.0.0.1", "+48500100200")
+        assertDoesNotThrow { limiter.acquireLoginPermit("10.0.0.1", "+48500100200", true) }
+        limiter.recordLoginFailure("10.0.0.1", "+48500100200", true)
 
-        // Now we have 5 active failures (4 from T=14:00 + 1 from T=15:01) -> next attempt MUST be blocked
         assertThrows(TooManyRequestsException::class.java) {
-            limiter.acquirePermit("10.0.0.1", "+48500100200")
+            limiter.acquireLoginPermit("10.0.0.1", "+48500100200", true)
+        }
+    }
+
+    @Test
+    fun `blocks single-IP password spraying across different phones and distributed per-phone brute force`() {
+        val clock = MutableClock(Instant.parse("2026-12-09T12:00:00Z"))
+        val limiter = LoginRateLimiter(
+            properties = LoginRateLimitProperties(
+                maxAttempts = 5,
+                maxAttemptsPerIp = 8,
+                maxAttemptsPerPhone = 6,
+                window = Duration.ofMinutes(15)
+            ),
+            clock = clock
+        )
+
+        // Single-IP spraying across 8 distinct phones hits per-IP limit on 9th
+        repeat(8) { i ->
+            val phone = "+4850010000$i"
+            limiter.acquireLoginPermit("10.0.0.50", phone, true)
+            limiter.recordLoginFailure("10.0.0.50", phone, true)
+        }
+        assertThrows(TooManyRequestsException::class.java) {
+            limiter.acquireLoginPermit("10.0.0.50", "+48500100099", true)
+        }
+
+        // Distributed brute force from 6 distinct IPs against 1 phone hits per-phone limit on 7th
+        repeat(6) { i ->
+            val ip = "10.0.1.$i"
+            limiter.acquireLoginPermit(ip, "+48500999000", true)
+            limiter.recordLoginFailure(ip, "+48500999000", true)
+        }
+        assertThrows(TooManyRequestsException::class.java) {
+            limiter.acquireLoginPermit("10.0.1.99", "+48500999000", true)
         }
     }
 
@@ -84,42 +113,43 @@ class LoginRateLimiterTest {
             clock = clock
         )
 
-        // 5 concurrent logins in-flight (before BCrypt finishes)
         repeat(5) {
-            assertDoesNotThrow { limiter.acquirePermit("10.0.0.1", "+48500100200") }
+            assertDoesNotThrow { limiter.acquireLoginPermit("10.0.0.1", "+48500100200", true) }
         }
 
-        // 6th concurrent login is immediately rejected with 429
         assertThrows(TooManyRequestsException::class.java) {
-            limiter.acquirePermit("10.0.0.1", "+48500100200")
+            limiter.acquireLoginPermit("10.0.0.1", "+48500100200", true)
         }
 
-        // Releasing one slot due to unexpected error frees capacity
-        limiter.releaseOnUnexpectedError("10.0.0.1", "+48500100200")
-        assertDoesNotThrow { limiter.acquirePermit("10.0.0.1", "+48500100200") }
+        limiter.releaseLoginOnUnexpectedError("10.0.0.1", "+48500100200", true)
+        assertDoesNotThrow { limiter.acquireLoginPermit("10.0.0.1", "+48500100200", true) }
     }
 
     @Test
-    fun `resets counter after successful login`() {
+    fun `throttles change-password per user and auth endpoints per IP`() {
         val clock = MutableClock(Instant.parse("2026-12-09T12:00:00Z"))
         val limiter = LoginRateLimiter(
-            properties = LoginRateLimitProperties(maxAttempts = 5, window = Duration.ofMinutes(15)),
+            properties = LoginRateLimitProperties(
+                maxAttempts = 5,
+                authEndpointMaxRequestsPerMinute = 3
+            ),
             clock = clock
         )
 
-        repeat(4) {
-            limiter.acquirePermit("10.0.0.1", "+48500100200")
-            limiter.recordFailure("10.0.0.1", "+48500100200")
-        }
-        limiter.acquirePermit("10.0.0.1", "+48500100200")
-        limiter.recordSuccess("10.0.0.1", "+48500100200")
-
+        val userId = UUID.randomUUID()
         repeat(5) {
-            assertDoesNotThrow { limiter.acquirePermit("10.0.0.1", "+48500100200") }
-            limiter.recordFailure("10.0.0.1", "+48500100200")
+            limiter.acquireChangePasswordPermit(userId)
+            limiter.recordChangePasswordFailure(userId)
         }
         assertThrows(TooManyRequestsException::class.java) {
-            limiter.acquirePermit("10.0.0.1", "+48500100200")
+            limiter.acquireChangePasswordPermit(userId)
+        }
+
+        repeat(3) {
+            assertDoesNotThrow { limiter.checkAuthEndpointRateLimit("10.0.0.5", "refresh") }
+        }
+        assertThrows(TooManyRequestsException::class.java) {
+            limiter.checkAuthEndpointRateLimit("10.0.0.5", "refresh")
         }
     }
 

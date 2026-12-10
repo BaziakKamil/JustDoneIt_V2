@@ -15,6 +15,7 @@ import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.access.AccessDeniedHandler
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.security.web.util.matcher.RequestMatcher
 import org.springframework.web.cors.CorsConfiguration
@@ -63,6 +64,8 @@ class SecurityConfig(
             .headers { headers ->
                 headers.contentTypeOptions {}
                 headers.frameOptions { it.deny() }
+                headers.referrerPolicy { it.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER) }
+                headers.permissionsPolicyHeader { it.policy("camera=(), microphone=(), geolocation=()") }
                 headers.httpStrictTransportSecurity { hsts ->
                     hsts.includeSubDomains(true)
                     hsts.maxAgeInSeconds(HSTS_MAX_AGE_SECONDS)
@@ -140,7 +143,12 @@ class SecurityConfig(
         private const val HSTS_MAX_AGE_SECONDS = 31_536_000L
         private const val CORS_MAX_AGE_SECONDS = 3_600L
         private val ALLOWED_CORS_METHODS = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-        private val ALLOWED_CORS_HEADERS = listOf(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "Idempotency-Key")
+        private val ALLOWED_CORS_HEADERS = listOf(
+            HttpHeaders.AUTHORIZATION,
+            HttpHeaders.CONTENT_TYPE,
+            HttpHeaders.ACCEPT,
+            "Idempotency-Key"
+        )
         private val EXPOSED_CORS_HEADERS = listOf(HttpHeaders.RETRY_AFTER)
     }
 }
