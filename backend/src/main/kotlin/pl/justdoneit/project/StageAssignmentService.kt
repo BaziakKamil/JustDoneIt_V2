@@ -1,0 +1,167 @@
+package pl.justdoneit.project
+
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import pl.justdoneit.project.stage.AssignmentSource
+import pl.justdoneit.project.stage.StageAssignmentEntity
+import pl.justdoneit.project.stage.StageAssignmentRepository
+import pl.justdoneit.project.stage.StageEntity
+import pl.justdoneit.project.stage.StageRepository
+import pl.justdoneit.project.stage.StageStatus
+import pl.justdoneit.shared.AuthenticatedUser
+import pl.justdoneit.shared.ConflictException
+import pl.justdoneit.shared.ResourceNotFoundException
+import pl.justdoneit.shared.ValidationException
+import pl.justdoneit.user.UserRepository
+import java.time.Clock
+import java.util.UUID
+
+@Service
+class StageAssignmentService(
+    private val projectRepository: ProjectRepository,
+    private val stageRepository: StageRepository,
+    private val stageAssignmentRepository: StageAssignmentRepository,
+    private val userRepository: UserRepository,
+    private val projectAccessGuard: ProjectAccessGuard,
+    private val clock: Clock
+) {
+    @Transactional
+    fun claimStage(actor: AuthenticatedUser, projectId: UUID, stageId: UUID): StageAssignmentResponse {
+        val project = projectAccessGuard.requireVisibleProjectForUpdate(actor, projectId)
+        projectAccessGuard.assertNotClosed(project)
+
+        val stage = requireMutableStageForUpdate(projectId, stageId, "Completed stage cannot be claimed")
+
+        if (project.status !in ProjectAccessGuard.POOL_ELIGIBLE_STATUSES) {
+            throw ConflictException(
+                code = ProjectErrorCodes.PROJECT_NOT_IN_POOL,
+                message = "Project is not eligible for pool claim"
+            )
+        }
+        if (stageAssignmentRepository.existsAnyActiveAssignmentInOtherStages(project.id, stage.id)) {
+            throw ConflictException(
+                code = ProjectErrorCodes.PROJECT_NOT_IN_POOL,
+                message = "Project is not in the free pool"
+            )
+        }
+
+        val activeAssignments = stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)
+        if (activeAssignments.size == 1 && activeAssignments[0].userId == actor.userId) {
+            return activeAssignments[0].toResponse()
+        }
+        if (activeAssignments.isNotEmpty()) {
+            throw ConflictException(
+                code = ProjectErrorCodes.STAGE_ALREADY_CLAIMED,
+                message = "Stage is already claimed or assigned"
+            )
+        }
+
+        val existingHistorical = stageAssignmentRepository.findByStageIdAndUserId(stage.id, actor.userId)
+        val assignment = if (existingHistorical != null) {
+            existingHistorical.reactivate(assignedById = null, assignmentSource = AssignmentSource.SELF_CLAIMED)
+            stageAssignmentRepository.save(existingHistorical)
+        } else {
+            stageAssignmentRepository.save(
+                StageAssignmentEntity(
+                    stageId = stage.id,
+                    userId = actor.userId,
+                    assignedById = null,
+                    assignmentSource = AssignmentSource.SELF_CLAIMED
+                )
+            )
+        }
+
+        project.updatedAt = clock.instant()
+        projectRepository.save(project)
+
+        return assignment.toResponse()
+    }
+
+    @Transactional
+    fun assignUsers(
+        actor: AuthenticatedUser,
+        projectId: UUID,
+        stageId: UUID,
+        request: AssignUsersRequest
+    ): List<StageAssignmentResponse> {
+        val project = projectAccessGuard.requireEditableProjectForUpdate(actor, projectId)
+        val stage = requireMutableStageForUpdate(projectId, stageId, "Cannot assign users to a completed stage")
+
+        val uniqueUserIds = request.userIds.distinct()
+        val foundUsers = userRepository.findAllById(uniqueUserIds).associateBy { it.id }
+        val invalidUserIds = uniqueUserIds.filter { id ->
+            val user = foundUsers[id]
+            user == null || !user.isActive
+        }
+        if (invalidUserIds.isNotEmpty()) {
+            throw ValidationException(
+                mapOf("userIds" to "All assigned users must exist and be active")
+            )
+        }
+
+        val existingByUserId = stageAssignmentRepository
+            .findAllByStageIdAndUserIdIn(stage.id, uniqueUserIds)
+            .associateBy { it.userId }
+
+        var changed = false
+        uniqueUserIds.forEach { userId ->
+            val existing = existingByUserId[userId]
+            when {
+                existing == null -> {
+                    stageAssignmentRepository.save(
+                        StageAssignmentEntity(
+                            stageId = stage.id,
+                            userId = userId,
+                            assignedById = actor.userId,
+                            assignmentSource = AssignmentSource.ASSIGNED
+                        )
+                    )
+                    changed = true
+                }
+                existing.finishedAt != null -> {
+                    existing.reactivate(assignedById = actor.userId, assignmentSource = AssignmentSource.ASSIGNED)
+                    stageAssignmentRepository.save(existing)
+                    changed = true
+                }
+            }
+        }
+
+        if (changed) {
+            project.updatedAt = clock.instant()
+            projectRepository.save(project)
+        }
+
+        return stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id).map { it.toResponse() }
+    }
+
+    @Transactional
+    fun unassignUser(actor: AuthenticatedUser, projectId: UUID, stageId: UUID, userId: UUID) {
+        val project = projectAccessGuard.requireEditableProjectForUpdate(actor, projectId)
+        val stage = requireMutableStageForUpdate(projectId, stageId, "Cannot unassign users from a completed stage")
+
+        val activeAssignment = stageAssignmentRepository.findByStageIdAndUserIdAndFinishedAtIsNull(stage.id, userId)
+            ?: throw ResourceNotFoundException(
+                message = "Active stage assignment not found",
+                code = ProjectErrorCodes.ASSIGNMENT_NOT_FOUND
+            )
+
+        val now = clock.instant()
+        activeAssignment.finishedAt = now
+        stageAssignmentRepository.save(activeAssignment)
+
+        project.updatedAt = now
+        projectRepository.save(project)
+    }
+
+    private fun requireMutableStageForUpdate(projectId: UUID, stageId: UUID, completedMessage: String): StageEntity {
+        val stage = stageRepository.findByIdAndProjectIdForUpdate(stageId, projectId)
+            ?: throw ResourceNotFoundException("Stage not found", ProjectErrorCodes.STAGE_NOT_FOUND)
+        if (stage.status == StageStatus.COMPLETED) {
+            throw ConflictException(
+                code = ProjectErrorCodes.STAGE_ALREADY_COMPLETED,
+                message = completedMessage
+            )
+        }
+        return stage
+    }
+}

@@ -17,23 +17,20 @@ class ProjectAccessGuard(
     fun requireVisibleProject(actor: AuthenticatedUser, projectId: UUID): ProjectEntity {
         val project = projectRepository.findById(projectId)
             .orElseThrow { ResourceNotFoundException("Project not found") }
-
-        if (!isVisibleTo(actor, project)) {
-            throw ResourceNotFoundException("Project not found")
-        }
-        return project
+        return ensureVisible(actor, project)
     }
 
-    fun requireEditableProject(actor: AuthenticatedUser, projectId: UUID): ProjectEntity {
-        val project = requireVisibleProject(actor, projectId)
-        val canManage = actor.role == UserRole.ADMIN ||
-            (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId)
-        if (!canManage) {
-            throw ForbiddenException("Only ADMIN or the assigned SUPERVISOR can modify this project")
-        }
-        assertNotClosed(project)
-        return project
+    fun requireVisibleProjectForUpdate(actor: AuthenticatedUser, projectId: UUID): ProjectEntity {
+        val project = projectRepository.findByIdForUpdate(projectId)
+            ?: throw ResourceNotFoundException("Project not found")
+        return ensureVisible(actor, project)
     }
+
+    fun requireEditableProject(actor: AuthenticatedUser, projectId: UUID): ProjectEntity =
+        ensureEditable(actor, requireVisibleProject(actor, projectId))
+
+    fun requireEditableProjectForUpdate(actor: AuthenticatedUser, projectId: UUID): ProjectEntity =
+        ensureEditable(actor, requireVisibleProjectForUpdate(actor, projectId))
 
     fun assertNotClosed(project: ProjectEntity) {
         if (project.status == ProjectStatus.CLOSED) {
@@ -47,6 +44,23 @@ class ProjectAccessGuard(
     fun isInPool(project: ProjectEntity): Boolean =
         project.status in POOL_ELIGIBLE_STATUSES &&
             !stageAssignmentRepository.existsAnyActiveAssignmentInProject(project.id)
+
+    private fun ensureVisible(actor: AuthenticatedUser, project: ProjectEntity): ProjectEntity {
+        if (!isVisibleTo(actor, project)) {
+            throw ResourceNotFoundException("Project not found")
+        }
+        return project
+    }
+
+    private fun ensureEditable(actor: AuthenticatedUser, project: ProjectEntity): ProjectEntity {
+        val canManage = actor.role == UserRole.ADMIN ||
+            (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId)
+        if (!canManage) {
+            throw ForbiddenException("Only ADMIN or the assigned SUPERVISOR can modify this project")
+        }
+        assertNotClosed(project)
+        return project
+    }
 
     private fun isVisibleTo(actor: AuthenticatedUser, project: ProjectEntity): Boolean {
         if (actor.role == UserRole.ADMIN) return true

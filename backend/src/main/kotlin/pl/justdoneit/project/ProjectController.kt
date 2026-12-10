@@ -5,6 +5,7 @@ import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -21,7 +22,8 @@ import java.util.UUID
 @RestController
 @RequestMapping("/api/v1/projects")
 class ProjectController(
-    private val projectService: ProjectService
+    private val projectService: ProjectService,
+    private val stageAssignmentService: StageAssignmentService
 ) {
     @GetMapping
     fun listProjects(
@@ -79,4 +81,32 @@ class ProjectController(
         @PathVariable stageId: UUID,
         @Valid @RequestBody request: UpdateStageRequest
     ): StageResponse = projectService.updateStage(principal, projectId, stageId, request)
+
+    @PostMapping("/{projectId}/stages/{stageId}/claim")
+    fun claimStage(
+        @AuthenticationPrincipal principal: AuthenticatedUser,
+        @PathVariable projectId: UUID,
+        @PathVariable stageId: UUID
+    ): StageAssignmentResponse = stageAssignmentService.claimStage(principal, projectId, stageId)
+
+    @PostMapping("/{projectId}/stages/{stageId}/assignments")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
+    fun assignUsers(
+        @AuthenticationPrincipal principal: AuthenticatedUser,
+        @PathVariable projectId: UUID,
+        @PathVariable stageId: UUID,
+        @Valid @RequestBody request: AssignUsersRequest
+    ): List<StageAssignmentResponse> = stageAssignmentService.assignUsers(principal, projectId, stageId, request)
+
+    @DeleteMapping("/{projectId}/stages/{stageId}/assignments/{userId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun unassignUser(
+        @AuthenticationPrincipal principal: AuthenticatedUser,
+        @PathVariable projectId: UUID,
+        @PathVariable stageId: UUID,
+        @PathVariable userId: UUID
+    ) {
+        stageAssignmentService.unassignUser(principal, projectId, stageId, userId)
+    }
 }

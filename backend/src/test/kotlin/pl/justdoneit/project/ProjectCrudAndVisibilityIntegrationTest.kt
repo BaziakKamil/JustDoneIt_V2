@@ -24,6 +24,7 @@ import pl.justdoneit.project.stage.StageEntity
 import pl.justdoneit.project.stage.StageRepository
 import pl.justdoneit.project.stage.StageStatus
 import pl.justdoneit.shared.UserRole
+import pl.justdoneit.user.UpdateUserRequest
 import pl.justdoneit.user.UserEntity
 import pl.justdoneit.user.UserRepository
 import tools.jackson.databind.ObjectMapper
@@ -532,6 +533,141 @@ class ProjectCrudAndVisibilityIntegrationTest : IntegrationTestBase() {
         }.andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("PROJECT_CLOSED") }
+        }
+    }
+
+    @Test
+    fun `enforces BOLA, BFLA, mustChangePassword, deactivation, null-element arrays, and sort injection defenses`() {
+        val privateB = saveProject("Private B", supervisorB.id, ProjectStatus.IN_PROGRESS, assignedUser = workerB.id)
+        val privateBStage = stageRepository.findAllByProjectIdOrderBySortOrderAsc(privateB.id).first()
+        val delayedB = saveProject("Delayed B", supervisorB.id, ProjectStatus.DELAYED)
+        val supervisorBAssignedToA = saveProject("Assigned SupB", supervisorA.id, ProjectStatus.IN_PROGRESS, assignedUser = supervisorB.id)
+        val supervisorBAssignedStage = stageRepository.findAllByProjectIdOrderBySortOrderAsc(supervisorBAssignedToA.id).first()
+
+        val adminToken = login(admin.phone)
+        val supervisorAToken = login(supervisorA.phone)
+        val supervisorBToken = login(supervisorB.phone)
+        val workerAToken = login(workerA.phone)
+
+        // 1. supervisorId filter must NOT leak invisible private/DELAYED projects (BOLA)
+        mockMvc.get("/api/v1/projects?supervisorId=${supervisorB.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalElements") { value(0) }
+        }
+        mockMvc.get("/api/v1/projects?supervisorId=${supervisorB.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalElements") { value(0) }
+        }
+
+        // 2. Unauthenticated request -> 401
+        mockMvc.get("/api/v1/projects").andExpect {
+            status { isUnauthorized() }
+            jsonPath("$.code") { value("UNAUTHORIZED") }
+        }
+
+        // 3. SUPERVISOR B assigned as worker on supervisorA's project can GET (200) but cannot PATCH project or stage (403)
+        mockMvc.get("/api/v1/projects/${supervisorBAssignedToA.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorBToken")
+        }.andExpect { status { isOk() } }
+
+        mockMvc.patch("/api/v1/projects/${supervisorBAssignedToA.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorBToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(UpdateProjectRequest(title = "BFLA"))
+        }.andExpect { status { isForbidden() } }
+
+        mockMvc.patch("/api/v1/projects/${supervisorBAssignedToA.id}/stages/${supervisorBAssignedStage.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorBToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(UpdateStageRequest(title = "BFLA"))
+        }.andExpect { status { isForbidden() } }
+
+        // 4. Invisible project hides existence on PATCH stage -> 404 (not 403)
+        mockMvc.patch("/api/v1/projects/${privateB.id}/stages/${privateBStage.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(UpdateStageRequest(title = "IDOR"))
+        }.andExpect { status { isNotFound() } }
+
+        // 5. Null elements, oversized lists, >200 char tool, and NUL bytes in toolsToBring -> 400 (never 500)
+        mockMvc.post("/api/v1/projects") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"title":"NullTool","address":"ul. A 1","description":"Desc","supervisorId":"${supervisorA.id}","toolsToBring":[null]}"""
+        }.andExpect { status { isBadRequest() } }
+
+        mockMvc.patch("/api/v1/projects/${supervisorBAssignedToA.id}/stages/${supervisorBAssignedStage.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"toolsToBring":[null]}"""
+        }.andExpect { status { isBadRequest() } }
+
+        mockMvc.patch("/api/v1/projects/${supervisorBAssignedToA.id}/stages/${supervisorBAssignedStage.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(UpdateStageRequest(toolsToBring = (1..101).map { "Tool $it" }))
+        }.andExpect { status { isBadRequest() } }
+
+        mockMvc.patch("/api/v1/projects/${supervisorBAssignedToA.id}/stages/${supervisorBAssignedStage.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(UpdateStageRequest(toolsToBring = listOf("a".repeat(201), "bad\u0000tool")))
+        }.andExpect { status { isBadRequest() } }
+
+        // 6. Sort injection, pagination bounds, and conflicting date flags -> 400
+        listOf(
+            "/api/v1/projects?sort=passwordHash,asc",
+            "/api/v1/projects?sort=createdAt,desc,extra",
+            "/api/v1/projects?size=101",
+            "/api/v1/projects?page=-1"
+        ).forEach { url ->
+            mockMvc.get(url) {
+                header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("VALIDATION_ERROR") }
+            }
+        }
+
+        mockMvc.patch("/api/v1/projects/${delayedB.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(
+                UpdateProjectRequest(startDate = LocalDate.of(2026, 12, 12), clearStartDate = true)
+            )
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.fieldErrors.startDate") { isNotEmpty() }
+        }
+
+        // 7. mustChangePassword=true blocked on /api/v1/projects/** -> 403 PASSWORD_CHANGE_REQUIRED
+        workerA.mustChangePassword = true
+        userRepository.save(workerA)
+        userAuthStateCache.evict(workerA.id)
+
+        mockMvc.get("/api/v1/projects") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("PASSWORD_CHANGE_REQUIRED") }
+        }
+
+        // 8. Deactivated user immediately rejected on /api/v1/projects -> 401 UNAUTHORIZED
+        mockMvc.patch("/api/v1/users/${workerA.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(UpdateUserRequest(isActive = false))
+        }.andExpect { status { isOk() } }
+
+        mockMvc.get("/api/v1/projects") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
+        }.andExpect {
+            status { isUnauthorized() }
+            jsonPath("$.code") { value("UNAUTHORIZED") }
         }
     }
 

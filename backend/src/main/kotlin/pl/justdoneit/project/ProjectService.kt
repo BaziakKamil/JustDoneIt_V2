@@ -133,7 +133,7 @@ class ProjectService(
         projectId: UUID,
         request: UpdateProjectRequest
     ): ProjectDetailsResponse {
-        val project = projectAccessGuard.requireEditableProject(actor, projectId)
+        val project = projectAccessGuard.requireEditableProjectForUpdate(actor, projectId)
         val supervisorChanged = request.supervisorId != null && request.supervisorId != project.supervisorId
         if (supervisorChanged && actor.role != UserRole.ADMIN) {
             throw ForbiddenException(
@@ -175,8 +175,8 @@ class ProjectService(
         stageId: UUID,
         request: UpdateStageRequest
     ): StageResponse {
-        val project = projectAccessGuard.requireEditableProject(actor, projectId)
-        val stage = stageRepository.findByIdAndProjectId(stageId, projectId)
+        val project = projectAccessGuard.requireEditableProjectForUpdate(actor, projectId)
+        val stage = stageRepository.findByIdAndProjectIdForUpdate(stageId, projectId)
             ?: throw ResourceNotFoundException("Stage not found", ProjectErrorCodes.STAGE_NOT_FOUND)
 
         val errors = mutableMapOf<String, String>()

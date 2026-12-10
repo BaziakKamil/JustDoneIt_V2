@@ -64,3 +64,9 @@ Po starcie aplikacji:
 - [just_done_it_plan_architektura.md](just_done_it_plan_architektura.md) — pełna architektura, model danych, macierz uprawnień, kontrakt `/api/v1` i backlog sprintów (`BE-XX`, `KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`).
 - [AGENTS.md](AGENTS.md) — stack, konwencje kodu, reguły bezpieczeństwa i workflow branchowania.
 - [AGENTS_LOG.md](AGENTS_LOG.md) — chronologiczny dziennik wdrożonych zmian.
+
+## Licencja i prawa autorskie
+
+Copyright © 2026 Kamil Baziak. **All rights reserved.**
+
+Kod w tym repozytorium jest udostępniony publicznie wyłącznie do wglądu. Kopiowanie, modyfikowanie, dystrybucja oraz wykorzystywanie kodu (w całości lub w części, komercyjnie lub niekomercyjnie) bez uprzedniej pisemnej zgody autora jest zabronione — szczegóły w [LICENSE](LICENSE).
