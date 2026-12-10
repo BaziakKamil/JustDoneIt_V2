@@ -82,3 +82,8 @@ Dziennik zmian i postępu. Tylko dopisywanie na końcu – wcześniejszych wpis�
 ## 2026-12-10 19:50 – DOCS – Dodanie README.md i dostosowanie katalogów klientów do KMP
 - Co: dodano główny `README.md` z opisem projektu, stacku, struktury KMP i szybkiego startu backendu; zastąpiono puste katalogi `android/` i `ios/` katalogami `shared/`, `androidApp/`, `iosApp/`, `webApp/` (z `.gitkeep`) zgodnie z `just_done_it_plan_architektura.md` i `AGENTS.md` oraz zaktualizowano odpowiadające wpisy w `.gitignore`.
 - Gdzie: `README.md`, `shared/.gitkeep`, `androidApp/.gitkeep`, `iosApp/.gitkeep`, `webApp/.gitkeep`, usunięte `android/.gitkeep` i `ios/.gitkeep`, `.gitignore`, `AGENTS_LOG.md`
+
+
+## 2026-12-10 20:07 – DOCS – Wymóg zwięzłych i czytelnych podsumowań w AGENTS.md
+- Co: doprecyzowano w `AGENTS.md`, aby podsumowania po wykonaniu kroku oraz wpisy w `AGENTS_LOG.md` były zwięzłe, czytelne i podawane w krótkich punktach bez ściany tekstu.
+- Gdzie: `AGENTS.md`, `AGENTS_LOG.md`

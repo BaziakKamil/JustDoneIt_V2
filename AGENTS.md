@@ -79,11 +79,12 @@ webApp/      przyszły klient Web (KMP wasmJs + Compose Multiplatform)
 - Małe kroki, jedno zadanie naraz (`BE-XX`, `KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`).
 - Bez zbędnych zależności i nadmiarowych abstrakcji.
 - Po zakończeniu zadania użyj skilla `justdoneit-review` (tryb `task`: 2 niezależnych seniorów; na końcu każdego sprintu tryb `sprint`: AppSec/Pentest, modularyzacja/DAG i gotowość API pod KMP).
-- Na koniec każdego kroku: krótkie podsumowanie zmian i lista plików.
+- Na koniec każdego kroku: **zwięzłe i czytelne podsumowanie** tego, co zrobiono — w formie krótkiej listy punktów (bez zbędnego lania wody), z listą zmienionych plików.
 
 ## Dziennik zmian: `AGENTS_LOG.md`
 - Każdą zmianę w repozytorium zapisuj w [AGENTS_LOG.md](AGENTS_LOG.md): co zmieniono i w których plikach/katalogach. Ma to dawać agentowi szybki kontekst.
 - Log jest jednocześnie dziennikiem postępu: każdy wpis jest podpisany identyfikatorem zadania (np. `BE-01`), datą i krótkim opisem wykonanej pracy.
+- Wpisy w logu pisz zwięźle i czytelnie (konkrety bez ściany tekstu).
 - **Log jest append-only**: dopisuj nowe wpisy na końcu pliku. Nigdy nie edytuj, nie usuwaj ani nie przepisuj wcześniejszych wpisów. Błąd w starym wpisie koryguj nowym wpisem odwołującym się do poprzedniego.
 - Format wpisu:
   ```
