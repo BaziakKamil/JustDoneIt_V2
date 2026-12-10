@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.util.matcher.RequestMatcher
 import org.springframework.web.filter.OncePerRequestFilter
+import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.ProblemDetailResponseWriter
 
 class MustChangePasswordFilter(

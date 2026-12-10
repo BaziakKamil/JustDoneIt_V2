@@ -1,0 +1,30 @@
+package pl.justdoneit.shared
+
+import org.springframework.http.HttpStatus
+
+abstract class ApiException(
+    val status: HttpStatus,
+    val code: String,
+    override val message: String,
+    val fieldErrors: Map<String, String>? = null
+) : RuntimeException(message)
+
+class TooManyRequestsException(
+    val retryAfterSeconds: Long,
+    message: String = "Too many failed login attempts. Please try again later."
+) : ApiException(HttpStatus.TOO_MANY_REQUESTS, ErrorCodes.TOO_MANY_REQUESTS, message)
+
+class ResourceNotFoundException(
+    message: String = "Resource not found",
+    code: String = ErrorCodes.NOT_FOUND
+) : ApiException(HttpStatus.NOT_FOUND, code, message)
+
+class ConflictException(
+    code: String = ErrorCodes.CONFLICT,
+    message: String
+) : ApiException(HttpStatus.CONFLICT, code, message)
+
+class ValidationException(
+    fieldErrors: Map<String, String>,
+    message: String = "Validation failed"
+) : ApiException(HttpStatus.BAD_REQUEST, ErrorCodes.VALIDATION_ERROR, message, fieldErrors)

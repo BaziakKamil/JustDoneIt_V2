@@ -1,4 +1,4 @@
-package pl.justdoneit.config
+package pl.justdoneit.auth
 
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows

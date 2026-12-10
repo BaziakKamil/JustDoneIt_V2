@@ -14,9 +14,9 @@ import org.springframework.security.oauth2.jwt.JwtTimestampValidator
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
 import org.springframework.stereotype.Service
-import pl.justdoneit.config.JwtProperties
+import pl.justdoneit.shared.AuthenticatedUser
+import pl.justdoneit.shared.UserRole
 import pl.justdoneit.user.UserEntity
-import pl.justdoneit.user.UserRole
 import java.time.Clock
 import java.time.Duration
 import java.util.UUID

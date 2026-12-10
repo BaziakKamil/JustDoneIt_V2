@@ -1,6 +1,10 @@
 app:
   scheduling:
     enabled: false
+  cors:
+    allowed-origins:
+      - http://localhost:3000
+    allow-credentials: true
   jwt:
     secret: test-only-jwt-signing-secret-at-least-32-bytes-long
     issuer: justdoneit-test

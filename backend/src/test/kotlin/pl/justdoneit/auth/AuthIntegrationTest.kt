@@ -16,9 +16,9 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import pl.justdoneit.IntegrationTestBase
+import pl.justdoneit.shared.UserRole
 import pl.justdoneit.user.UserEntity
 import pl.justdoneit.user.UserRepository
-import pl.justdoneit.user.UserRole
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.temporal.ChronoUnit
@@ -54,12 +54,23 @@ class AuthIntegrationTest : IntegrationTestBase() {
     private lateinit var refreshTokenCleanupJob: RefreshTokenCleanupJob
 
     @Autowired
+    private lateinit var loginRateLimiter: LoginRateLimiter
+
+    @Autowired
+    private lateinit var userAuthStateCache: UserAuthStateCache
+
+    @Autowired
+    private lateinit var userSessionService: UserSessionService
+
+    @Autowired
     private lateinit var clock: Clock
 
     private lateinit var activeUser: UserEntity
 
     @BeforeEach
     fun setUp() {
+        loginRateLimiter.clear()
+        userAuthStateCache.evictAll()
         refreshTokenRepository.deleteAll()
         userRepository.deleteAll()
 
@@ -291,6 +302,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
         activeUser.isActive = false
         userRepository.save(activeUser)
+        userSessionService.invalidateUserSessions(activeUser.id)
 
         mockMvc.post("/api/v1/auth/change-password") {
             header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")
@@ -338,6 +350,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
         // Valid JWT for a deleted user -> 401
         refreshTokenRepository.deleteAll()
         userRepository.deleteById(activeUser.id)
+        userAuthStateCache.evict(activeUser.id)
 
         mockMvc.post("/api/v1/auth/change-password") {
             header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")
@@ -424,18 +437,27 @@ class AuthIntegrationTest : IntegrationTestBase() {
     }
 
     @Test
-    fun `changes password, clears mustChangePassword, revokes old sessions, and rejects old password`() {
+    fun `changes password, returns fresh token pair, clears mustChangePassword, revokes old sessions, and rejects old password`() {
         val tokens = login(USER_PHONE, INITIAL_PASSWORD)
 
-        mockMvc.post("/api/v1/auth/change-password") {
+        val changeResult = mockMvc.post("/api/v1/auth/change-password") {
             header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 ChangePasswordRequest(currentPassword = INITIAL_PASSWORD, newPassword = NEW_PASSWORD)
             )
         }.andExpect {
-            status { isNoContent() }
-        }
+            status { isOk() }
+            jsonPath("$.accessToken") { isNotEmpty() }
+            jsonPath("$.refreshToken") { isNotEmpty() }
+            jsonPath("$.expiresInSeconds") { value(900) }
+        }.andReturn()
+
+        val rotatedAfterChange = objectMapper.readValue(
+            changeResult.response.contentAsString,
+            TokenPairResponse::class.java
+        )
+        assertNotEquals(tokens.refreshToken, rotatedAfterChange.refreshToken)
 
         val updatedUser = userRepository.findById(activeUser.id).orElseThrow()
         assertFalse(updatedUser.mustChangePassword)
@@ -449,6 +471,9 @@ class AuthIntegrationTest : IntegrationTestBase() {
             jsonPath("$.code") { value("INVALID_TOKEN") }
         }
 
+        // Fresh refresh token issued by change-password works immediately
+        refresh(rotatedAfterChange.refreshToken)
+
         // Old password no longer works
         mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
@@ -461,6 +486,36 @@ class AuthIntegrationTest : IntegrationTestBase() {
         // New password works and reflects mustChangePassword = false
         val newTokens = login(USER_PHONE, NEW_PASSWORD)
         assertFalse(newTokens.user.mustChangePassword)
+    }
+
+    @Test
+    fun `rate-limits repeated wrong currentPassword attempts on change-password`() {
+        val tokens = login(USER_PHONE, INITIAL_PASSWORD)
+
+        repeat(5) {
+            mockMvc.post("/api/v1/auth/change-password") {
+                header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")
+                contentType = MediaType.APPLICATION_JSON
+                content = objectMapper.writeValueAsString(
+                    ChangePasswordRequest(currentPassword = "WrongCurrent123!", newPassword = NEW_PASSWORD)
+                )
+            }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("INVALID_CURRENT_PASSWORD") }
+            }
+        }
+
+        mockMvc.post("/api/v1/auth/change-password") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(
+                ChangePasswordRequest(currentPassword = INITIAL_PASSWORD, newPassword = NEW_PASSWORD)
+            )
+        }.andExpect {
+            status { isTooManyRequests() }
+            header { exists(HttpHeaders.RETRY_AFTER) }
+            jsonPath("$.code") { value("TOO_MANY_REQUESTS") }
+        }
     }
 
     @Test
@@ -548,7 +603,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
             jsonPath("$.code") { value("VALIDATION_ERROR") }
         }
 
-        // 72 ASCII chars -> accepted
+        // 72 ASCII chars -> accepted with fresh token pair
         val maxPassword = "A".repeat(72)
         mockMvc.post("/api/v1/auth/change-password") {
             header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")
@@ -557,7 +612,9 @@ class AuthIntegrationTest : IntegrationTestBase() {
                 ChangePasswordRequest(currentPassword = INITIAL_PASSWORD, newPassword = maxPassword)
             )
         }.andExpect {
-            status { isNoContent() }
+            status { isOk() }
+            jsonPath("$.accessToken") { isNotEmpty() }
+            jsonPath("$.refreshToken") { isNotEmpty() }
         }
     }
 

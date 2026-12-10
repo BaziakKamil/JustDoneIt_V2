@@ -1,6 +1,5 @@
-package pl.justdoneit.auth
+package pl.justdoneit.shared
 
-import pl.justdoneit.user.UserRole
 import java.util.UUID
 
 data class AuthenticatedUser(

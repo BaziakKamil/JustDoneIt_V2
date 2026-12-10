@@ -3,6 +3,7 @@ package pl.justdoneit.config
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
@@ -12,22 +13,28 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.access.AccessDeniedHandler
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.security.web.util.matcher.RequestMatcher
-import pl.justdoneit.auth.AuthErrorCodes
+import org.springframework.web.cors.CorsConfiguration
+import org.springframework.web.cors.CorsConfigurationSource
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 import pl.justdoneit.auth.JwtAuthenticationFilter
 import pl.justdoneit.auth.JwtService
 import pl.justdoneit.auth.MustChangePasswordFilter
+import pl.justdoneit.auth.UserAuthStateCache
+import pl.justdoneit.shared.ErrorCodes
 import pl.justdoneit.shared.ProblemDetailResponseWriter
-import pl.justdoneit.user.UserRepository
 
 @Configuration
 @EnableMethodSecurity
 class SecurityConfig(
     private val jwtService: JwtService,
-    private val userRepository: UserRepository,
+    private val userAuthStateCache: UserAuthStateCache,
     private val problemDetailResponseWriter: ProblemDetailResponseWriter,
+    private val corsProperties: CorsProperties,
     @Value("\${app.openapi.enabled:true}")
     private val openApiEnabled: Boolean
 ) {
@@ -42,19 +49,31 @@ class SecurityConfig(
             matcher(HttpMethod.GET, "/api/v1/me")
         )
 
-        val jwtAuthenticationFilter = JwtAuthenticationFilter(jwtService, userRepository)
+        val jwtAuthenticationFilter = JwtAuthenticationFilter(jwtService, userAuthStateCache)
         val mustChangePasswordFilter = MustChangePasswordFilter(
             allowedMatchers = passwordChangeAllowedMatchers,
             problemDetailResponseWriter = problemDetailResponseWriter
         )
 
         return http
+            .cors { it.configurationSource(corsConfigurationSource()) }
             .csrf { it.disable() }
             .httpBasic { it.disable() }
             .formLogin { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+            .headers { headers ->
+                headers.contentTypeOptions {}
+                headers.frameOptions { it.deny() }
+                headers.referrerPolicy { it.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER) }
+                headers.permissionsPolicyHeader { it.policy("camera=(), microphone=(), geolocation=()") }
+                headers.httpStrictTransportSecurity { hsts ->
+                    hsts.includeSubDomains(true)
+                    hsts.maxAgeInSeconds(HSTS_MAX_AGE_SECONDS)
+                }
+            }
             .exceptionHandling { exceptions ->
                 exceptions.authenticationEntryPoint(unauthorizedEntryPoint())
+                exceptions.accessDeniedHandler(accessDeniedHandler())
             }
             .authorizeHttpRequests { auth ->
                 auth.requestMatchers(*publicMatchers.toTypedArray()).permitAll()
@@ -63,6 +82,23 @@ class SecurityConfig(
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter::class.java)
             .addFilterAfter(mustChangePasswordFilter, JwtAuthenticationFilter::class.java)
             .build()
+    }
+
+    private fun corsConfigurationSource(): CorsConfigurationSource {
+        val source = UrlBasedCorsConfigurationSource()
+        if (corsProperties.sanitizedOrigins.isEmpty()) {
+            return source
+        }
+        val config = CorsConfiguration().apply {
+            allowedOrigins = corsProperties.sanitizedOrigins
+            allowedMethods = ALLOWED_CORS_METHODS
+            allowedHeaders = ALLOWED_CORS_HEADERS
+            exposedHeaders = EXPOSED_CORS_HEADERS
+            allowCredentials = corsProperties.allowCredentials
+            maxAge = CORS_MAX_AGE_SECONDS
+        }
+        source.registerCorsConfiguration("/api/**", config)
+        return source
     }
 
     private fun buildPublicMatchers(): List<RequestMatcher> = buildList {
@@ -87,8 +123,32 @@ class SecurityConfig(
                 request = request,
                 response = response,
                 status = HttpStatus.UNAUTHORIZED,
-                code = AuthErrorCodes.UNAUTHORIZED,
+                code = ErrorCodes.UNAUTHORIZED,
                 detail = "Authentication required"
             )
         }
+
+    private fun accessDeniedHandler(): AccessDeniedHandler =
+        AccessDeniedHandler { request, response, _ ->
+            problemDetailResponseWriter.write(
+                request = request,
+                response = response,
+                status = HttpStatus.FORBIDDEN,
+                code = ErrorCodes.FORBIDDEN,
+                detail = "Access denied"
+            )
+        }
+
+    companion object {
+        private const val HSTS_MAX_AGE_SECONDS = 31_536_000L
+        private const val CORS_MAX_AGE_SECONDS = 3_600L
+        private val ALLOWED_CORS_METHODS = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+        private val ALLOWED_CORS_HEADERS = listOf(
+            HttpHeaders.AUTHORIZATION,
+            HttpHeaders.CONTENT_TYPE,
+            HttpHeaders.ACCEPT,
+            "Idempotency-Key"
+        )
+        private val EXPOSED_CORS_HEADERS = listOf(HttpHeaders.RETRY_AFTER)
+    }
 }

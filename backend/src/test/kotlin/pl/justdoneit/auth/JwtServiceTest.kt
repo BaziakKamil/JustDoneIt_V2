@@ -9,9 +9,9 @@ import org.springframework.security.oauth2.jwt.JwsHeader
 import org.springframework.security.oauth2.jwt.JwtClaimsSet
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
-import pl.justdoneit.config.JwtProperties
+import pl.justdoneit.shared.AuthenticatedUser
+import pl.justdoneit.shared.UserRole
 import pl.justdoneit.user.UserEntity
-import pl.justdoneit.user.UserRole
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

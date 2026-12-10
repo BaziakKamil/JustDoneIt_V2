@@ -7,7 +7,9 @@
 *.jks
 *.keystore
 application-local.*
+application-prod.*
 secrets/
+storage/
 
 # Build
 backend/build/
@@ -22,9 +24,13 @@ backend/target/
 .vscode/
 .DS_Store
 
-# Android / iOS
-android/build/
-android/local.properties
-ios/build/
-ios/Pods/
+# KMP / Android / iOS / Web
+shared/build/
+androidApp/build/
+androidApp/local.properties
+local.properties
+iosApp/build/
+iosApp/Pods/
+webApp/build/
+kotlin-js-store/
 xcuserdata/

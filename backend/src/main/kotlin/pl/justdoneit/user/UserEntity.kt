@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
 import pl.justdoneit.shared.BaseUuidEntity
+import pl.justdoneit.shared.UserRole
 import java.time.Instant
 import java.util.UUID
 
