@@ -72,8 +72,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
-        refreshTokenRepository.deleteAll()
-        userRepository.deleteAll()
+        resetDatabase()
 
         val now = clock.instant()
         val encoded = checkNotNull(passwordEncoder.encode(PASSWORD))

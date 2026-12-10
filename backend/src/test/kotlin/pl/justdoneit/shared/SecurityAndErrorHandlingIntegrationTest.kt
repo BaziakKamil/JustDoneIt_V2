@@ -81,8 +81,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
-        refreshTokenRepository.deleteAll()
-        userRepository.deleteAll()
+        resetDatabase()
 
         worker = userRepository.save(
             UserEntity(

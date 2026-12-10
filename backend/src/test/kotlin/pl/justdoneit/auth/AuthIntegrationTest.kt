@@ -71,8 +71,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
-        refreshTokenRepository.deleteAll()
-        userRepository.deleteAll()
+        resetDatabase()
 
         activeUser = userRepository.save(
             UserEntity(

@@ -1,8 +1,10 @@
 package pl.justdoneit.shared
 
+import jakarta.persistence.OptimisticLockException
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.ConstraintViolationException
 import org.slf4j.LoggerFactory
+import org.springframework.orm.ObjectOptimisticLockingFailureException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -148,6 +150,18 @@ class GlobalExceptionHandler {
         }
         return response(HttpStatus.FORBIDDEN, ErrorCodes.FORBIDDEN, "Access denied", request)
     }
+
+    @ExceptionHandler(ObjectOptimisticLockingFailureException::class, OptimisticLockException::class)
+    fun handleOptimisticLock(
+        ex: Exception,
+        request: HttpServletRequest
+    ): ResponseEntity<ProblemDetail> =
+        response(
+            HttpStatus.CONFLICT,
+            ErrorCodes.CONFLICT,
+            "Resource was modified concurrently. Please retry.",
+            request
+        )
 
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(

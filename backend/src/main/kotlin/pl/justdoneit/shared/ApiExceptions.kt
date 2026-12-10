@@ -19,6 +19,11 @@ class ResourceNotFoundException(
     code: String = ErrorCodes.NOT_FOUND
 ) : ApiException(HttpStatus.NOT_FOUND, code, message)
 
+class ForbiddenException(
+    message: String = "Access denied",
+    code: String = ErrorCodes.FORBIDDEN
+) : ApiException(HttpStatus.FORBIDDEN, code, message)
+
 class ConflictException(
     code: String = ErrorCodes.CONFLICT,
     message: String

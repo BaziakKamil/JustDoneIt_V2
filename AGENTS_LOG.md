@@ -78,12 +78,17 @@ Dziennik zmian i postępu. Tylko dopisywanie na końcu – wcześniejszych wpis�
 - Co: dodano do `AGENTS.md` i `.agents/skills/justdoneit-review/SKILL.md` obowiązek tworzenia osobnego brancha z `main` przed każdym zadaniem (format `<nr-zadania>_<krotka_nazwa_snake_case>`, np. `be-05_projects_crud_and_visibility`).
 - Gdzie: `AGENTS.md`, `.agents/skills/justdoneit-review/SKILL.md`, `AGENTS_LOG.md`
 
-
 ## 2026-12-10 19:50 – DOCS – Dodanie README.md i dostosowanie katalogów klientów do KMP
 - Co: dodano główny `README.md` z opisem projektu, stacku, struktury KMP i szybkiego startu backendu; zastąpiono puste katalogi `android/` i `ios/` katalogami `shared/`, `androidApp/`, `iosApp/`, `webApp/` (z `.gitkeep`) zgodnie z `just_done_it_plan_architektura.md` i `AGENTS.md` oraz zaktualizowano odpowiadające wpisy w `.gitignore`.
 - Gdzie: `README.md`, `shared/.gitkeep`, `androidApp/.gitkeep`, `iosApp/.gitkeep`, `webApp/.gitkeep`, usunięte `android/.gitkeep` i `ios/.gitkeep`, `.gitignore`, `AGENTS_LOG.md`
 
-
 ## 2026-12-10 20:07 – DOCS – Wymóg zwięzłych i czytelnych podsumowań w AGENTS.md
 - Co: doprecyzowano w `AGENTS.md`, aby podsumowania po wykonaniu kroku oraz wpisy w `AGENTS_LOG.md` były zwięzłe, czytelne i podawane w krótkich punktach bez ściany tekstu.
 - Gdzie: `AGENTS.md`, `AGENTS_LOG.md`
+
+## 2026-12-10 19:57 – BE-05 – Migracja V2, CRUD projektów/etapu, izolacja widoczności i task review
+- Co: na nowym branchu `be-05_projects_crud_and_visibility` zaimplementowano `BE-05` oraz wdrożono poprawki po 2-osobowym `justdoneit-review` (tryb `task`):
+  - **Flyway `V2__init_projects_stages_assignments.sql`:** tabele `projects` (`@Version`, `chk_projects_dates`, `chk_projects_closure`), `project_status_history`, `stages` (`@Version`, `uq_stages_project_sort_order`), `stage_tools`, `stage_assignments` (`uq_stage_assignments_stage_user`) oraz `idx_refresh_tokens_user_active`.
+  - **Moduł `project/` + `project/stage/`:** encje/repozytoria, `ProjectAccessGuard` (`404` vs `403`, blokada `CLOSED` → `409`), `ProjectService`, `ProjectController`, `FetchType.LAZY` + `@EntityGraph` na `toolsToBring`, `clearStartDate`/`clearPlannedEndDate`.
+  - **Wspólne i testy:** `SqlLikeUtils`, `InputValidation` (blokada `\u0000` w `search`), `ForbiddenException`, obsługa optimistic lock → `409` w `GlobalExceptionHandler`, `resetDatabase()` w `IntegrationTestBase` oraz `ProjectCrudAndVisibilityIntegrationTest` (65/65 testów zielone).
+- Gdzie: `backend/src/main/resources/db/migration/V2__init_projects_stages_assignments.sql`, `backend/src/main/kotlin/pl/justdoneit/project/**`, `backend/src/main/kotlin/pl/justdoneit/shared/{ApiExceptions,GlobalExceptionHandler,InputValidation,SqlLikeUtils}.kt`, `backend/src/main/kotlin/pl/justdoneit/user/UserService.kt`, `backend/src/test/kotlin/pl/justdoneit/{IntegrationTestBase,project/ProjectCrudAndVisibilityIntegrationTest}.kt`, `AGENTS_LOG.md`
