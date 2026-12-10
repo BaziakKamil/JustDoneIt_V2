@@ -12,6 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import pl.justdoneit.IntegrationTestBase
 import pl.justdoneit.auth.AuthTokenResponse
@@ -24,6 +25,7 @@ import pl.justdoneit.project.stage.StageEntity
 import pl.justdoneit.project.stage.StageRepository
 import pl.justdoneit.project.stage.StageStatus
 import pl.justdoneit.shared.UserRole
+import pl.justdoneit.user.UpdateUserRequest
 import pl.justdoneit.user.UserEntity
 import pl.justdoneit.user.UserRepository
 import tools.jackson.databind.ObjectMapper
@@ -386,6 +388,92 @@ class StageAssignmentIntegrationTest : IntegrationTestBase() {
             status { isConflict() }
             jsonPath("$.code") { value("PROJECT_CLOSED") }
         }
+    }
+
+    @Test
+    fun `blocks null-element and oversized userIds, cross-project stage IDOR, BOLA hiding, and demoted supervisor`() {
+        val (projectA, stageA) = saveProjectWithMainStage("Project A", supervisorA.id, ProjectStatus.IN_PROGRESS)
+        val (projectB, stageB) = saveProjectWithMainStage("Project B", supervisorB.id, ProjectStatus.IN_PROGRESS)
+        val (delayedB, delayedStageB) = saveProjectWithMainStage("Delayed B", supervisorB.id, ProjectStatus.DELAYED)
+
+        val adminToken = login(admin.phone)
+        val supervisorAToken = login(supervisorA.phone)
+        val supervisorBToken = login(supervisorB.phone)
+        val workerAToken = login(workerA.phone)
+
+        // Make projectA private (assigned to workerB)
+        mockMvc.post("/api/v1/projects/${projectA.id}/stages/${stageA.id}/assignments") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(AssignUsersRequest(listOf(workerB.id)))
+        }.andExpect { status { isOk() } }
+
+        // 1. Null element and >50 userIds -> 400 (never 500)
+        mockMvc.post("/api/v1/projects/${projectA.id}/stages/${stageA.id}/assignments") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"userIds":[null]}"""
+        }.andExpect { status { isBadRequest() } }
+
+        mockMvc.post("/api/v1/projects/${projectA.id}/stages/${stageA.id}/assignments") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(AssignUsersRequest((1..51).map { UUID.randomUUID() }))
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.fieldErrors.userIds") { isNotEmpty() }
+        }
+
+        // 2. Cross-project stage IDOR on assign and unassign -> 404 STAGE_NOT_FOUND
+        mockMvc.post("/api/v1/projects/${projectA.id}/stages/${stageB.id}/assignments") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(AssignUsersRequest(listOf(workerA.id)))
+        }.andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("STAGE_NOT_FOUND") }
+        }
+
+        mockMvc.delete("/api/v1/projects/${projectA.id}/stages/${stageB.id}/assignments/${workerB.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+        }.andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("STAGE_NOT_FOUND") }
+        }
+
+        // 3. Invisible private & DELAYED projects return 404 (not 409/403) on claim & assign
+        mockMvc.post("/api/v1/projects/${projectA.id}/stages/${stageA.id}/claim") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
+        }.andExpect { status { isNotFound() } }
+
+        mockMvc.post("/api/v1/projects/${delayedB.id}/stages/${delayedStageB.id}/claim") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
+        }.andExpect { status { isNotFound() } }
+
+        mockMvc.post("/api/v1/projects/${projectA.id}/stages/${stageA.id}/assignments") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorBToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(AssignUsersRequest(listOf(workerA.id)))
+        }.andExpect { status { isNotFound() } }
+
+        // 4. Role demotion (SUPERVISOR -> WORKER) immediately revokes project & assignment management -> 403
+        mockMvc.patch("/api/v1/users/${supervisorA.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(UpdateUserRequest(role = UserRole.WORKER))
+        }.andExpect { status { isOk() } }
+
+        mockMvc.patch("/api/v1/projects/${projectA.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(UpdateProjectRequest(title = "Demoted"))
+        }.andExpect { status { isForbidden() } }
+
+        mockMvc.post("/api/v1/projects/${projectA.id}/stages/${stageA.id}/assignments") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(AssignUsersRequest(listOf(workerA.id)))
+        }.andExpect { status { isForbidden() } }
     }
 
     private fun runConcurrentClaims(projectId: UUID, stageId: UUID, tokenA: String, tokenB: String): List<Int> {

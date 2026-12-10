@@ -103,3 +103,7 @@ Dziennik zmian i postępu. Tylko dopisywanie na końcu – wcześniejszych wpis�
 ## 2026-12-10 20:31 – DOCS – Nota praw autorskich (`All Rights Reserved`)
 - Co: dodano plik `LICENSE` (`Copyright (c) 2026 Kamil Baziak. All rights reserved.`) oraz sekcję „Licencja i prawa autorskie” w `README.md`.
 - Gdzie: `LICENSE`, `README.md`, `AGENTS_LOG.md`
+
+## 2026-12-10 20:40 – BE-06 – Hardening security po audycie i 12 dodatkowych testów bezpieczeństwa
+- Co: po niezależnym audycie security wdrożono walidację `@NotNull` na elementach tablic JSON (`userIds`, `toolsToBring` — blokuje `500` przy `[null]`), ujednolicono hierarchię locków `projects -> stages` w `ProjectService.updateProject`/`updateStage` (`requireEditableProjectForUpdate` + `findByIdAndProjectIdForUpdate`) oraz dopisano 12 scenariuszy testów bezpieczeństwa (BOLA `supervisorId`, BFLA przypisanego supervisora, IDOR między projektami, `mustChangePassword`, natychmiastowa dezaktywacja i degradacja roli, `[null]` w tablicach, limity DoS, sort injection). Zweryfikowano `./gradlew check` (BUILD SUCCESSFUL, 72/72 testów).
+- Gdzie: `backend/src/main/kotlin/pl/justdoneit/project/{ProjectDtos,ProjectService}.kt`, `backend/src/test/kotlin/pl/justdoneit/project/{ProjectCrudAndVisibilityIntegrationTest,StageAssignmentIntegrationTest}.kt`, `AGENTS_LOG.md`
