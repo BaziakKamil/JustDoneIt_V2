@@ -19,6 +19,10 @@ abstract class IntegrationTestBase {
         jdbcTemplate.execute(
             """
             TRUNCATE TABLE
+                notifications,
+                project_comments,
+                attachments,
+                material_requests,
                 stage_assignments,
                 stage_tools,
                 stages,

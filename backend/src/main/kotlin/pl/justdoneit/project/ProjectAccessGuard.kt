@@ -33,6 +33,12 @@ class ProjectAccessGuard(
         actor.role == UserRole.ADMIN ||
             (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId)
 
+    fun requireParticipantOrManager(actor: AuthenticatedUser, project: ProjectEntity) {
+        if (isManager(actor, project)) return
+        if (stageAssignmentRepository.existsActiveAssignmentForUserInProject(project.id, actor.userId)) return
+        throw ForbiddenException("Only ADMIN, project SUPERVISOR, or assigned workers can access this project resource")
+    }
+
     fun assertNotClosed(project: ProjectEntity) {
         if (project.status == ProjectStatus.CLOSED) {
             throw ConflictException(

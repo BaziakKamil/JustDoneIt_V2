@@ -15,6 +15,8 @@ interface StageRepository : JpaRepository<StageEntity, UUID> {
     @Query("SELECT s FROM StageEntity s WHERE s.id = :id AND s.projectId = :projectId")
     fun findByIdAndProjectIdForUpdate(id: UUID, projectId: UUID): StageEntity?
 
+    fun existsByIdAndProjectId(id: UUID, projectId: UUID): Boolean
+
     fun existsByProjectIdAndStatusNot(projectId: UUID, status: StageStatus): Boolean
 }
 

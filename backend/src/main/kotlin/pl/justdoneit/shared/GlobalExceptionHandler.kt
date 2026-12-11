@@ -15,6 +15,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl
 import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.security.web.firewall.RequestRejectedException
 import org.springframework.web.HttpMediaTypeNotSupportedException
 import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MethodArgumentNotValidException
@@ -165,6 +166,18 @@ class GlobalExceptionHandler {
             HttpStatus.CONFLICT,
             ErrorCodes.CONFLICT,
             "Resource was modified concurrently. Please retry.",
+            request
+        )
+
+    @ExceptionHandler(RequestRejectedException::class)
+    fun handleRequestRejected(
+        ex: RequestRejectedException,
+        request: HttpServletRequest
+    ): ResponseEntity<ProblemDetail> =
+        response(
+            HttpStatus.BAD_REQUEST,
+            ErrorCodes.MALFORMED_REQUEST,
+            "Request contains rejected characters or headers",
             request
         )
 
