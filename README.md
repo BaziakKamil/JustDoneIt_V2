@@ -25,10 +25,7 @@ Construction and renovation company management application for field and office 
 ├── androidApp/    # Android client (planned: Compose Multiplatform)
 ├── iosApp/        # iOS client (planned: Compose Multiplatform + Keychain)
 ├── webApp/        # Web client (planned: KMP wasmJs + Compose Multiplatform)
-├── .github/       # GitHub Actions CI workflows
-├── just_done_it_plan_architektura.md  # Task plan, data model, and API contract
-├── AGENTS.md      # Engineering guidelines and repository conventions
-└── AGENTS_LOG.md  # Append-only changelog and progress log
+└── .github/       # GitHub Actions CI workflows
 ```
 
 ## User Roles
@@ -61,12 +58,6 @@ set -a && source .env && set +a
 Once running:
 - OpenAPI documentation (Swagger UI): `http://localhost:8080/swagger-ui.html` (controlled by `OPENAPI_ENABLED`)
 - Healthcheck: `http://localhost:8080/actuator/health`
-
-## Project Documentation
-
-- [just_done_it_plan_architektura.md](just_done_it_plan_architektura.md) — full architecture, data model, permission matrix, `/api/v1` contract, and sprint backlog (`BE-XX`, `KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`).
-- [AGENTS.md](AGENTS.md) — tech stack, code conventions, security rules, and branching workflow.
-- [AGENTS_LOG.md](AGENTS_LOG.md) — chronological log of implemented changes.
 
 ## License & Copyright
 
