@@ -16,6 +16,7 @@ import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.firewall.RequestRejectedException
+import org.springframework.web.HttpMediaTypeNotAcceptableException
 import org.springframework.web.HttpMediaTypeNotSupportedException
 import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MethodArgumentNotValidException
@@ -198,6 +199,13 @@ class GlobalExceptionHandler {
             fieldErrors = mapOf(partName to "Required part is missing")
         )
     }
+
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException::class)
+    fun handleMediaTypeNotAcceptable(
+        ex: HttpMediaTypeNotAcceptableException,
+        request: HttpServletRequest
+    ): ResponseEntity<ProblemDetail> =
+        response(HttpStatus.NOT_ACCEPTABLE, ErrorCodes.UNSUPPORTED_MEDIA_TYPE, "Requested media type is not acceptable", request)
 
     @ExceptionHandler(MultipartException::class)
     fun handleMultipartException(

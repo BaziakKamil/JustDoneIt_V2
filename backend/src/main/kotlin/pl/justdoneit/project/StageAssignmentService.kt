@@ -2,6 +2,8 @@ package pl.justdoneit.project
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import pl.justdoneit.notification.NotificationPublisher
+import pl.justdoneit.notification.NotificationType
 import pl.justdoneit.project.stage.AssignmentSource
 import pl.justdoneit.project.stage.StageAssignmentEntity
 import pl.justdoneit.project.stage.StageAssignmentRepository
@@ -23,6 +25,7 @@ class StageAssignmentService(
     private val stageAssignmentRepository: StageAssignmentRepository,
     private val userRepository: UserRepository,
     private val projectAccessGuard: ProjectAccessGuard,
+    private val notificationPublisher: NotificationPublisher,
     private val clock: Clock
 ) {
     @Transactional
@@ -103,7 +106,7 @@ class StageAssignmentService(
             .findAllByStageIdAndUserIdIn(stage.id, uniqueUserIds)
             .associateBy { it.userId }
 
-        var changed = false
+        val newlyAssignedUserIds = mutableListOf<UUID>()
         uniqueUserIds.forEach { userId ->
             val existing = existingByUserId[userId]
             when {
@@ -116,19 +119,33 @@ class StageAssignmentService(
                             assignmentSource = AssignmentSource.ASSIGNED
                         )
                     )
-                    changed = true
+                    newlyAssignedUserIds.add(userId)
                 }
                 existing.finishedAt != null -> {
                     existing.reactivate(assignedById = actor.userId, assignmentSource = AssignmentSource.ASSIGNED)
                     stageAssignmentRepository.save(existing)
-                    changed = true
+                    newlyAssignedUserIds.add(userId)
                 }
             }
         }
 
-        if (changed) {
-            project.updatedAt = clock.instant()
+        if (newlyAssignedUserIds.isNotEmpty()) {
+            val now = clock.instant()
+            project.updatedAt = now
             projectRepository.save(project)
+
+            newlyAssignedUserIds
+                .filter { it != actor.userId }
+                .forEach { recipientId ->
+                    notificationPublisher.publish(
+                        recipientUserId = recipientId,
+                        type = NotificationType.STAGE_ASSIGNED,
+                        title = "Assigned to project: ${project.title}",
+                        body = "You were assigned to stage '${stage.title}' in project '${project.title}'",
+                        projectId = project.id,
+                        createdAt = now
+                    )
+                }
         }
 
         return stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id).map { it.toResponse() }

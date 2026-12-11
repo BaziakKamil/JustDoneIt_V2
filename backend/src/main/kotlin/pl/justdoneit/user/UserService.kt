@@ -155,6 +155,9 @@ class UserService(
         }
 
         val now = clock.instant()
+        if (wasActive && !user.isActive) {
+            user.tokenVersion += 1L
+        }
         user.updatedAt = now
         val saved = saveUserOrTranslatePhoneConflict(user)
         syncSessionState(saved, wasActive, previousRole, now)

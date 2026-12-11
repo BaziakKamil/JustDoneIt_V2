@@ -35,7 +35,7 @@ class SecurityConfig(
     private val userAuthStateCache: UserAuthStateCache,
     private val problemDetailResponseWriter: ProblemDetailResponseWriter,
     private val corsProperties: CorsProperties,
-    @Value("\${app.openapi.enabled:true}")
+    @Value("\${app.openapi.enabled:false}")
     private val openApiEnabled: Boolean
 ) {
     @Bean
@@ -77,6 +77,7 @@ class SecurityConfig(
             }
             .authorizeHttpRequests { auth ->
                 auth.requestMatchers(*publicMatchers.toTypedArray()).permitAll()
+                auth.requestMatchers(matcher(HttpMethod.GET, "/actuator/info")).hasRole("ADMIN")
                 auth.anyRequest().authenticated()
             }
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter::class.java)

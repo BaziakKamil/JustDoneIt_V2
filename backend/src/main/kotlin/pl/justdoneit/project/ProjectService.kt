@@ -3,6 +3,8 @@ package pl.justdoneit.project
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import pl.justdoneit.notification.NotificationPublisher
+import pl.justdoneit.notification.NotificationType
 import pl.justdoneit.project.stage.StageAssignmentRepository
 import pl.justdoneit.project.stage.StageEntity
 import pl.justdoneit.project.stage.StageRepository
@@ -31,6 +33,7 @@ class ProjectService(
     private val userRepository: UserRepository,
     private val projectAccessGuard: ProjectAccessGuard,
     private val projectDetailsAssembler: ProjectDetailsAssembler,
+    private val notificationPublisher: NotificationPublisher,
     private val clock: Clock
 ) {
     @Transactional(readOnly = true)
@@ -164,6 +167,18 @@ class ProjectService(
                         createdAt = now
                     )
                 )
+                setOf(previousSupervisorId, project.supervisorId)
+                    .filter { it != actor.userId }
+                    .forEach { recipientId ->
+                        notificationPublisher.publish(
+                            recipientUserId = recipientId,
+                            type = NotificationType.SUPERVISOR_CHANGED,
+                            title = "Supervisor changed: ${project.title}",
+                            body = "Project '${project.title}' has a newly assigned supervisor",
+                            projectId = project.id,
+                            createdAt = now
+                        )
+                    }
             }
         }
 

@@ -2,6 +2,8 @@ package pl.justdoneit.project
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import pl.justdoneit.notification.NotificationPublisher
+import pl.justdoneit.notification.NotificationType
 import pl.justdoneit.project.stage.StageAssignmentEntity
 import pl.justdoneit.project.stage.StageAssignmentRepository
 import pl.justdoneit.project.stage.StageEntity
@@ -26,6 +28,7 @@ class ProjectWorkflowService(
     private val stageAssignmentRepository: StageAssignmentRepository,
     private val projectAccessGuard: ProjectAccessGuard,
     private val projectDetailsAssembler: ProjectDetailsAssembler,
+    private val notificationPublisher: NotificationPublisher,
     private val clock: Clock
 ) {
     @Transactional
@@ -211,6 +214,26 @@ class ProjectWorkflowService(
         project.closedAt = now
         project.closedById = actor.userId
         transitionProjectStatus(project, ProjectStatus.CLOSED, actor.userId, cleanClosureReason, now)
+
+        val stageIds = stageRepository.findAllByProjectIdOrderBySortOrderAsc(project.id).map { it.id }
+        val activeWorkerIds = if (stageIds.isEmpty()) {
+            emptyList()
+        } else {
+            stageAssignmentRepository.findAllByStageIdInAndFinishedAtIsNullOrderByIdAsc(stageIds).map { it.userId }
+        }
+        (activeWorkerIds + project.supervisorId)
+            .distinct()
+            .filter { it != actor.userId }
+            .forEach { recipientId ->
+                notificationPublisher.publish(
+                    recipientUserId = recipientId,
+                    type = NotificationType.PROJECT_CLOSED,
+                    title = "Project closed: ${project.title}",
+                    body = "Project '${project.title}' has been closed: $cleanClosureReason",
+                    projectId = project.id,
+                    createdAt = now
+                )
+            }
     }
 
     private fun resolveStageToReopen(projectId: UUID, requestedStageId: UUID?): StageEntity {

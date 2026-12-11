@@ -7,8 +7,6 @@ import org.springframework.transaction.annotation.Transactional
 import pl.justdoneit.notification.NotificationPublisher
 import pl.justdoneit.notification.NotificationType
 import pl.justdoneit.project.ProjectAccessGuard
-import pl.justdoneit.project.ProjectErrorCodes
-import pl.justdoneit.project.stage.StageRepository
 import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.IdempotencyService
@@ -25,7 +23,6 @@ import java.util.UUID
 @Service
 class MaterialRequestService(
     private val materialRequestRepository: MaterialRequestRepository,
-    private val stageRepository: StageRepository,
     private val projectAccessGuard: ProjectAccessGuard,
     private val notificationPublisher: NotificationPublisher,
     private val idempotencyService: IdempotencyService,
@@ -84,8 +81,8 @@ class MaterialRequestService(
             projectAccessGuard.requireParticipantOrManager(actor, project)
             projectAccessGuard.assertNotClosed(project)
 
-            if (validated.stageId != null && !stageRepository.existsByIdAndProjectId(validated.stageId, project.id)) {
-                throw ResourceNotFoundException("Stage not found", ProjectErrorCodes.STAGE_NOT_FOUND)
+            if (validated.stageId != null) {
+                projectAccessGuard.requireStageInProject(project.id, validated.stageId)
             }
 
             val now = clock.instant()
