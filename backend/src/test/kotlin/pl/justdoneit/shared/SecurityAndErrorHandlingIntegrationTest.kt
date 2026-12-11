@@ -277,7 +277,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
         }.andExpect {
             status { isOk() }
             header { string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:3000") }
-            header { string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, HttpHeaders.RETRY_AFTER) }
+            header { string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "${HttpHeaders.RETRY_AFTER}, ${HttpHeaders.CONTENT_DISPOSITION}") }
         }
 
         mockMvc.options("/api/v1/auth/login") {

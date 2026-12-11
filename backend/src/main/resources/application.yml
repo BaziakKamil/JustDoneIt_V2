@@ -16,6 +16,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 15MB
+      max-request-size: 16MB
 
 server:
   port: ${SERVER_PORT:8080}
@@ -36,6 +40,8 @@ springdoc:
     path: /swagger-ui.html
 
 app:
+  storage:
+    root-path: ${STORAGE_ROOT_PATH:./storage}
   openapi:
     enabled: ${OPENAPI_ENABLED:false}
   cors:

@@ -39,3 +39,13 @@ class BadRequestException(
     message: String,
     fieldErrors: Map<String, String>? = null
 ) : ApiException(HttpStatus.BAD_REQUEST, code, message, fieldErrors)
+
+class UnsupportedMediaTypeException(
+    code: String = ErrorCodes.UNSUPPORTED_MEDIA_TYPE,
+    message: String
+) : ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, code, message)
+
+class PayloadTooLargeException(
+    code: String = ErrorCodes.FILE_TOO_LARGE,
+    message: String = "File exceeds maximum allowed size"
+) : ApiException(HttpStatus.CONTENT_TOO_LARGE, code, message)
