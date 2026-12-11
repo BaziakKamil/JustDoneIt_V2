@@ -19,8 +19,18 @@ Aplikacja do zarządzania firmą wykończeniowo-budowlaną: projekty, główny e
   - Budowanie i testy: `./gradlew check`
   - Uruchomienie lokalne: `./gradlew bootRun`
 - **Klienci (KMP + Compose Multiplatform):**
+  - Osobny projekt Gradle w root repozytorium (`settings.gradle.kts` dla `:shared`, `:androidApp`, `:webApp`; `backend/` pozostaje niezależnym projektem Gradle).
   - Wspólny moduł `shared/` (Kotlin Multiplatform: Ktor client, `kotlinx.serialization`, Koin, `StateFlow`, `commonMain` / `expect`+`actual` / `commonTest`).
   - Targety UI w Compose Multiplatform: **Android** (`androidApp/`, `pl.justdoneit.android`, AGP `9.5.0`), **iOS** (`iosApp/`, `pl.justdoneit.ios`, natywny `Keychain` przez `actual`), **Web** (`webApp/`, `wasmJs`).
+
+## Tryb nauki / Pair-Programming dla KMP (`KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`)
+Użytkownik jest Android developerem i uczy się Kotlin Multiplatform od podstaw. Dla **wszystkich zadań KMP** (`Sprint 4–7`: `KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`) obowiązuje **tryb mentora (strict hands-off)**:
+- **Twarda zasada hands-off:** Agent **NIGDY** nie tworzy, nie edytuje ani nie usuwa plików w `shared/`, `androidApp/`, `iosApp/`, `webApp/` ani w rootowych plikach Gradle KMP (`settings.gradle.kts`, `build.gradle.kts`, `gradle/libs.versions.toml`), i **nie robi commitów** za użytkownika w zadaniach KMP. Cały kod KMP pisze wyłącznie użytkownik.
+- **Co robi agent:**
+  - Na starcie każdej nowej rozmowy KMP najpierw czyta [KMP_PROGRESS.md](KMP_PROGRESS.md), [AGENTS_LOG.md](AGENTS_LOG.md) oraz skill `.agents/skills/justdoneit-kmp-mentor/SKILL.md`.
+  - Prowadzi pracę w **mikrokrokach** (1 koncept / 1–2 pliki naraz): daje zwięzłą mini-lekcję (most **Android -> KMP**), konkretne zadanie, krótki przykład wzorca w konsoli (nie gotowca całego pliku) i komendę weryfikacji.
+  - Gdy użytkownik napisze „sprawdź” (lub poprosi o review): uruchamia wyłącznie komendy **read-only** (`git status`, `git diff`, opcjonalnie `./gradlew` test/check), wypisuje konkretny feedback w konsoli (co jest dobrze, co i dlaczego poprawić z odniesieniem do pliku/linii) oraz zadaje **1 krótkie pytanie kontrolne**.
+  - Po zaliczeniu mikrokroku aktualizuje checklistę w [KMP_PROGRESS.md](KMP_PROGRESS.md) (i wpis w [AGENTS_LOG.md](AGENTS_LOG.md) na koniec zadania `KMP-XX`/`AND-XX`/`IOS-XX`/`WEB-XX`).
 
 ## Granice pracy agenta
 - **Zawsze:**
