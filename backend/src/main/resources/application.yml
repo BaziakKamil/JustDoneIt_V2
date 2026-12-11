@@ -4,7 +4,10 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/justdoneit}
     username: ${DB_USERNAME:justdoneit}
-    password: ${DB_PASSWORD:}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      connection-timeout: ${DB_POOL_CONNECTION_TIMEOUT_MS:5000}
   jpa:
     open-in-view: false
     hibernate:
@@ -20,16 +23,37 @@ spring:
     multipart:
       max-file-size: 15MB
       max-request-size: 16MB
+  mvc:
+    problemdetails:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:30s}
 
 server:
   port: ${SERVER_PORT:8080}
+  shutdown: graceful
   forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:none}
+  tomcat:
+    max-swallow-size: 20MB
+  error:
+    whitelabel:
+      enabled: false
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  level:
+    root: ${LOG_LEVEL_ROOT:INFO}
+    pl.justdoneit: ${LOG_LEVEL_APP:INFO}
 
 springdoc:
   api-docs:

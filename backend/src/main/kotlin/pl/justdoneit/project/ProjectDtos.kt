@@ -38,7 +38,11 @@ data class CreateProjectRequest(
     val mainStageDescription: String? = null,
 
     @field:Size(max = 100, message = "At most 100 tools can be listed")
-    val toolsToBring: List<@NotNull(message = "Tool name must not be null") String> = emptyList()
+    val toolsToBring: List<
+        @NotNull(message = "Tool name must not be null")
+        @Size(max = 200, message = "Tool name must not exceed 200 characters")
+        String
+    > = emptyList()
 )
 
 data class UpdateProjectRequest(
@@ -67,7 +71,11 @@ data class UpdateStageRequest(
     val description: String? = null,
 
     @field:Size(max = 100, message = "At most 100 tools can be listed")
-    val toolsToBring: List<@NotNull(message = "Tool name must not be null") String>? = null
+    val toolsToBring: List<
+        @NotNull(message = "Tool name must not be null")
+        @Size(max = 200, message = "Tool name must not exceed 200 characters")
+        String
+    >? = null
 )
 
 data class AssignUsersRequest(
@@ -82,7 +90,7 @@ data class CompleteStageRequest(
 )
 
 data class ChangeProjectStatusRequest(
-    @field:Schema(description = "Target project status (DELAYED, IN_PROGRESS, or irreversible CLOSED)")
+    @field:Schema(description = "Target project status (DELAYED, PLANNED from DELAYED when no stage started, IN_PROGRESS, or irreversible CLOSED)")
     val status: ProjectStatus,
 
     @field:Schema(description = "Required when status is CLOSED")

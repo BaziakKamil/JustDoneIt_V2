@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.multipart.MultipartFile
 import pl.justdoneit.project.ProjectAccessGuard
 import pl.justdoneit.shared.AuthenticatedUser
+import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.ForbiddenException
 import pl.justdoneit.shared.PageRequestFactory
 import pl.justdoneit.shared.PageResponse
@@ -24,6 +25,7 @@ class AttachmentService(
     private val projectAccessGuard: ProjectAccessGuard,
     private val attachmentFileValidator: AttachmentFileValidator,
     private val fileStorageService: FileStorageService,
+    private val storageProperties: StorageProperties,
     private val transactionTemplate: TransactionTemplate,
     private val clock: Clock
 ) {
@@ -76,6 +78,8 @@ class AttachmentService(
         }
 
         val validated = attachmentFileValidator.validateAndInspect(file, type)
+        assertProjectQuotaAvailable(preCheckedProject.id, validated.fileSizeBytes)
+
         val attachmentId = UUID.randomUUID()
         val storageKey = "attachments/${preCheckedProject.id}/$attachmentId"
 
@@ -86,7 +90,7 @@ class AttachmentService(
         return try {
             checkNotNull(
                 transactionTemplate.execute {
-                    // Re-verify all invariants under FOR UPDATE lock to eliminate TOCTOU races (CLOSED, supervisor change)
+                    // Re-verify all invariants under FOR UPDATE lock to eliminate TOCTOU races (CLOSED, supervisor change, quota)
                     val lockedProject = projectAccessGuard.requireVisibleProjectForUpdate(actor, projectId)
                     projectAccessGuard.requireParticipantOrManager(actor, lockedProject)
                     projectAccessGuard.assertNotClosed(lockedProject)
@@ -96,6 +100,7 @@ class AttachmentService(
                     if (stageId != null) {
                         projectAccessGuard.requireStageInProject(lockedProject.id, stageId)
                     }
+                    assertProjectQuotaAvailable(lockedProject.id, storedSize)
 
                     val saved = attachmentRepository.saveAndFlush(
                         AttachmentEntity(
@@ -163,6 +168,23 @@ class AttachmentService(
         attachmentRepository.flush()
 
         registerAfterCommitDelete(storageKey)
+    }
+
+    private fun assertProjectQuotaAvailable(projectId: UUID, incomingBytes: Long) {
+        val currentCount = attachmentRepository.countByProjectId(projectId)
+        if (currentCount >= storageProperties.maxAttachmentsPerProject) {
+            throw ConflictException(
+                code = AttachmentErrorCodes.ATTACHMENT_QUOTA_EXCEEDED,
+                message = "Project attachment count limit (${storageProperties.maxAttachmentsPerProject}) exceeded"
+            )
+        }
+        val currentBytes = attachmentRepository.sumFileSizeBytesByProjectId(projectId)
+        if (currentBytes + incomingBytes > storageProperties.maxProjectStorageBytes) {
+            throw ConflictException(
+                code = AttachmentErrorCodes.ATTACHMENT_QUOTA_EXCEEDED,
+                message = "Project attachment storage quota exceeded"
+            )
+        }
     }
 
     private fun registerAfterCommitDelete(storageKey: String) {

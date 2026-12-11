@@ -13,7 +13,7 @@ class IdempotencyRecordCleanupJob(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @Scheduled(cron = "0 15 3 * * *", zone = "UTC")
+    @Scheduled(cron = "0 15 * * * *", zone = "UTC")
     @Transactional
     fun purgeExpiredRecords() {
         val now = clock.instant()

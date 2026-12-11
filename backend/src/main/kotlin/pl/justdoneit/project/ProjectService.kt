@@ -86,6 +86,12 @@ class ProjectService(
 
     @Transactional
     fun createProject(actor: AuthenticatedUser, request: CreateProjectRequest): ProjectDetailsResponse {
+        if (actor.role == UserRole.SUPERVISOR && request.supervisorId != actor.userId) {
+            throw ForbiddenException(
+                message = "SUPERVISOR can only assign themselves as project supervisor",
+                code = ProjectErrorCodes.SUPERVISOR_CHANGE_FORBIDDEN
+            )
+        }
         val validated = validateCreateRequest(request)
         val now = clock.instant()
 

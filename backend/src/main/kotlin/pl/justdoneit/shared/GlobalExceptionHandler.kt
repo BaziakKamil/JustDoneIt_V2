@@ -112,8 +112,16 @@ class GlobalExceptionHandler {
     fun handleNotReadable(
         ex: HttpMessageNotReadableException,
         request: HttpServletRequest
-    ): ResponseEntity<ProblemDetail> =
-        response(HttpStatus.BAD_REQUEST, ErrorCodes.MALFORMED_REQUEST, "Malformed request body", request)
+    ): ResponseEntity<ProblemDetail> {
+        var cause: Throwable? = ex.cause
+        while (cause != null) {
+            if (cause is PayloadTooLargeException) {
+                return handleApiException(cause, request)
+            }
+            cause = cause.cause
+        }
+        return response(HttpStatus.BAD_REQUEST, ErrorCodes.MALFORMED_REQUEST, "Malformed request body", request)
+    }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException::class)
     fun handleTypeMismatch(

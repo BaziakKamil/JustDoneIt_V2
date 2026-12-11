@@ -19,6 +19,7 @@ enum class AttachmentType {
 object AttachmentErrorCodes {
     const val ATTACHMENT_NOT_FOUND = "ATTACHMENT_NOT_FOUND"
     const val UNSUPPORTED_FILE_TYPE = "UNSUPPORTED_FILE_TYPE"
+    const val ATTACHMENT_QUOTA_EXCEEDED = "ATTACHMENT_QUOTA_EXCEEDED"
 }
 
 @Entity

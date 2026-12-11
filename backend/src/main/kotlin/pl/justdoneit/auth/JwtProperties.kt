@@ -11,8 +11,8 @@ data class JwtProperties(
     val refreshTokenTtl: Duration = Duration.ofDays(30)
 ) {
     init {
-        require(secret.toByteArray(Charsets.UTF_8).size >= MIN_SECRET_BYTES) {
-            "app.jwt.secret must be at least $MIN_SECRET_BYTES bytes (256 bits) for HS256"
+        require(secret.isNotBlank() && secret.trim().toByteArray(Charsets.UTF_8).size >= MIN_SECRET_BYTES) {
+            "app.jwt.secret must be non-blank and at least $MIN_SECRET_BYTES bytes (256 bits) for HS256"
         }
         require(issuer.isNotBlank()) { "app.jwt.issuer must not be blank" }
         require(accessTokenTtl > Duration.ZERO) { "app.jwt.access-token-ttl must be positive" }

@@ -22,4 +22,9 @@ interface AttachmentRepository : JpaRepository<AttachmentEntity, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM AttachmentEntity a WHERE a.id = :id AND a.projectId = :projectId")
     fun findByIdAndProjectIdForUpdate(id: UUID, projectId: UUID): AttachmentEntity?
+
+    fun countByProjectId(projectId: UUID): Long
+
+    @Query("SELECT COALESCE(SUM(a.fileSizeBytes), 0) FROM AttachmentEntity a WHERE a.projectId = :projectId")
+    fun sumFileSizeBytesByProjectId(projectId: UUID): Long
 }

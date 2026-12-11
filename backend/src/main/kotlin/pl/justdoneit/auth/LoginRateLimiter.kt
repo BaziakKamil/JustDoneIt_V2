@@ -5,6 +5,8 @@ import com.github.benmanes.caffeine.cache.Caffeine
 import org.springframework.stereotype.Component
 import pl.justdoneit.shared.TooManyRequestsException
 import pl.justdoneit.shared.toCaffeineTicker
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -26,7 +28,7 @@ class LoginRateLimiter(
     )
 
     fun acquireLoginPermit(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
-        val ipKey = normalizeKey(clientIp)
+        val ipKey = normalizeIpKey(clientIp)
         val normalizedPhoneKey = normalizeKey(phoneKey)
         val compositeKey = "$ipKey|$normalizedPhoneKey"
 
@@ -50,7 +52,7 @@ class LoginRateLimiter(
     }
 
     fun recordLoginFailure(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
-        val ipKey = normalizeKey(clientIp)
+        val ipKey = normalizeIpKey(clientIp)
         val normalizedPhoneKey = normalizeKey(phoneKey)
         ipAndPhoneBucket.recordFailure("$ipKey|$normalizedPhoneKey")
         ipBucket.recordFailure(ipKey)
@@ -60,7 +62,7 @@ class LoginRateLimiter(
     }
 
     fun recordLoginSuccess(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
-        val ipKey = normalizeKey(clientIp)
+        val ipKey = normalizeIpKey(clientIp)
         val normalizedPhoneKey = normalizeKey(phoneKey)
         ipAndPhoneBucket.recordSuccess("$ipKey|$normalizedPhoneKey")
         ipBucket.releaseUnexpected(ipKey)
@@ -70,7 +72,7 @@ class LoginRateLimiter(
     }
 
     fun releaseLoginOnUnexpectedError(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
-        val ipKey = normalizeKey(clientIp)
+        val ipKey = normalizeIpKey(clientIp)
         val normalizedPhoneKey = normalizeKey(phoneKey)
         ipAndPhoneBucket.releaseUnexpected("$ipKey|$normalizedPhoneKey")
         ipBucket.releaseUnexpected(ipKey)
@@ -96,7 +98,7 @@ class LoginRateLimiter(
     }
 
     fun checkAuthEndpointRateLimit(clientIp: String, endpoint: String) {
-        authEndpointIpBucket.checkAndRecord("${normalizeKey(clientIp)}|$endpoint")
+        authEndpointIpBucket.checkAndRecord("${normalizeIpKey(clientIp)}|$endpoint")
     }
 
     fun clear() {
@@ -108,6 +110,27 @@ class LoginRateLimiter(
     }
 
     private fun normalizeKey(value: String): String = value.trim().lowercase()
+
+    internal fun normalizeIpKey(rawIp: String): String {
+        val trimmed = rawIp.trim().substringBefore('%')
+        if (trimmed.isEmpty()) return "unknown"
+        return try {
+            val address = InetAddress.ofLiteral(trimmed)
+            val bytes = address.address
+            // Unwrap IPv4-mapped IPv6 (::ffff:a.b.c.d) to canonical IPv4; mask IPv6 to /64 prefix
+            if (address is Inet6Address && bytes.size == 16) {
+                val masked = bytes.copyOf()
+                for (i in 8 until 16) {
+                    masked[i] = 0
+                }
+                "${InetAddress.getByAddress(masked).hostAddress}/64"
+            } else {
+                address.hostAddress
+            }
+        } catch (_: Exception) {
+            normalizeKey(trimmed)
+        }
+    }
 
     private class SlidingWindowBucket(
         private val maxAttempts: Int,

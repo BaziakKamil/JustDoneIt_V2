@@ -57,18 +57,23 @@ class AuthService(
             permitSettled = true
 
             val now = clock.instant()
-            val accessToken = jwtService.generateAccessToken(user)
-            val rawRefreshToken = checkNotNull(
+            val (freshUser, rawRefreshToken) = checkNotNull(
                 transactionTemplate.execute {
-                    issueRefreshToken(user.id, familyId = UUID.randomUUID(), now = now)
+                    val lockedUser = userRepository.findByIdForUpdate(user.id)
+                        ?: throw InvalidCredentialsException()
+                    if (!lockedUser.isActive || lockedUser.tokenVersion != user.tokenVersion) {
+                        throw InvalidCredentialsException()
+                    }
+                    lockedUser to issueRefreshToken(lockedUser.id, familyId = UUID.randomUUID(), now = now)
                 }
             )
+            val accessToken = jwtService.generateAccessToken(freshUser)
 
             return AuthTokenResponse(
                 accessToken = accessToken,
                 refreshToken = rawRefreshToken,
                 expiresInSeconds = jwtService.accessTokenExpiresInSeconds(),
-                user = user.toProfileResponse()
+                user = freshUser.toProfileResponse()
             )
         } finally {
             if (!permitSettled) {
@@ -82,6 +87,11 @@ class AuthService(
         loginRateLimiter.checkAuthEndpointRateLimit(clientIp, "refresh")
 
         val tokenHash = refreshTokenGenerator.sha256Hex(request.refreshToken)
+        // Scalar query avoids populating Hibernate L1 cache before acquiring users -> refresh_tokens locks
+        val tokenOwnerId = refreshTokenRepository.findUserIdByTokenHash(tokenHash)
+            ?: throw InvalidTokenException()
+
+        val user = userRepository.findByIdForUpdate(tokenOwnerId)
         val storedToken = refreshTokenRepository.findByTokenHashForUpdate(tokenHash)
             ?: throw InvalidTokenException()
 
@@ -98,7 +108,6 @@ class AuthService(
             throw InvalidTokenException()
         }
 
-        val user = userRepository.findById(storedToken.userId).orElse(null)
         if (user == null || !user.isActive) {
             userSessionInvalidator.invalidateUserSessions(storedToken.userId, now)
             throw InvalidTokenException()
@@ -123,10 +132,7 @@ class AuthService(
 
         val tokenHash = refreshTokenGenerator.sha256Hex(request.refreshToken)
         val storedToken = refreshTokenRepository.findByTokenHashForUpdate(tokenHash) ?: return
-        if (storedToken.revokedAt == null) {
-            storedToken.revokedAt = clock.instant()
-            refreshTokenRepository.save(storedToken)
-        }
+        refreshTokenRepository.revokeAllByFamilyId(storedToken.familyId, clock.instant())
     }
 
     fun changePassword(userId: UUID, request: ChangePasswordRequest): TokenPairResponse {
@@ -157,7 +163,8 @@ class AuthService(
             val now = clock.instant()
             val (updatedUser, newRefreshToken) = checkNotNull(
                 transactionTemplate.execute {
-                    val managedUser = userRepository.findById(userId).orElseThrow { InvalidCredentialsException() }
+                    val managedUser = userRepository.findByIdForUpdate(userId)
+                        ?: throw InvalidCredentialsException()
                     if (!managedUser.isActive) {
                         throw InvalidCredentialsException()
                     }

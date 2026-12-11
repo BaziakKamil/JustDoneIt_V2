@@ -59,7 +59,7 @@ set -a && source .env && set +a
 ```
 
 Once running:
-- OpenAPI documentation (Swagger UI): `http://localhost:8080/swagger-ui/index.html` (controlled by `OPENAPI_ENABLED`)
+- OpenAPI documentation (Swagger UI): `http://localhost:8080/swagger-ui.html` (controlled by `OPENAPI_ENABLED`)
 - Healthcheck: `http://localhost:8080/actuator/health`
 
 ## Project Documentation

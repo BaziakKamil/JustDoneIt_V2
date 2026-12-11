@@ -311,6 +311,11 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
             content = objectMapper.writeValueAsString(ChangeProjectStatusRequest(status = ProjectStatus.DELAYED))
         }.andExpect { status { isNotFound() } }
 
+        // Start single stage first so singleProject is genuinely IN_PROGRESS with a started stage
+        mockMvc.post("/api/v1/projects/${singleProject.id}/stages/${singleStage.id}/start") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
+        }.andExpect { status { isOk() } }
+
         // IN_PROGRESS -> DELAYED -> IN_PROGRESS
         mockMvc.patch("/api/v1/projects/${singleProject.id}/status") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
@@ -323,7 +328,7 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
             jsonPath("$.status") { value(ProjectStatus.DELAYED.name) }
         }
 
-        // Invalid transitions: DELAYED -> DELAYED, DELAYED -> PLANNED, DELAYED -> COMPLETED
+        // Invalid transitions: DELAYED -> DELAYED, DELAYED -> PLANNED (stage already started), DELAYED -> COMPLETED
         for (forbiddenTarget in listOf(ProjectStatus.DELAYED, ProjectStatus.PLANNED, ProjectStatus.COMPLETED)) {
             mockMvc.patch("/api/v1/projects/${singleProject.id}/status") {
                 header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
@@ -347,9 +352,6 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
         }
 
         // Complete single stage so singleProject becomes COMPLETED, then reopen without stageId
-        mockMvc.post("/api/v1/projects/${singleProject.id}/stages/${singleStage.id}/start") {
-            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
-        }.andExpect { status { isOk() } }
         mockMvc.post("/api/v1/projects/${singleProject.id}/stages/${singleStage.id}/complete") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
         }.andExpect { status { isOk() } }
@@ -558,17 +560,22 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
             content = objectMapper.writeValueAsString(UpdateUserRequest(role = UserRole.WORKER))
         }.andExpect { status { isOk() } }
 
-        // After demotion, supervisorA cannot read private or CLOSED projects (404) and list returns 0
+        // After demotion, old JWT is immediately invalidated (401); after re-login as WORKER, private/CLOSED are hidden (404)
         mockMvc.get("/api/v1/projects/${privateProject.id}") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
+        }.andExpect { status { isUnauthorized() } }
+
+        val demotedWorkerToken = login(supervisorA.phone)
+        mockMvc.get("/api/v1/projects/${privateProject.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $demotedWorkerToken")
         }.andExpect { status { isNotFound() } }
 
         mockMvc.get("/api/v1/projects/${closedProject.id}") {
-            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
+            header(HttpHeaders.AUTHORIZATION, "Bearer $demotedWorkerToken")
         }.andExpect { status { isNotFound() } }
 
         mockMvc.get("/api/v1/projects") {
-            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
+            header(HttpHeaders.AUTHORIZATION, "Bearer $demotedWorkerToken")
         }.andExpect {
             status { isOk() }
             jsonPath("$.totalElements") { value(0) }

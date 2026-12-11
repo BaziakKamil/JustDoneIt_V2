@@ -465,8 +465,17 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
             content = objectMapper.writeValueAsString(UpdateUserRequest(role = UserRole.WORKER))
         }.andExpect { status { isOk() } }
 
+        // Role downgrade immediately invalidates old JWT (401) and new session gets 403 on /users
         mockMvc.get("/api/v1/users") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorToken")
+        }.andExpect {
+            status { isUnauthorized() }
+            jsonPath("$.code") { value("UNAUTHORIZED") }
+        }
+
+        val demotedToken = login(supervisor.phone, PASSWORD).accessToken
+        mockMvc.get("/api/v1/users") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $demotedToken")
         }.andExpect {
             status { isForbidden() }
             jsonPath("$.code") { value("FORBIDDEN") }

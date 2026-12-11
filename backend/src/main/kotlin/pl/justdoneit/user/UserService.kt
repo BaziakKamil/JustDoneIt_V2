@@ -139,7 +139,7 @@ class UserService(
 
     @Transactional
     fun updateUser(actorId: UUID, userId: UUID, request: UpdateUserRequest): UserProfileResponse {
-        val user = findUserOrThrow(userId)
+        val user = findUserForUpdateOrThrow(userId)
         guardSelfModification(actorId, user, request)
         val patch = parseAndValidatePatch(request)
 
@@ -155,7 +155,7 @@ class UserService(
         }
 
         val now = clock.instant()
-        if (wasActive && !user.isActive) {
+        if ((wasActive && !user.isActive) || previousRole != user.role) {
             user.tokenVersion += 1L
         }
         user.updatedAt = now
@@ -179,7 +179,7 @@ class UserService(
         val now = clock.instant()
 
         transactionTemplate.executeWithoutResult {
-            val managed = findUserOrThrow(userId)
+            val managed = findUserForUpdateOrThrow(userId)
             if (!managed.isActive) {
                 throw ConflictException(
                     code = UserErrorCodes.USER_INACTIVE,
@@ -202,6 +202,9 @@ class UserService(
 
     private fun findUserOrThrow(userId: UUID): UserEntity =
         userRepository.findById(userId).orElseThrow { ResourceNotFoundException("User not found") }
+
+    private fun findUserForUpdateOrThrow(userId: UUID): UserEntity =
+        userRepository.findByIdForUpdate(userId) ?: throw ResourceNotFoundException("User not found")
 
     private fun guardSelfModification(actorId: UUID, target: UserEntity, request: UpdateUserRequest) {
         if (actorId != target.id) return
@@ -266,9 +269,9 @@ class UserService(
     }
 
     private fun syncSessionState(saved: UserEntity, wasActive: Boolean, previousRole: UserRole, now: Instant) {
-        if (wasActive && !saved.isActive) {
+        if ((wasActive && !saved.isActive) || previousRole != saved.role) {
             userSessionInvalidator.invalidateUserSessions(saved.id, now)
-        } else if (previousRole != saved.role || wasActive != saved.isActive) {
+        } else if (wasActive != saved.isActive) {
             userSessionInvalidator.evictAuthStateCache(saved.id)
         }
     }
