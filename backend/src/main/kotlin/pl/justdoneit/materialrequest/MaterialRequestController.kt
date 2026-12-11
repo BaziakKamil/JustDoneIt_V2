@@ -2,8 +2,14 @@ package pl.justdoneit.materialrequest
 
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import org.springframework.http.MediaType
+import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -49,6 +55,14 @@ class MaterialRequestController(
 
     @PostMapping
     @Operation(summary = "Create a material shortage request (supports Idempotency-Key header)")
+    @ApiResponses(
+        ApiResponse(responseCode = "201", description = "Created"),
+        ApiResponse(
+            responseCode = "409",
+            description = "Project closed or idempotency key reused with different payload",
+            content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))]
+        )
+    )
     fun createMaterialRequest(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @PathVariable projectId: UUID,

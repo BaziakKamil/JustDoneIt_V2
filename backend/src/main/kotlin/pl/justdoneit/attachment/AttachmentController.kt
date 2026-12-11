@@ -2,6 +2,9 @@ package pl.justdoneit.attachment
 
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.headers.Header
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.core.io.Resource
 import org.springframework.http.ContentDisposition
@@ -59,7 +62,9 @@ class AttachmentController(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @PathVariable projectId: UUID,
         @RequestPart("file") file: MultipartFile,
+        @Parameter(description = "Attachment category (sent as multipart form field or query parameter)")
         @RequestParam("type") type: AttachmentType,
+        @Parameter(description = "Optional stage ID within the project (multipart form field or query parameter)")
         @RequestParam("stageId", required = false) stageId: UUID?
     ): AttachmentResponse = attachmentService.uploadAttachment(
         actor = principal,
@@ -71,6 +76,17 @@ class AttachmentController(
 
     @GetMapping("/{attachmentId}/content")
     @Operation(summary = "Download attachment binary content with verified Content-Type and Content-Disposition")
+    @ApiResponse(
+        responseCode = "200",
+        description = "Binary file stream",
+        headers = [
+            Header(
+                name = HttpHeaders.CONTENT_DISPOSITION,
+                description = "RFC 5987 attachment filename header (exposed via CORS)",
+                schema = Schema(type = "string")
+            )
+        ]
+    )
     fun downloadAttachment(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @PathVariable projectId: UUID,
@@ -84,6 +100,7 @@ class AttachmentController(
             .contentType(MediaType.parseMediaType(content.mimeType))
             .contentLength(content.fileSizeBytes)
             .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+            .header("Content-Security-Policy", "default-src 'none'; sandbox")
             .body(content.resource)
     }
 

@@ -2,6 +2,7 @@ package pl.justdoneit.project
 
 import org.springframework.stereotype.Component
 import pl.justdoneit.project.stage.StageAssignmentRepository
+import pl.justdoneit.project.stage.StageRepository
 import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.ForbiddenException
@@ -12,6 +13,7 @@ import java.util.UUID
 @Component
 class ProjectAccessGuard(
     private val projectRepository: ProjectRepository,
+    private val stageRepository: StageRepository,
     private val stageAssignmentRepository: StageAssignmentRepository
 ) {
     fun requireVisibleProject(actor: AuthenticatedUser, projectId: UUID): ProjectEntity {
@@ -37,6 +39,12 @@ class ProjectAccessGuard(
         if (isManager(actor, project)) return
         if (stageAssignmentRepository.existsActiveAssignmentForUserInProject(project.id, actor.userId)) return
         throw ForbiddenException("Only ADMIN, project SUPERVISOR, or assigned workers can access this project resource")
+    }
+
+    fun requireStageInProject(projectId: UUID, stageId: UUID) {
+        if (!stageRepository.existsByIdAndProjectId(stageId, projectId)) {
+            throw ResourceNotFoundException("Stage not found", ProjectErrorCodes.STAGE_NOT_FOUND)
+        }
     }
 
     fun assertNotClosed(project: ProjectEntity) {

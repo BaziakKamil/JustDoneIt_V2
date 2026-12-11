@@ -6,11 +6,11 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.multipart.MultipartFile
 import pl.justdoneit.project.ProjectAccessGuard
-import pl.justdoneit.project.ProjectErrorCodes
-import pl.justdoneit.project.stage.StageRepository
 import pl.justdoneit.shared.AuthenticatedUser
+import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.ForbiddenException
 import pl.justdoneit.shared.PageRequestFactory
 import pl.justdoneit.shared.PageResponse
@@ -22,10 +22,11 @@ import java.util.UUID
 @Service
 class AttachmentService(
     private val attachmentRepository: AttachmentRepository,
-    private val stageRepository: StageRepository,
     private val projectAccessGuard: ProjectAccessGuard,
     private val attachmentFileValidator: AttachmentFileValidator,
     private val fileStorageService: FileStorageService,
+    private val storageProperties: StorageProperties,
+    private val transactionTemplate: TransactionTemplate,
     private val clock: Clock
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -58,7 +59,6 @@ class AttachmentService(
         return resultPage.map { it.toResponse() }.toPageResponse()
     }
 
-    @Transactional
     fun uploadAttachment(
         actor: AuthenticatedUser,
         projectId: UUID,
@@ -66,48 +66,63 @@ class AttachmentService(
         stageId: UUID?,
         file: MultipartFile
     ): AttachmentResponse {
-        // Pre-validate read-only access and perform file I/O before acquiring FOR UPDATE lock
-        val visibleProject = projectAccessGuard.requireVisibleProject(actor, projectId)
-        projectAccessGuard.requireParticipantOrManager(actor, visibleProject)
-        projectAccessGuard.assertNotClosed(visibleProject)
-
-        if (type == AttachmentType.PLAN_PDF && !projectAccessGuard.isManager(actor, visibleProject)) {
+        // Fast read-only authorization & validation before performing up to 15 MB of disk I/O outside any DB transaction
+        val preCheckedProject = projectAccessGuard.requireVisibleProject(actor, projectId)
+        projectAccessGuard.requireParticipantOrManager(actor, preCheckedProject)
+        projectAccessGuard.assertNotClosed(preCheckedProject)
+        if (type == AttachmentType.PLAN_PDF && !projectAccessGuard.isManager(actor, preCheckedProject)) {
             throw ForbiddenException("Only ADMIN or project SUPERVISOR can upload PLAN_PDF attachments")
         }
-
-        if (stageId != null && !stageRepository.existsByIdAndProjectId(stageId, visibleProject.id)) {
-            throw ResourceNotFoundException("Stage not found", ProjectErrorCodes.STAGE_NOT_FOUND)
+        if (stageId != null) {
+            projectAccessGuard.requireStageInProject(preCheckedProject.id, stageId)
         }
 
         val validated = attachmentFileValidator.validateAndInspect(file, type)
+        assertProjectQuotaAvailable(preCheckedProject.id, validated.fileSizeBytes)
+
         val attachmentId = UUID.randomUUID()
-        val storageKey = "attachments/${visibleProject.id}/$attachmentId"
+        val storageKey = "attachments/${preCheckedProject.id}/$attachmentId"
 
         val storedSize = file.inputStream.use { input ->
             fileStorageService.store(storageKey, input, AttachmentFileValidator.MAX_FILE_SIZE_BYTES)
         }
-        registerRollbackCleanup(storageKey)
 
-        // Acquire FOR UPDATE lock briefly right before commit to serialize against concurrent CLOSED transitions
-        val lockedProject = projectAccessGuard.requireVisibleProjectForUpdate(actor, projectId)
-        projectAccessGuard.requireParticipantOrManager(actor, lockedProject)
-        projectAccessGuard.assertNotClosed(lockedProject)
+        return try {
+            checkNotNull(
+                transactionTemplate.execute {
+                    // Re-verify all invariants under FOR UPDATE lock to eliminate TOCTOU races (CLOSED, supervisor change, quota)
+                    val lockedProject = projectAccessGuard.requireVisibleProjectForUpdate(actor, projectId)
+                    projectAccessGuard.requireParticipantOrManager(actor, lockedProject)
+                    projectAccessGuard.assertNotClosed(lockedProject)
+                    if (type == AttachmentType.PLAN_PDF && !projectAccessGuard.isManager(actor, lockedProject)) {
+                        throw ForbiddenException("Only ADMIN or project SUPERVISOR can upload PLAN_PDF attachments")
+                    }
+                    if (stageId != null) {
+                        projectAccessGuard.requireStageInProject(lockedProject.id, stageId)
+                    }
+                    assertProjectQuotaAvailable(lockedProject.id, storedSize)
 
-        val saved = attachmentRepository.saveAndFlush(
-            AttachmentEntity(
-                id = attachmentId,
-                projectId = lockedProject.id,
-                stageId = stageId,
-                type = type,
-                fileName = validated.sanitizedFileName,
-                mimeType = validated.detectedMimeType,
-                fileSizeBytes = storedSize,
-                storageKey = storageKey,
-                uploadedById = actor.userId,
-                createdAt = clock.instant()
+                    val saved = attachmentRepository.saveAndFlush(
+                        AttachmentEntity(
+                            id = attachmentId,
+                            projectId = lockedProject.id,
+                            stageId = stageId,
+                            type = type,
+                            fileName = validated.sanitizedFileName,
+                            mimeType = validated.detectedMimeType,
+                            fileSizeBytes = storedSize,
+                            storageKey = storageKey,
+                            uploadedById = actor.userId,
+                            createdAt = clock.instant()
+                        )
+                    )
+                    saved.toResponse()
+                }
             )
-        )
-        return saved.toResponse()
+        } catch (ex: Exception) {
+            deleteQuietly(storageKey)
+            throw ex
+        }
     }
 
     @Transactional(readOnly = true)
@@ -155,17 +170,21 @@ class AttachmentService(
         registerAfterCommitDelete(storageKey)
     }
 
-    private fun registerRollbackCleanup(storageKey: String) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) return
-        TransactionSynchronizationManager.registerSynchronization(
-            object : TransactionSynchronization {
-                override fun afterCompletion(status: Int) {
-                    if (status != TransactionSynchronization.STATUS_COMMITTED) {
-                        deleteQuietly(storageKey)
-                    }
-                }
-            }
-        )
+    private fun assertProjectQuotaAvailable(projectId: UUID, incomingBytes: Long) {
+        val currentCount = attachmentRepository.countByProjectId(projectId)
+        if (currentCount >= storageProperties.maxAttachmentsPerProject) {
+            throw ConflictException(
+                code = AttachmentErrorCodes.ATTACHMENT_QUOTA_EXCEEDED,
+                message = "Project attachment count limit (${storageProperties.maxAttachmentsPerProject}) exceeded"
+            )
+        }
+        val currentBytes = attachmentRepository.sumFileSizeBytesByProjectId(projectId)
+        if (currentBytes + incomingBytes > storageProperties.maxProjectStorageBytes) {
+            throw ConflictException(
+                code = AttachmentErrorCodes.ATTACHMENT_QUOTA_EXCEEDED,
+                message = "Project attachment storage quota exceeded"
+            )
+        }
     }
 
     private fun registerAfterCommitDelete(storageKey: String) {

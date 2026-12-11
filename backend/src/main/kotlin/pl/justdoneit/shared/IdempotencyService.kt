@@ -45,11 +45,13 @@ class IdempotencyService(
         val normalizedKey = validateKey(rawKey)
         val requestHash = sha256Hex(objectMapper.writeValueAsString(requestPayload))
 
+        // Run authorization preCheck OUTSIDE the write transaction so Hibernate L1 cache
+        // stays empty and action()'s FOR UPDATE lock always hydrates fresh committed state
+        preCheck()
+
         return try {
             checkNotNull(
                 transactionTemplate.execute {
-                    preCheck()
-
                     val now = clock.instant()
                     val existing = idempotencyRecordRepository.findByUserIdAndEndpointAndIdempotencyKey(
                         userId = userId,
@@ -80,6 +82,7 @@ class IdempotencyService(
                 }
             )
         } catch (ex: DataIntegrityViolationException) {
+            preCheck()
             val existing = idempotencyRecordRepository.findByUserIdAndEndpointAndIdempotencyKey(
                 userId = userId,
                 endpoint = endpoint,

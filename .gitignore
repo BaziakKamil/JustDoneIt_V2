@@ -15,6 +15,7 @@ storage/
 backend/build/
 backend/target/
 .gradle/
+.kotlin/
 *.class
 *.log
 

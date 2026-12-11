@@ -456,7 +456,7 @@ class StageAssignmentIntegrationTest : IntegrationTestBase() {
             content = objectMapper.writeValueAsString(AssignUsersRequest(listOf(workerA.id)))
         }.andExpect { status { isNotFound() } }
 
-        // 4. Role demotion (SUPERVISOR -> WORKER) immediately revokes project & assignment management -> 403
+        // 4. Role demotion (SUPERVISOR -> WORKER) immediately invalidates old JWT (401) and blocks management after re-login (403)
         mockMvc.patch("/api/v1/users/${supervisorA.id}") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
             contentType = MediaType.APPLICATION_JSON
@@ -467,10 +467,17 @@ class StageAssignmentIntegrationTest : IntegrationTestBase() {
             header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(UpdateProjectRequest(title = "Demoted"))
+        }.andExpect { status { isUnauthorized() } }
+
+        val demotedToken = login(supervisorA.phone)
+        mockMvc.patch("/api/v1/projects/${projectA.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $demotedToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(UpdateProjectRequest(title = "Demoted"))
         }.andExpect { status { isForbidden() } }
 
         mockMvc.post("/api/v1/projects/${projectA.id}/stages/${stageA.id}/assignments") {
-            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
+            header(HttpHeaders.AUTHORIZATION, "Bearer $demotedToken")
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(AssignUsersRequest(listOf(workerA.id)))
         }.andExpect { status { isForbidden() } }

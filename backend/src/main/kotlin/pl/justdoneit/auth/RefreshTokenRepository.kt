@@ -11,6 +11,9 @@ import java.util.UUID
 interface RefreshTokenRepository : JpaRepository<RefreshTokenEntity, UUID> {
     fun findByTokenHash(tokenHash: String): RefreshTokenEntity?
 
+    @Query("SELECT t.userId FROM RefreshTokenEntity t WHERE t.tokenHash = :tokenHash")
+    fun findUserIdByTokenHash(tokenHash: String): UUID?
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM RefreshTokenEntity t WHERE t.tokenHash = :tokenHash")
     fun findByTokenHashForUpdate(tokenHash: String): RefreshTokenEntity?

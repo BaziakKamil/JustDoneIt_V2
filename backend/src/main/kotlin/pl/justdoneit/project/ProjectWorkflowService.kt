@@ -2,6 +2,8 @@ package pl.justdoneit.project
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import pl.justdoneit.notification.NotificationPublisher
+import pl.justdoneit.notification.NotificationType
 import pl.justdoneit.project.stage.StageAssignmentEntity
 import pl.justdoneit.project.stage.StageAssignmentRepository
 import pl.justdoneit.project.stage.StageEntity
@@ -26,6 +28,7 @@ class ProjectWorkflowService(
     private val stageAssignmentRepository: StageAssignmentRepository,
     private val projectAccessGuard: ProjectAccessGuard,
     private val projectDetailsAssembler: ProjectDetailsAssembler,
+    private val notificationPublisher: NotificationPublisher,
     private val clock: Clock
 ) {
     @Transactional
@@ -137,8 +140,9 @@ class ProjectWorkflowService(
         when (request.status) {
             ProjectStatus.DELAYED -> handleTransitionToDelayed(project, actor, request, now)
             ProjectStatus.IN_PROGRESS -> handleTransitionToInProgress(project, actor, request, now)
+            ProjectStatus.PLANNED -> handleTransitionToPlanned(project, actor, request, now)
             ProjectStatus.CLOSED -> handleTransitionToClosed(project, actor, request, now)
-            ProjectStatus.PLANNED, ProjectStatus.COMPLETED -> throw ConflictException(
+            ProjectStatus.COMPLETED -> throw ConflictException(
                 code = ProjectErrorCodes.INVALID_STATUS_TRANSITION,
                 message = "Cannot manually transition project from ${project.status} to ${request.status}"
             )
@@ -163,6 +167,24 @@ class ProjectWorkflowService(
         transitionProjectStatus(project, ProjectStatus.DELAYED, actor.userId, cleanReason, now)
     }
 
+    private fun handleTransitionToPlanned(
+        project: ProjectEntity,
+        actor: AuthenticatedUser,
+        request: ChangeProjectStatusRequest,
+        now: Instant
+    ) {
+        if (project.status != ProjectStatus.DELAYED ||
+            stageRepository.existsByProjectIdAndStatusNot(project.id, StageStatus.PENDING)
+        ) {
+            throw ConflictException(
+                code = ProjectErrorCodes.INVALID_STATUS_TRANSITION,
+                message = "Cannot transition project from ${project.status} to PLANNED"
+            )
+        }
+        val cleanReason = validateOptionalReason(request.reason)
+        transitionProjectStatus(project, ProjectStatus.PLANNED, actor.userId, cleanReason, now)
+    }
+
     private fun handleTransitionToInProgress(
         project: ProjectEntity,
         actor: AuthenticatedUser,
@@ -171,6 +193,12 @@ class ProjectWorkflowService(
     ) {
         when (project.status) {
             ProjectStatus.DELAYED -> {
+                if (!stageRepository.existsByProjectIdAndStatusNot(project.id, StageStatus.PENDING)) {
+                    throw ConflictException(
+                        code = ProjectErrorCodes.INVALID_STATUS_TRANSITION,
+                        message = "Cannot resume DELAYED project to IN_PROGRESS before any stage has started"
+                    )
+                }
                 val cleanReason = validateOptionalReason(request.reason)
                 transitionProjectStatus(project, ProjectStatus.IN_PROGRESS, actor.userId, cleanReason, now)
             }
@@ -211,6 +239,26 @@ class ProjectWorkflowService(
         project.closedAt = now
         project.closedById = actor.userId
         transitionProjectStatus(project, ProjectStatus.CLOSED, actor.userId, cleanClosureReason, now)
+
+        val stageIds = stageRepository.findAllByProjectIdOrderBySortOrderAsc(project.id).map { it.id }
+        val activeWorkerIds = if (stageIds.isEmpty()) {
+            emptyList()
+        } else {
+            stageAssignmentRepository.findAllByStageIdInAndFinishedAtIsNullOrderByIdAsc(stageIds).map { it.userId }
+        }
+        (activeWorkerIds + project.supervisorId)
+            .distinct()
+            .filter { it != actor.userId }
+            .forEach { recipientId ->
+                notificationPublisher.publish(
+                    recipientUserId = recipientId,
+                    type = NotificationType.PROJECT_CLOSED,
+                    title = "Project closed: ${project.title}",
+                    body = "Project '${project.title}' has been closed: $cleanClosureReason",
+                    projectId = project.id,
+                    createdAt = now
+                )
+            }
     }
 
     private fun resolveStageToReopen(projectId: UUID, requestedStageId: UUID?): StageEntity {

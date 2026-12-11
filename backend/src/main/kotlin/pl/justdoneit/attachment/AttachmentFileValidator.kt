@@ -116,16 +116,17 @@ class AttachmentFileValidator {
             header[6] == '.'.code.toByte() &&
             header[7] in '0'.code.toByte()..'9'.code.toByte()
 
-    private fun isJpeg(header: ByteArray): Boolean =
-        header.size >= JPEG_HEADER_MIN_BYTES &&
-            startsWith(header, JPEG_MAGIC) &&
-            header[3] != 0x00.toByte() &&
-            header[3] != 0xFF.toByte()
+    private fun isJpeg(header: ByteArray): Boolean {
+        if (header.size < JPEG_HEADER_MIN_BYTES || !startsWith(header, JPEG_MAGIC)) return false
+        val marker = header[3].toInt() and 0xFF
+        return marker in 0xE0..0xEF || marker in 0xC0..0xC3 || marker == 0xDB || marker == 0xFE
+    }
 
     private fun isWebp(header: ByteArray): Boolean =
         header.size >= WEBP_HEADER_MIN_BYTES &&
             startsWith(header, RIFF_MAGIC) &&
-            matchesAt(header, WEBP_MAGIC, WEBP_MAGIC_OFFSET)
+            matchesAt(header, WEBP_MAGIC, WEBP_MAGIC_OFFSET) &&
+            WEBP_CHUNK_MAGICS.any { matchesAt(header, it, WEBP_CHUNK_OFFSET) }
 
     private fun startsWith(data: ByteArray, prefix: ByteArray): Boolean =
         matchesAt(data, prefix, 0)
@@ -160,8 +161,9 @@ class AttachmentFileValidator {
         private const val MAX_FILENAME_LENGTH = 255
         private const val PDF_HEADER_MIN_BYTES = 8
         private const val JPEG_HEADER_MIN_BYTES = 4
-        private const val WEBP_HEADER_MIN_BYTES = 12
+        private const val WEBP_HEADER_MIN_BYTES = 16
         private const val WEBP_MAGIC_OFFSET = 8
+        private const val WEBP_CHUNK_OFFSET = 12
 
         const val MIME_PDF = "application/pdf"
         const val MIME_JPEG = "image/jpeg"
@@ -174,6 +176,11 @@ class AttachmentFileValidator {
         private val PNG_MAGIC = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
         private val RIFF_MAGIC = byteArrayOf(0x52, 0x49, 0x46, 0x46) // RIFF
         private val WEBP_MAGIC = byteArrayOf(0x57, 0x45, 0x42, 0x50) // WEBP
+        private val WEBP_CHUNK_MAGICS = listOf(
+            byteArrayOf(0x56, 0x50, 0x38, 0x20), // "VP8 "
+            byteArrayOf(0x56, 0x50, 0x38, 0x4C), // "VP8L"
+            byteArrayOf(0x56, 0x50, 0x38, 0x58)  // "VP8X"
+        )
 
         private val UNSAFE_FILENAME_CHARS = Regex("[^A-Za-z0-9._\\- ]")
         private val CONSECUTIVE_DOTS = Regex("\\.{2,}")

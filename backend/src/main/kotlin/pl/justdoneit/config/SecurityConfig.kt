@@ -15,7 +15,10 @@ import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.access.AccessDeniedHandler
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
+import org.springframework.security.web.firewall.RequestRejectedHandler
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter
+import org.springframework.security.web.header.writers.StaticHeadersWriter
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.security.web.util.matcher.RequestMatcher
 import org.springframework.web.cors.CorsConfiguration
@@ -35,11 +38,23 @@ class SecurityConfig(
     private val userAuthStateCache: UserAuthStateCache,
     private val problemDetailResponseWriter: ProblemDetailResponseWriter,
     private val corsProperties: CorsProperties,
-    @Value("\${app.openapi.enabled:true}")
+    @Value("\${app.openapi.enabled:false}")
     private val openApiEnabled: Boolean
 ) {
     @Bean
     fun passwordEncoder(): PasswordEncoder = BCryptPasswordEncoder()
+
+    @Bean
+    fun requestRejectedHandler(): RequestRejectedHandler =
+        RequestRejectedHandler { request, response, _ ->
+            problemDetailResponseWriter.write(
+                request = request,
+                response = response,
+                status = HttpStatus.BAD_REQUEST,
+                code = ErrorCodes.MALFORMED_REQUEST,
+                detail = "Request contains rejected characters or headers"
+            )
+        }
 
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
@@ -49,10 +64,15 @@ class SecurityConfig(
             matcher(HttpMethod.GET, "/api/v1/me")
         )
 
+        val jsonBodySizeLimitFilter = JsonBodySizeLimitFilter(problemDetailResponseWriter)
         val jwtAuthenticationFilter = JwtAuthenticationFilter(jwtService, userAuthStateCache)
         val mustChangePasswordFilter = MustChangePasswordFilter(
             allowedMatchers = passwordChangeAllowedMatchers,
             problemDetailResponseWriter = problemDetailResponseWriter
+        )
+        val apiCspWriter = DelegatingRequestMatcherHeaderWriter(
+            PathPatternRequestMatcher.withDefaults().matcher("/api/**"),
+            StaticHeadersWriter("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
         )
 
         return http
@@ -70,6 +90,7 @@ class SecurityConfig(
                     hsts.includeSubDomains(true)
                     hsts.maxAgeInSeconds(HSTS_MAX_AGE_SECONDS)
                 }
+                headers.addHeaderWriter(apiCspWriter)
             }
             .exceptionHandling { exceptions ->
                 exceptions.authenticationEntryPoint(unauthorizedEntryPoint())
@@ -77,8 +98,10 @@ class SecurityConfig(
             }
             .authorizeHttpRequests { auth ->
                 auth.requestMatchers(*publicMatchers.toTypedArray()).permitAll()
+                auth.requestMatchers(matcher(HttpMethod.GET, "/actuator/info")).hasRole("ADMIN")
                 auth.anyRequest().authenticated()
             }
+            .addFilterBefore(jsonBodySizeLimitFilter, UsernamePasswordAuthenticationFilter::class.java)
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter::class.java)
             .addFilterAfter(mustChangePasswordFilter, JwtAuthenticationFilter::class.java)
             .build()
@@ -106,6 +129,8 @@ class SecurityConfig(
         add(matcher(HttpMethod.POST, "/api/v1/auth/refresh"))
         add(matcher(HttpMethod.POST, "/api/v1/auth/logout"))
         add(matcher(HttpMethod.GET, "/actuator/health"))
+        add(matcher(HttpMethod.GET, "/actuator/health/liveness"))
+        add(matcher(HttpMethod.GET, "/actuator/health/readiness"))
         if (openApiEnabled) {
             add(matcher(HttpMethod.GET, "/swagger-ui.html"))
             add(matcher(HttpMethod.GET, "/swagger-ui/**"))

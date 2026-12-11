@@ -14,7 +14,7 @@ Construction and renovation company management application for field and office 
   - `iosApp/` — iOS client (Compose Multiplatform + native `Keychain` via `actual`)
   - `webApp/` — Web client (`wasmJs` + Compose Multiplatform)
 
-> **Current status:** Backend Sprints 1–2 (`BE-01`–`BE-07`: auth, users, projects, stages, pool/assignments, and project/stage workflow) are implemented. Sprint 3 (material requests, attachments, comments, notifications) and KMP clients are in the backlog.
+> **Current status:** Backend Sprints 1–3 (`BE-01`–`BE-10`: auth, users, projects, stages, pool/assignments, workflow, material requests, attachments, comments, and notifications) are implemented and verified. KMP clients (`shared/`, `androidApp/`, `iosApp/`, `webApp/`, Sprints 4–7) are next in the backlog.
 
 ## Repository Structure
 
@@ -59,7 +59,7 @@ set -a && source .env && set +a
 ```
 
 Once running:
-- OpenAPI documentation (Swagger UI): `http://localhost:8080/swagger-ui/index.html` (controlled by `OPENAPI_ENABLED`)
+- OpenAPI documentation (Swagger UI): `http://localhost:8080/swagger-ui.html` (controlled by `OPENAPI_ENABLED`)
 - Healthcheck: `http://localhost:8080/actuator/health`
 
 ## Project Documentation
