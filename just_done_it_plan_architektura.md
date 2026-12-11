@@ -319,6 +319,8 @@ Pełna lista endpointów:
   - *Kryteria akceptacji:* testy end-to-end obejmują pełny scenariusz budowy od utworzenia projektu, przez zgłoszenie braku worków na gruz i komentarz supervisora, po odbiór i zamknięcie.
 
 ### Sprint 4 — KMP (`shared`): Fundament wieloplatformowy, sieć, auth i reguły domenowe
+> **Tryb pracy (Sprinty 4–7 — KMP Mentor / Pair-Programming):** Wszystkie zadania `KMP-XX`, `AND-XX`, `IOS-XX` i `WEB-XX` realizujemy wspólnie w trybie **nauczyciel–uczeń (strict hands-off)**: agent tłumaczy koncepty przez porównanie Android -> KMP, prowadzi w mikrokrokach i robi code review w konsoli, ale **nie edytuje kodu KMP** — cały kod pisze użytkownik. Szczegółowe rozbicie na mikrokroki i aktualny postęp znajdują się w [KMP_PROGRESS.md](KMP_PROGRESS.md), a zasady prowadzenia w `.agents/skills/justdoneit-kmp-mentor/SKILL.md`.
+
 - **`KMP-01`: Szkielet KMP (`shared` z targetami Android, iOS, Web), Ktor i `kotlinx.serialization`**
   - *Zakres:* konfiguracja modułu `shared` (`commonMain`, `androidMain`, `iosMain`, `wasmJsMain`), wspólne modele/enumy, klient Ktor, parsowanie RFC 9457 `ProblemDetail` oraz interfejs `TokenStorage` z `expect`/`actual`. *Cel nauki:* zrozumienie granic `commonMain` vs `expect`/`actual` oraz serializacji bez refleksji.
   - *Kryteria akceptacji:* moduł `shared` kompiluje się dla wszystkich targetów i posiada testy jednostkowe modeli oraz mapowania błędów.
