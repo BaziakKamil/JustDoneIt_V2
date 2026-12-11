@@ -7,6 +7,8 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.nio.file.Files
+import java.nio.file.Path
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -41,12 +43,19 @@ abstract class IntegrationTestBase {
             start()
         }
 
+        private val testStorageDir: Path = Files.createTempDirectory("justdoneit-test-storage-").also { dir ->
+            Runtime.getRuntime().addShutdownHook(Thread {
+                dir.toFile().deleteRecursively()
+            })
+        }
+
         @JvmStatic
         @DynamicPropertySource
         fun registerDatasourceProperties(registry: DynamicPropertyRegistry) {
             registry.add("spring.datasource.url", postgres::getJdbcUrl)
             registry.add("spring.datasource.username", postgres::getUsername)
             registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("app.storage.root-path") { testStorageDir.toAbsolutePath().toString() }
         }
     }
 }

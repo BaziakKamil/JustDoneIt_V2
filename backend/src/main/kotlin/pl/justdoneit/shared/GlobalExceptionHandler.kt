@@ -24,6 +24,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+import org.springframework.web.multipart.MaxUploadSizeExceededException
+import org.springframework.web.multipart.MultipartException
+import org.springframework.web.multipart.support.MissingServletRequestPartException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 
 @RestControllerAdvice
@@ -166,6 +169,45 @@ class GlobalExceptionHandler {
             HttpStatus.CONFLICT,
             ErrorCodes.CONFLICT,
             "Resource was modified concurrently. Please retry.",
+            request
+        )
+
+    @ExceptionHandler(MaxUploadSizeExceededException::class)
+    fun handleMaxUploadSizeExceeded(
+        ex: MaxUploadSizeExceededException,
+        request: HttpServletRequest
+    ): ResponseEntity<ProblemDetail> =
+        response(
+            HttpStatus.CONTENT_TOO_LARGE,
+            ErrorCodes.FILE_TOO_LARGE,
+            "Uploaded file exceeds the maximum allowed size of 15 MB",
+            request
+        )
+
+    @ExceptionHandler(MissingServletRequestPartException::class)
+    fun handleMissingServletRequestPart(
+        ex: MissingServletRequestPartException,
+        request: HttpServletRequest
+    ): ResponseEntity<ProblemDetail> {
+        val partName = ex.requestPartName
+        return response(
+            HttpStatus.BAD_REQUEST,
+            ErrorCodes.VALIDATION_ERROR,
+            "Missing required multipart part '$partName'",
+            request,
+            fieldErrors = mapOf(partName to "Required part is missing")
+        )
+    }
+
+    @ExceptionHandler(MultipartException::class)
+    fun handleMultipartException(
+        ex: MultipartException,
+        request: HttpServletRequest
+    ): ResponseEntity<ProblemDetail> =
+        response(
+            HttpStatus.BAD_REQUEST,
+            ErrorCodes.MALFORMED_REQUEST,
+            "Malformed multipart request",
             request
         )
 
