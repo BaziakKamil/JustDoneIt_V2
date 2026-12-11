@@ -25,6 +25,13 @@ backend/target/
 .vscode/
 .DS_Store
 
+# Local agent & planning docs (kept locally, not tracked on GitHub)
+.agents/
+AGENTS.md
+AGENTS_LOG.md
+KMP_PROGRESS.md
+just_done_it_plan_architektura.md
+
 # KMP / Android / iOS / Web
 shared/build/
 androidApp/build/
