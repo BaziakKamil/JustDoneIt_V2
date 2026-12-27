@@ -20,4 +20,18 @@ interface MaterialRequestRepository : JpaRepository<MaterialRequestEntity, UUID>
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT mr FROM MaterialRequestEntity mr WHERE mr.id = :id AND mr.projectId = :projectId")
     fun findByIdAndProjectIdForUpdate(id: UUID, projectId: UUID): MaterialRequestEntity?
+
+    @Query(
+        """
+        SELECT mr.projectId, COUNT(mr)
+        FROM MaterialRequestEntity mr
+        WHERE mr.projectId IN :projectIds
+          AND mr.status <> :resolvedStatus
+        GROUP BY mr.projectId
+        """
+    )
+    fun countByProjectIdInAndStatusNot(
+        projectIds: Collection<UUID>,
+        resolvedStatus: MaterialRequestStatus
+    ): List<Array<Any>>
 }

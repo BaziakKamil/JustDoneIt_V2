@@ -28,14 +28,14 @@ class TokenRefreshCoordinator(
 ) {
     private val mutex = Mutex()
     private var sessionGeneration: Long = 0L
-    private val sessionAccessTokens: MutableSet<String> = mutableSetOf()
+    private val sessionAccessTokens: ArrayDeque<String> = ArrayDeque()
 
     suspend fun currentGeneration(): Long = mutex.withLock { sessionGeneration }
 
     suspend fun loadTokens(): AuthTokens? = mutex.withLock {
         val tokens = tokenStorage.load() ?: return@withLock null
         if (sessionAccessTokens.isEmpty()) {
-            sessionAccessTokens.add(tokens.accessToken)
+            recordSessionAccessToken(tokens.accessToken)
         }
         tokens
     }
@@ -48,7 +48,7 @@ class TokenRefreshCoordinator(
         mutex.withLock {
             sessionGeneration += 1L
             sessionAccessTokens.clear()
-            sessionAccessTokens.add(tokens.accessToken)
+            recordSessionAccessToken(tokens.accessToken)
             tokenStorage.save(tokens)
             sessionGeneration
         }
@@ -56,14 +56,24 @@ class TokenRefreshCoordinator(
 
     /**
      * Updates tokens within the current authenticated session (e.g. after `changePassword`),
-     * retaining prior access tokens of this session so concurrent `401` waiters reuse the new
+     * retaining recent access tokens of this session so concurrent `401` waiters reuse the new
      * token rather than triggering a redundant refresh.
+     *
+     * When [expectedGeneration] is provided, the write is skipped and `false` is returned if
+     * the session has already changed (e.g., `logout` or another user's `login`), preventing
+     * cross-user token corruption.
      */
-    suspend fun rotateSessionTokens(tokens: AuthTokens): Long = withContext(NonCancellable) {
+    suspend fun rotateSessionTokens(
+        tokens: AuthTokens,
+        expectedGeneration: Long? = null
+    ): Boolean = withContext(NonCancellable) {
         mutex.withLock {
-            sessionAccessTokens.add(tokens.accessToken)
+            if (expectedGeneration != null && sessionGeneration != expectedGeneration) {
+                return@withLock false
+            }
+            recordSessionAccessToken(tokens.accessToken)
             tokenStorage.save(tokens)
-            sessionGeneration
+            true
         }
     }
 
@@ -94,7 +104,7 @@ class TokenRefreshCoordinator(
             mutex.withLock {
                 val current = tokenStorage.load() ?: return@withLock null
                 if (sessionAccessTokens.isEmpty()) {
-                    sessionAccessTokens.add(current.accessToken)
+                    recordSessionAccessToken(current.accessToken)
                 }
 
                 // Never rotate or replay a request carrying a token from a prior/other user's session.
@@ -118,7 +128,7 @@ class TokenRefreshCoordinator(
                 when (val result = executeRefresh(current.refreshToken)) {
                     is ApiResult.Success -> {
                         tokenStorage.save(result.data)
-                        sessionAccessTokens.add(result.data.accessToken)
+                        recordSessionAccessToken(result.data.accessToken)
                         result.data
                     }
                     is ApiResult.Failure -> {
@@ -141,7 +151,16 @@ class TokenRefreshCoordinator(
         return refreshedTokens
     }
 
+    private fun recordSessionAccessToken(accessToken: String) {
+        if (accessToken in sessionAccessTokens) return
+        sessionAccessTokens.addLast(accessToken)
+        while (sessionAccessTokens.size > MAX_RECENT_ACCESS_TOKENS) {
+            sessionAccessTokens.removeFirst()
+        }
+    }
+
     private companion object {
+        const val MAX_RECENT_ACCESS_TOKENS = 4
         val PERMANENT_REFRESH_FAILURE_STATUSES = setOf(400, 401)
     }
 }

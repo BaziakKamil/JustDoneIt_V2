@@ -13,6 +13,7 @@ import pl.justdoneit.project.stage.StageStatus
 import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.ResourceNotFoundException
+import pl.justdoneit.shared.UserDisplayLookup
 import pl.justdoneit.shared.ValidationException
 import pl.justdoneit.user.UserRepository
 import java.time.Clock
@@ -25,6 +26,7 @@ class StageAssignmentService(
     private val stageAssignmentRepository: StageAssignmentRepository,
     private val userRepository: UserRepository,
     private val projectAccessGuard: ProjectAccessGuard,
+    private val userDisplayLookup: UserDisplayLookup,
     private val notificationPublisher: NotificationPublisher,
     private val clock: Clock
 ) {
@@ -50,7 +52,10 @@ class StageAssignmentService(
 
         val activeAssignments = stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)
         if (activeAssignments.size == 1 && activeAssignments[0].userId == actor.userId) {
-            return activeAssignments[0].toResponse()
+            val usersById = userDisplayLookup.findByIds(
+                listOfNotNull(activeAssignments[0].userId, activeAssignments[0].assignedById)
+            )
+            return activeAssignments[0].toResponse(usersById)
         }
         if (activeAssignments.isNotEmpty()) {
             throw ConflictException(
@@ -77,7 +82,8 @@ class StageAssignmentService(
         project.updatedAt = clock.instant()
         projectRepository.save(project)
 
-        return assignment.toResponse()
+        val usersById = userDisplayLookup.findByIds(listOfNotNull(assignment.userId, assignment.assignedById))
+        return assignment.toResponse(usersById)
     }
 
     @Transactional
@@ -148,7 +154,12 @@ class StageAssignmentService(
                 }
         }
 
-        return stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id).map { it.toResponse() }
+        val currentAssignments =
+            stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)
+        val usersById = userDisplayLookup.findByIds(
+            currentAssignments.flatMap { listOfNotNull(it.userId, it.assignedById) }
+        )
+        return currentAssignments.map { it.toResponse(usersById) }
     }
 
     @Transactional

@@ -58,6 +58,7 @@ class DefaultAuthRepository(
     )
 
     override suspend fun changePassword(currentPassword: String, newPassword: String): ApiResult<AuthTokens> {
+        val startGeneration = tokenRefreshCoordinator.currentGeneration()
         val result = authApi.changePassword(
             ChangePasswordRequest(
                 currentPassword = currentPassword,
@@ -65,7 +66,10 @@ class DefaultAuthRepository(
             )
         )
         if (result is ApiResult.Success) {
-            tokenRefreshCoordinator.rotateSessionTokens(result.data)
+            tokenRefreshCoordinator.rotateSessionTokens(
+                tokens = result.data,
+                expectedGeneration = startGeneration
+            )
         }
         return result
     }

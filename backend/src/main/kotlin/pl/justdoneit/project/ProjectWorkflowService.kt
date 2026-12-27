@@ -15,6 +15,7 @@ import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.ForbiddenException
 import pl.justdoneit.shared.InputValidation
 import pl.justdoneit.shared.ResourceNotFoundException
+import pl.justdoneit.shared.UserDisplayLookup
 import pl.justdoneit.shared.ValidationException
 import java.time.Clock
 import java.time.Instant
@@ -28,6 +29,7 @@ class ProjectWorkflowService(
     private val stageAssignmentRepository: StageAssignmentRepository,
     private val projectAccessGuard: ProjectAccessGuard,
     private val projectDetailsAssembler: ProjectDetailsAssembler,
+    private val userDisplayLookup: UserDisplayLookup,
     private val notificationPublisher: NotificationPublisher,
     private val clock: Clock
 ) {
@@ -72,7 +74,10 @@ class ProjectWorkflowService(
         }
 
         val activeAssignments = stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)
-        return stage.toResponse(activeAssignments)
+        val usersById = userDisplayLookup.findByIds(
+            activeAssignments.flatMap { listOfNotNull(it.userId, it.assignedById) }
+        )
+        return stage.toResponse(activeAssignments, usersById)
     }
 
     @Transactional
@@ -125,7 +130,10 @@ class ProjectWorkflowService(
         }
 
         val activeAssignments = stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)
-        return stage.toResponse(activeAssignments)
+        val usersById = userDisplayLookup.findByIds(
+            activeAssignments.flatMap { listOfNotNull(it.userId, it.assignedById) }
+        )
+        return stage.toResponse(activeAssignments, usersById)
     }
 
     @Transactional

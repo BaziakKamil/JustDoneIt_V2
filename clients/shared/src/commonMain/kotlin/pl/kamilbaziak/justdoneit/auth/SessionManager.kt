@@ -1,5 +1,7 @@
 package pl.kamilbaziak.justdoneit.auth
 
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -7,6 +9,7 @@ import kotlinx.coroutines.flow.update
 import pl.kamilbaziak.justdoneit.model.ForgotPasswordResponse
 import pl.kamilbaziak.justdoneit.model.UserProfile
 import pl.kamilbaziak.justdoneit.network.ApiError
+import pl.kamilbaziak.justdoneit.network.ApiErrorCodes
 import pl.kamilbaziak.justdoneit.network.ApiResult
 
 enum class UnauthenticatedReason {
@@ -15,6 +18,13 @@ enum class UnauthenticatedReason {
 }
 
 sealed interface SessionState {
+    /**
+     * Returns the signed-in [UserProfile] only when the session is fully [Authenticated]
+     * (never during [MustChangePassword], [Loading], or [Unauthenticated]).
+     */
+    val authenticatedUserOrNull: UserProfile?
+        get() = (this as? Authenticated)?.user
+
     data object Loading : SessionState
     data class Unauthenticated(
         val reason: UnauthenticatedReason = UnauthenticatedReason.SIGNED_OUT
@@ -23,13 +33,30 @@ sealed interface SessionState {
     data class Authenticated(val user: UserProfile) : SessionState
 }
 
+@OptIn(ExperimentalAtomicApi::class)
 class SessionManager(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val onSessionCleared: () -> Unit = {}
 ) {
     private val _sessionState = MutableStateFlow<SessionState>(SessionState.Loading)
     val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
 
-    private var lastAppliedGeneration: Long = 0L
+    private val lastAppliedGeneration = AtomicLong(0L)
+    private val sessionClearedListeners = mutableListOf<() -> Unit>()
+
+    /**
+     * Registers a callback invoked whenever the active session is cleared (logout, expiry,
+     * inactive account, or account switch), allowing app-scoped caches/state holders to wipe
+     * prior user data immediately.
+     */
+    fun addOnSessionClearedListener(listener: () -> Unit) {
+        sessionClearedListeners += listener
+    }
+
+    /**
+     * Returns the latest applied session generation for tagging protected requests.
+     */
+    fun currentAppliedGeneration(): Long = lastAppliedGeneration.load()
 
     /**
      * Restores a persisted session at app startup (or retry after offline startup).
@@ -70,9 +97,25 @@ class SessionManager(
     }
 
     suspend fun login(username: String, password: String): ApiResult<UserProfile> {
+        val previousUserId = currentUser()?.id
         return when (val result = authRepository.login(username, password)) {
             is ApiResult.Success -> {
-                lastAppliedGeneration = authRepository.currentSessionGeneration()
+                // Guard against a concurrent logout() clearing TokenStorage right after login stored tokens.
+                if (!authRepository.hasStoredSession()) {
+                    return ApiResult.Failure(
+                        ApiError.Http(
+                            statusCode = HTTP_UNAUTHORIZED,
+                            code = ApiErrorCodes.UNAUTHORIZED,
+                            title = "Unauthorized",
+                            detail = "Session was signed out before login completed"
+                        )
+                    )
+                }
+                val newGeneration = authRepository.currentSessionGeneration()
+                advanceAppliedGeneration(newGeneration)
+                if (previousUserId != null && previousUserId != result.data.user.id) {
+                    notifySessionCleared()
+                }
                 applyAuthenticatedUser(result.data.user)
             }
             is ApiResult.Failure -> result
@@ -83,6 +126,16 @@ class SessionManager(
         val startGeneration = authRepository.currentSessionGeneration()
         return when (val result = authRepository.changePassword(currentPassword, newPassword)) {
             is ApiResult.Success -> {
+                if (!isCurrentGeneration(startGeneration)) {
+                    return ApiResult.Failure(
+                        ApiError.Http(
+                            statusCode = HTTP_UNAUTHORIZED,
+                            code = ApiErrorCodes.UNAUTHORIZED,
+                            title = "Unauthorized",
+                            detail = "Session changed while updating password"
+                        )
+                    )
+                }
                 val meResult = authRepository.getMe()
                 if (!isCurrentGeneration(startGeneration)) {
                     return meResult
@@ -131,8 +184,9 @@ class SessionManager(
      */
     suspend fun logout(): ApiResult<Unit> {
         val (previousTokens, newGeneration) = authRepository.clearLocalSession()
-        lastAppliedGeneration = newGeneration
+        advanceAppliedGeneration(newGeneration)
         _sessionState.value = SessionState.Unauthenticated(UnauthenticatedReason.SIGNED_OUT)
+        notifySessionCleared()
 
         val refreshToken = previousTokens?.refreshToken ?: return ApiResult.Success(Unit)
         return authRepository.revokeRemoteSession(refreshToken)
@@ -143,23 +197,32 @@ class SessionManager(
      * belongs to the current session generation (never overwriting a newer `login` or `SIGNED_OUT`).
      */
     fun onSessionExpired(expiredGeneration: Long) {
-        if (expiredGeneration < lastAppliedGeneration) {
+        if (expiredGeneration < lastAppliedGeneration.load()) {
             return
         }
+        var transitioned = false
         _sessionState.update { current ->
             if (current is SessionState.Unauthenticated && current.reason == UnauthenticatedReason.SIGNED_OUT) {
                 current
             } else {
+                transitioned = true
                 SessionState.Unauthenticated(UnauthenticatedReason.SESSION_EXPIRED)
             }
+        }
+        if (transitioned) {
+            notifySessionCleared()
         }
     }
 
     /**
      * Handles backend `403 PASSWORD_CHANGE_REQUIRED` responses on protected endpoints by
-     * redirecting an authenticated user to the mandatory password-change flow.
+     * redirecting an authenticated user to the mandatory password-change flow, ignoring
+     * stale responses from an earlier [requestGeneration].
      */
-    fun onPasswordChangeRequired() {
+    fun onPasswordChangeRequired(requestGeneration: Long = lastAppliedGeneration.load()) {
+        if (requestGeneration < lastAppliedGeneration.load()) {
+            return
+        }
         _sessionState.update { current ->
             when (current) {
                 is SessionState.Authenticated -> SessionState.MustChangePassword(
@@ -176,7 +239,7 @@ class SessionManager(
             return ApiResult.Failure(
                 ApiError.Http(
                     statusCode = HTTP_UNAUTHORIZED,
-                    code = "USER_INACTIVE",
+                    code = ApiErrorCodes.USER_INACTIVE,
                     title = "Unauthorized",
                     detail = "User account is inactive"
                 )
@@ -192,13 +255,27 @@ class SessionManager(
 
     private suspend fun expireSessionLocally() {
         val (_, newGeneration) = authRepository.clearLocalSession()
-        lastAppliedGeneration = newGeneration
+        advanceAppliedGeneration(newGeneration)
         _sessionState.value = SessionState.Unauthenticated(UnauthenticatedReason.SESSION_EXPIRED)
+        notifySessionCleared()
+    }
+
+    private fun advanceAppliedGeneration(newGeneration: Long) {
+        while (true) {
+            val current = lastAppliedGeneration.load()
+            if (newGeneration <= current) return
+            if (lastAppliedGeneration.compareAndSet(current, newGeneration)) return
+        }
+    }
+
+    private fun notifySessionCleared() {
+        onSessionCleared()
+        sessionClearedListeners.forEach { it() }
     }
 
     private suspend fun isCurrentGeneration(expectedGeneration: Long): Boolean =
         authRepository.currentSessionGeneration() == expectedGeneration &&
-            expectedGeneration >= lastAppliedGeneration
+            expectedGeneration >= lastAppliedGeneration.load()
 
     private fun currentUser(): UserProfile? = when (val state = _sessionState.value) {
         is SessionState.Authenticated -> state.user

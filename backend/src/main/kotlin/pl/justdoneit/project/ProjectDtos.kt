@@ -9,6 +9,7 @@ import pl.justdoneit.project.stage.AssignmentSource
 import pl.justdoneit.project.stage.StageAssignmentEntity
 import pl.justdoneit.project.stage.StageEntity
 import pl.justdoneit.project.stage.StageStatus
+import pl.justdoneit.shared.UserDisplayInfo
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -113,6 +114,10 @@ data class ProjectSummaryResponse(
     val startDate: LocalDate?,
     val plannedEndDate: LocalDate?,
     val supervisorId: UUID,
+    val supervisorFullName: String? = null,
+    val mainStageId: UUID? = null,
+    val activeAssignmentsCount: Int = 0,
+    val openMaterialRequestsCount: Int = 0,
     val createdAt: Instant,
     val updatedAt: Instant
 )
@@ -121,7 +126,10 @@ data class StageAssignmentResponse(
     val id: UUID,
     val stageId: UUID,
     val userId: UUID,
+    val userFullName: String? = null,
+    val userSpecialization: String? = null,
     val assignedById: UUID?,
+    val assignedByFullName: String? = null,
     val assignmentSource: AssignmentSource,
     val startedAt: Instant?,
     val finishedAt: Instant?
@@ -157,16 +165,24 @@ data class ProjectDetailsResponse(
     val startDate: LocalDate?,
     val plannedEndDate: LocalDate?,
     val supervisorId: UUID,
+    val supervisorFullName: String? = null,
     val createdById: UUID,
+    val createdByFullName: String? = null,
     val closedAt: Instant?,
     val closedById: UUID?,
+    val closedByFullName: String? = null,
     val createdAt: Instant,
     val updatedAt: Instant,
     val stages: List<StageResponse>,
     val counters: ProjectCountersResponse
 )
 
-fun ProjectEntity.toSummaryResponse(): ProjectSummaryResponse = ProjectSummaryResponse(
+fun ProjectEntity.toSummaryResponse(
+    supervisorFullName: String? = null,
+    mainStageId: UUID? = null,
+    activeAssignmentsCount: Int = 0,
+    openMaterialRequestsCount: Int = 0
+): ProjectSummaryResponse = ProjectSummaryResponse(
     id = id,
     title = title,
     address = address,
@@ -174,13 +190,18 @@ fun ProjectEntity.toSummaryResponse(): ProjectSummaryResponse = ProjectSummaryRe
     startDate = startDate,
     plannedEndDate = plannedEndDate,
     supervisorId = supervisorId,
+    supervisorFullName = supervisorFullName,
+    mainStageId = mainStageId,
+    activeAssignmentsCount = activeAssignmentsCount,
+    openMaterialRequestsCount = openMaterialRequestsCount,
     createdAt = createdAt,
     updatedAt = updatedAt
 )
 
 fun ProjectEntity.toDetailsResponse(
     stages: List<StageResponse>,
-    counters: ProjectCountersResponse
+    counters: ProjectCountersResponse,
+    usersById: Map<UUID, UserDisplayInfo> = emptyMap()
 ): ProjectDetailsResponse = ProjectDetailsResponse(
     id = id,
     title = title,
@@ -191,26 +212,40 @@ fun ProjectEntity.toDetailsResponse(
     startDate = startDate,
     plannedEndDate = plannedEndDate,
     supervisorId = supervisorId,
+    supervisorFullName = usersById[supervisorId]?.fullName,
     createdById = createdById,
+    createdByFullName = usersById[createdById]?.fullName,
     closedAt = closedAt,
     closedById = closedById,
+    closedByFullName = closedById?.let { usersById[it]?.fullName },
     createdAt = createdAt,
     updatedAt = updatedAt,
     stages = stages,
     counters = counters
 )
 
-fun StageAssignmentEntity.toResponse(): StageAssignmentResponse = StageAssignmentResponse(
-    id = id,
-    stageId = stageId,
-    userId = userId,
-    assignedById = assignedById,
-    assignmentSource = assignmentSource,
-    startedAt = startedAt,
-    finishedAt = finishedAt
-)
+fun StageAssignmentEntity.toResponse(
+    usersById: Map<UUID, UserDisplayInfo> = emptyMap()
+): StageAssignmentResponse {
+    val assignee = usersById[userId]
+    return StageAssignmentResponse(
+        id = id,
+        stageId = stageId,
+        userId = userId,
+        userFullName = assignee?.fullName,
+        userSpecialization = assignee?.specialization,
+        assignedById = assignedById,
+        assignedByFullName = assignedById?.let { usersById[it]?.fullName },
+        assignmentSource = assignmentSource,
+        startedAt = startedAt,
+        finishedAt = finishedAt
+    )
+}
 
-fun StageEntity.toResponse(assignments: List<StageAssignmentEntity>): StageResponse = StageResponse(
+fun StageEntity.toResponse(
+    assignments: List<StageAssignmentEntity>,
+    usersById: Map<UUID, UserDisplayInfo> = emptyMap()
+): StageResponse = StageResponse(
     id = id,
     projectId = projectId,
     title = title,
@@ -221,5 +256,5 @@ fun StageEntity.toResponse(assignments: List<StageAssignmentEntity>): StageRespo
     completedAt = completedAt,
     completionSummary = completionSummary,
     sortOrder = sortOrder,
-    assignments = assignments.map { it.toResponse() }
+    assignments = assignments.map { it.toResponse(usersById) }
 )

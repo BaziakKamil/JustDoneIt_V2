@@ -15,6 +15,7 @@ import pl.justdoneit.shared.InputValidation
 import pl.justdoneit.shared.PageRequestFactory
 import pl.justdoneit.shared.PageResponse
 import pl.justdoneit.shared.ResourceNotFoundException
+import pl.justdoneit.shared.UserDisplayLookup
 import pl.justdoneit.shared.ValidationException
 import pl.justdoneit.shared.toPageResponse
 import java.time.Clock
@@ -24,6 +25,7 @@ import java.util.UUID
 class MaterialRequestService(
     private val materialRequestRepository: MaterialRequestRepository,
     private val projectAccessGuard: ProjectAccessGuard,
+    private val userDisplayLookup: UserDisplayLookup,
     private val notificationPublisher: NotificationPublisher,
     private val idempotencyService: IdempotencyService,
     private val clock: Clock
@@ -53,7 +55,10 @@ class MaterialRequestService(
         } else {
             materialRequestRepository.findAllByProjectId(project.id, pageable)
         }
-        return resultPage.map { it.toResponse() }.toPageResponse()
+        val usersById = userDisplayLookup.findByIds(
+            resultPage.content.flatMap { listOfNotNull(it.requestedById, it.targetSupervisorId, it.resolvedById) }
+        )
+        return resultPage.map { it.toResponse(usersById) }.toPageResponse()
     }
 
     fun createMaterialRequest(
@@ -111,7 +116,10 @@ class MaterialRequestService(
                 )
             }
 
-            saved.toResponse()
+            val usersById = userDisplayLookup.findByIds(
+                listOfNotNull(saved.requestedById, saved.targetSupervisorId, saved.resolvedById)
+            )
+            saved.toResponse(usersById)
         }
     }
 
@@ -155,7 +163,10 @@ class MaterialRequestService(
             )
         }
 
-        return materialRequest.toResponse()
+        val usersById = userDisplayLookup.findByIds(
+            listOfNotNull(materialRequest.requestedById, materialRequest.targetSupervisorId, materialRequest.resolvedById)
+        )
+        return materialRequest.toResponse(usersById)
     }
 
     private fun validateCreateRequest(request: CreateMaterialRequestRequest): ValidatedCreateRequest {

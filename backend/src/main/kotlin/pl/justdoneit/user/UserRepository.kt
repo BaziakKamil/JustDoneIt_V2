@@ -22,6 +22,15 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
     @Query("SELECT u.id FROM UserEntity u WHERE u.phone = :phone")
     fun findIdByPhone(phone: String): UUID?
 
+    @Query(
+        """
+        SELECT new pl.justdoneit.shared.UserDisplayInfo(u.id, u.fullName, u.specialization)
+        FROM UserEntity u
+        WHERE u.id IN :ids
+        """
+    )
+    fun findDisplayInfosByIdIn(ids: Collection<UUID>): List<pl.justdoneit.shared.UserDisplayInfo>
+
     fun existsByUsername(username: String): Boolean
     fun existsByUsernameAndIdNot(username: String, id: UUID): Boolean
     fun existsByEmail(email: String): Boolean
