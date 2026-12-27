@@ -14,7 +14,18 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
     @Query("SELECT u FROM UserEntity u WHERE u.id = :id")
     fun findByIdForUpdate(id: UUID): UserEntity?
 
-    fun findByPhone(phone: String): UserEntity?
+    fun findByUsername(username: String): UserEntity?
+
+    @Query("SELECT u.id FROM UserEntity u WHERE u.email = :email")
+    fun findIdByEmail(email: String): UUID?
+
+    @Query("SELECT u.id FROM UserEntity u WHERE u.phone = :phone")
+    fun findIdByPhone(phone: String): UUID?
+
+    fun existsByUsername(username: String): Boolean
+    fun existsByUsernameAndIdNot(username: String, id: UUID): Boolean
+    fun existsByEmail(email: String): Boolean
+    fun existsByEmailAndIdNot(email: String, id: UUID): Boolean
     fun existsByPhone(phone: String): Boolean
     fun existsByPhoneAndIdNot(phone: String, id: UUID): Boolean
 
@@ -25,8 +36,10 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
           AND (:role IS NULL OR u.role = :role)
           AND (
             :hasSearch = FALSE
+            OR LOWER(u.username) LIKE :searchPattern ESCAPE '\'
             OR LOWER(u.fullName) LIKE :searchPattern ESCAPE '\'
-            OR LOWER(u.phone) LIKE :searchPattern ESCAPE '\'
+            OR (u.email IS NOT NULL AND LOWER(u.email) LIKE :searchPattern ESCAPE '\')
+            OR (u.phone IS NOT NULL AND LOWER(u.phone) LIKE :searchPattern ESCAPE '\')
             OR LOWER(u.specialization) LIKE :searchPattern ESCAPE '\'
           )
         """

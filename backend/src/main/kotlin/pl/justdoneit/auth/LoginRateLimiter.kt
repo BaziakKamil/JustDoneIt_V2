@@ -17,31 +17,51 @@ class LoginRateLimiter(
     private val properties: LoginRateLimitProperties,
     private val clock: Clock
 ) {
-    private val ipAndPhoneBucket = SlidingWindowBucket(properties.maxAttempts, properties.window, clock)
+    private val ipAndUsernameBucket = SlidingWindowBucket(properties.maxAttempts, properties.window, clock)
     private val ipBucket = SlidingWindowBucket(properties.maxAttemptsPerIp, properties.window, clock)
-    private val phoneBucket = SlidingWindowBucket(properties.maxAttemptsPerPhone, properties.window, clock)
+    private val usernameBucket = SlidingWindowBucket(properties.maxAttemptsPerUsername, properties.window, clock)
     private val changePasswordBucket = SlidingWindowBucket(properties.maxAttempts, properties.window, clock)
     private val authEndpointIpBucket = FixedCountWindowBucket(
         maxRequests = properties.authEndpointMaxRequestsPerMinute,
         window = Duration.ofMinutes(1),
         clock = clock
     )
+    private val forgotPasswordIpBucket = FixedCountWindowBucket(
+        maxRequests = properties.forgotPasswordMaxRequestsPerWindow,
+        window = properties.window,
+        clock = clock
+    )
+    private val forgotPasswordIdentifierBucket = FixedCountWindowBucket(
+        maxRequests = properties.forgotPasswordMaxRequestsPerWindow,
+        window = properties.window,
+        clock = clock
+    )
+    private val resetConfirmIpBucket = FixedCountWindowBucket(
+        maxRequests = properties.resetConfirmMaxRequestsPerWindow,
+        window = properties.window,
+        clock = clock
+    )
+    private val resetConfirmCompositeBucket = FixedCountWindowBucket(
+        maxRequests = properties.resetConfirmMaxRequestsPerIpAndIdentifier,
+        window = properties.window,
+        clock = clock
+    )
 
-    fun acquireLoginPermit(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
+    fun acquireLoginPermit(clientIp: String, usernameKey: String, isNormalizedUsername: Boolean) {
         val ipKey = normalizeIpKey(clientIp)
-        val normalizedPhoneKey = normalizeKey(phoneKey)
-        val compositeKey = "$ipKey|$normalizedPhoneKey"
+        val normalizedUsernameKey = normalizeKey(usernameKey)
+        val compositeKey = "$ipKey|$normalizedUsernameKey"
 
         ipBucket.acquire(ipKey)
         try {
-            if (isNormalizedPhone) {
-                phoneBucket.acquire(normalizedPhoneKey)
+            if (isNormalizedUsername) {
+                usernameBucket.acquire(normalizedUsernameKey)
             }
             try {
-                ipAndPhoneBucket.acquire(compositeKey)
+                ipAndUsernameBucket.acquire(compositeKey)
             } catch (ex: RuntimeException) {
-                if (isNormalizedPhone) {
-                    phoneBucket.releaseUnexpected(normalizedPhoneKey)
+                if (isNormalizedUsername) {
+                    usernameBucket.releaseUnexpected(normalizedUsernameKey)
                 }
                 throw ex
             }
@@ -51,33 +71,33 @@ class LoginRateLimiter(
         }
     }
 
-    fun recordLoginFailure(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
+    fun recordLoginFailure(clientIp: String, usernameKey: String, isNormalizedUsername: Boolean) {
         val ipKey = normalizeIpKey(clientIp)
-        val normalizedPhoneKey = normalizeKey(phoneKey)
-        ipAndPhoneBucket.recordFailure("$ipKey|$normalizedPhoneKey")
+        val normalizedUsernameKey = normalizeKey(usernameKey)
+        ipAndUsernameBucket.recordFailure("$ipKey|$normalizedUsernameKey")
         ipBucket.recordFailure(ipKey)
-        if (isNormalizedPhone) {
-            phoneBucket.recordFailure(normalizedPhoneKey)
+        if (isNormalizedUsername) {
+            usernameBucket.recordFailure(normalizedUsernameKey)
         }
     }
 
-    fun recordLoginSuccess(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
+    fun recordLoginSuccess(clientIp: String, usernameKey: String, isNormalizedUsername: Boolean) {
         val ipKey = normalizeIpKey(clientIp)
-        val normalizedPhoneKey = normalizeKey(phoneKey)
-        ipAndPhoneBucket.recordSuccess("$ipKey|$normalizedPhoneKey")
+        val normalizedUsernameKey = normalizeKey(usernameKey)
+        ipAndUsernameBucket.recordSuccess("$ipKey|$normalizedUsernameKey")
         ipBucket.releaseUnexpected(ipKey)
-        if (isNormalizedPhone) {
-            phoneBucket.releaseUnexpected(normalizedPhoneKey)
+        if (isNormalizedUsername) {
+            usernameBucket.releaseUnexpected(normalizedUsernameKey)
         }
     }
 
-    fun releaseLoginOnUnexpectedError(clientIp: String, phoneKey: String, isNormalizedPhone: Boolean) {
+    fun releaseLoginOnUnexpectedError(clientIp: String, usernameKey: String, isNormalizedUsername: Boolean) {
         val ipKey = normalizeIpKey(clientIp)
-        val normalizedPhoneKey = normalizeKey(phoneKey)
-        ipAndPhoneBucket.releaseUnexpected("$ipKey|$normalizedPhoneKey")
+        val normalizedUsernameKey = normalizeKey(usernameKey)
+        ipAndUsernameBucket.releaseUnexpected("$ipKey|$normalizedUsernameKey")
         ipBucket.releaseUnexpected(ipKey)
-        if (isNormalizedPhone) {
-            phoneBucket.releaseUnexpected(normalizedPhoneKey)
+        if (isNormalizedUsername) {
+            usernameBucket.releaseUnexpected(normalizedUsernameKey)
         }
     }
 
@@ -101,12 +121,41 @@ class LoginRateLimiter(
         authEndpointIpBucket.checkAndRecord("${normalizeIpKey(clientIp)}|$endpoint")
     }
 
+    fun checkForgotPasswordRateLimit(clientIp: String, identifierKey: String, isValidContact: Boolean) {
+        val ipKey = normalizeIpKey(clientIp)
+        val recordedAt = forgotPasswordIpBucket.checkAndRecord(ipKey)
+        if (isValidContact) {
+            try {
+                forgotPasswordIdentifierBucket.checkAndRecord(normalizeKey(identifierKey))
+            } catch (ex: RuntimeException) {
+                forgotPasswordIpBucket.rollback(ipKey, recordedAt)
+                throw ex
+            }
+        }
+    }
+
+    fun checkResetConfirmRateLimit(clientIp: String, identifierKey: String) {
+        val ipKey = normalizeIpKey(clientIp)
+        val normalizedIdentifier = normalizeKey(identifierKey)
+        val recordedAt = resetConfirmIpBucket.checkAndRecord(ipKey)
+        try {
+            resetConfirmCompositeBucket.checkAndRecord("$ipKey|$normalizedIdentifier")
+        } catch (ex: RuntimeException) {
+            resetConfirmIpBucket.rollback(ipKey, recordedAt)
+            throw ex
+        }
+    }
+
     fun clear() {
-        ipAndPhoneBucket.clear()
+        ipAndUsernameBucket.clear()
         ipBucket.clear()
-        phoneBucket.clear()
+        usernameBucket.clear()
         changePasswordBucket.clear()
         authEndpointIpBucket.clear()
+        forgotPasswordIpBucket.clear()
+        forgotPasswordIdentifierBucket.clear()
+        resetConfirmIpBucket.clear()
+        resetConfirmCompositeBucket.clear()
     }
 
     private fun normalizeKey(value: String): String = value.trim().lowercase()
@@ -152,7 +201,7 @@ class LoginRateLimiter(
                 val activeFailures = existing?.failedAttempts?.filter { it.isAfter(cutoff) }.orEmpty()
                 val inFlight = existing?.inFlight ?: 0
                 if (activeFailures.size + inFlight >= maxAttempts) {
-                    retryAfterSeconds = computeRetryAfterSeconds(now, activeFailures)
+                    retryAfterSeconds = computeRetryAfterSeconds(now, activeFailures.firstOrNull(), window)
                     AttemptState(failedAttempts = activeFailures, inFlight = inFlight)
                 } else {
                     AttemptState(failedAttempts = activeFailures, inFlight = inFlight + 1)
@@ -193,13 +242,6 @@ class LoginRateLimiter(
         }
 
         fun clear() = cache.invalidateAll()
-
-        private fun computeRetryAfterSeconds(now: Instant, activeFailures: List<Instant>): Long {
-            val oldest = activeFailures.firstOrNull() ?: return 1L
-            val remaining = Duration.between(now, oldest.plus(window))
-            val ceilSeconds = remaining.seconds + if (remaining.nano > 0) 1L else 0L
-            return maxOf(1L, ceilSeconds)
-        }
     }
 
     private class FixedCountWindowBucket(
@@ -213,7 +255,7 @@ class LoginRateLimiter(
             .ticker(clock.toCaffeineTicker())
             .build()
 
-        fun checkAndRecord(key: String) {
+        fun checkAndRecord(key: String): Instant {
             val now = clock.instant()
             val cutoff = now.minus(window)
             var retryAfterSeconds: Long? = null
@@ -221,9 +263,7 @@ class LoginRateLimiter(
             cache.asMap().compute(key) { _, existing ->
                 val active = existing?.filter { it.isAfter(cutoff) }.orEmpty()
                 if (active.size >= maxRequests) {
-                    val remaining = Duration.between(now, active.first().plus(window))
-                    val ceilSeconds = remaining.seconds + if (remaining.nano > 0) 1L else 0L
-                    retryAfterSeconds = maxOf(1L, ceilSeconds)
+                    retryAfterSeconds = computeRetryAfterSeconds(now, active.firstOrNull(), window)
                     active
                 } else {
                     active + now
@@ -235,6 +275,16 @@ class LoginRateLimiter(
                     retryAfterSeconds = it,
                     message = "Too many requests. Please try again later."
                 )
+            }
+            return now
+        }
+
+        fun rollback(key: String, recordedAt: Instant) {
+            cache.asMap().computeIfPresent(key) { _, existing ->
+                val idx = existing.lastIndexOf(recordedAt)
+                if (idx < 0) return@computeIfPresent existing
+                val updated = existing.toMutableList().apply { removeAt(idx) }
+                updated.ifEmpty { null }
             }
         }
 
@@ -248,5 +298,12 @@ class LoginRateLimiter(
 
     companion object {
         private const val MAX_TRACKED_KEYS = 100_000L
+
+        private fun computeRetryAfterSeconds(now: Instant, oldest: Instant?, window: Duration): Long {
+            if (oldest == null) return 1L
+            val remaining = Duration.between(now, oldest.plus(window))
+            val ceilSeconds = remaining.seconds + if (remaining.nano > 0) 1L else 0L
+            return maxOf(1L, ceilSeconds)
+        }
     }
 }

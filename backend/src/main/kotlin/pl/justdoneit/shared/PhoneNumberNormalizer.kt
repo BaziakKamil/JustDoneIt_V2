@@ -12,9 +12,10 @@ class PhoneNumberNormalizer {
     private val phoneNumberUtil: PhoneNumberUtil = PhoneNumberUtil.getInstance()
 
     fun normalize(rawPhone: String): String =
-        normalizeOrNull(rawPhone) ?: throw InvalidPhoneNumberException("Invalid phone number format")
+        normalizeOrNull(rawPhone) ?: throw InvalidPhoneNumberException(INVALID_MESSAGE)
 
-    fun normalizeOrNull(rawPhone: String): String? {
+    fun normalizeOrNull(rawPhone: String?): String? {
+        if (rawPhone == null || rawPhone.contains('\u0000')) return null
         val trimmed = rawPhone.trim()
         if (trimmed.isEmpty()) return null
 
@@ -28,6 +29,7 @@ class PhoneNumberNormalizer {
     }
 
     companion object {
+        const val INVALID_MESSAGE = "Invalid phone number format"
         private const val DEFAULT_REGION = "PL"
     }
 }

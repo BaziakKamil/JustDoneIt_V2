@@ -34,13 +34,13 @@ class UserController(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @RequestParam(required = false) isActive: Boolean?,
         @RequestParam(required = false) role: UserRole?,
-        @Parameter(description = "Case-insensitive search by fullName, phone, or specialization (max 100 chars)")
+        @Parameter(description = "Case-insensitive search by username, fullName, email, phone, or specialization (max 100 chars)")
         @RequestParam(required = false) search: String?,
         @Parameter(description = "Zero-based page index (default 0)")
         @RequestParam(required = false) page: Int?,
         @Parameter(description = "Page size between 1 and 100 (default 20)")
         @RequestParam(required = false) size: Int?,
-        @Parameter(description = "Sort format 'field,asc|desc'. Allowed fields: createdAt, fullName, role, isActive (default createdAt,desc)")
+        @Parameter(description = "Sort format 'field,asc|desc'. Allowed fields: createdAt, username, fullName, role, isActive (default createdAt,desc)")
         @RequestParam(required = false) sort: String?
     ): PageResponse<UserProfileResponse> = userService.listUsers(
         actor = principal,

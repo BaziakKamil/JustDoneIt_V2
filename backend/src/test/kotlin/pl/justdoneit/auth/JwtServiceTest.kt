@@ -26,6 +26,7 @@ class JwtServiceTest {
         accessTokenTtl = Duration.ofMinutes(15)
     )
     private val sampleUser = UserEntity(
+        username = "a.kowalska",
         fullName = "Anna Kowalska",
         phone = "+48500200300",
         specialization = "brygadzista",

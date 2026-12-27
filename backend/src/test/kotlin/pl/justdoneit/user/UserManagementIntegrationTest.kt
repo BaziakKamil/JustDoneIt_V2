@@ -24,8 +24,10 @@ import pl.justdoneit.auth.LoginRequest
 import pl.justdoneit.auth.RefreshRequest
 import pl.justdoneit.auth.RefreshTokenRepository
 import pl.justdoneit.auth.UserAuthStateCache
+import pl.justdoneit.shared.EmailNormalizer
 import pl.justdoneit.shared.PhoneNumberNormalizer
 import pl.justdoneit.shared.UserRole
+import pl.justdoneit.shared.UsernameNormalizer
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.util.UUID
@@ -50,6 +52,12 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
 
     @Autowired
     private lateinit var passwordEncoder: PasswordEncoder
+
+    @Autowired
+    private lateinit var usernameNormalizer: UsernameNormalizer
+
+    @Autowired
+    private lateinit var emailNormalizer: EmailNormalizer
 
     @Autowired
     private lateinit var phoneNumberNormalizer: PhoneNumberNormalizer
@@ -79,7 +87,9 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
 
         admin = userRepository.save(
             UserEntity(
+                username = "admin",
                 fullName = "Szef Admin",
+                email = "admin@justdoneit.pl",
                 phone = "+48500000001",
                 specialization = "admin",
                 role = UserRole.ADMIN,
@@ -90,7 +100,9 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
         )
         supervisor = userRepository.save(
             UserEntity(
+                username = "m.brygadzista",
                 fullName = "Brygadzista Marek",
+                email = "marek@justdoneit.pl",
                 phone = "+48500000002",
                 specialization = "brygadzista",
                 role = UserRole.SUPERVISOR,
@@ -101,7 +113,9 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
         )
         worker = userRepository.save(
             UserEntity(
+                username = "j.glazurnik",
                 fullName = "Jan Glazurnik",
+                email = "jan@justdoneit.pl",
                 phone = "+48500000003",
                 specialization = "glazurnik",
                 role = UserRole.WORKER,
@@ -112,6 +126,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
         )
         inactiveWorker = userRepository.save(
             UserEntity(
+                username = "b.pracownik",
                 fullName = "Byly Pracownik",
                 phone = "+48500000004",
                 specialization = "malarz",
@@ -131,12 +146,14 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
         worker.mustChangePassword = true
         userRepository.save(worker)
 
-        val workerTokens = login(worker.phone, PASSWORD)
+        val workerTokens = login(worker.username, PASSWORD)
         val body = mockMvc.get("/api/v1/me") {
             header(HttpHeaders.AUTHORIZATION, "Bearer ${workerTokens.accessToken}")
         }.andExpect {
             status { isOk() }
             jsonPath("$.id") { value(worker.id.toString()) }
+            jsonPath("$.username") { value("j.glazurnik") }
+            jsonPath("$.email") { value("jan@justdoneit.pl") }
             jsonPath("$.fullName") { value("Jan Glazurnik") }
             jsonPath("$.role") { value("WORKER") }
             jsonPath("$.mustChangePassword") { value(true) }
@@ -148,9 +165,9 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `GET users enforces role permission matrix and pagination`() {
-        val adminToken = login(admin.phone, PASSWORD).accessToken
-        val supervisorToken = login(supervisor.phone, PASSWORD).accessToken
-        val workerToken = login(worker.phone, PASSWORD).accessToken
+        val adminToken = login(admin.username, PASSWORD).accessToken
+        val supervisorToken = login(supervisor.username, PASSWORD).accessToken
+        val workerToken = login(worker.username, PASSWORD).accessToken
 
         // ADMIN sees all 4 users (active + inactive)
         mockMvc.get("/api/v1/users?page=0&size=10&sort=fullName,asc") {
@@ -163,13 +180,21 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
             jsonPath("$.content[0].fullName") { value("Brygadzista Marek") }
         }
 
-        // ADMIN can filter by search and isActive
+        // ADMIN can filter by search (username, email, specialization) and sort by username
         mockMvc.get("/api/v1/users?search=glazur&isActive=true") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
         }.andExpect {
             status { isOk() }
             jsonPath("$.totalElements") { value(1) }
             jsonPath("$.content[0].id") { value(worker.id.toString()) }
+        }
+
+        mockMvc.get("/api/v1/users?search=marek@justdoneit&sort=username,asc") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalElements") { value(1) }
+            jsonPath("$.content[0].username") { value("m.brygadzista") }
         }
 
         // SQL LIKE wildcards (%, _) are escaped and treated literally
@@ -206,9 +231,9 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `GET users by id enforces ADMIN full read, SUPERVISOR active-only read, and WORKER 403`() {
-        val adminToken = login(admin.phone, PASSWORD).accessToken
-        val supervisorToken = login(supervisor.phone, PASSWORD).accessToken
-        val workerToken = login(worker.phone, PASSWORD).accessToken
+        val adminToken = login(admin.username, PASSWORD).accessToken
+        val supervisorToken = login(supervisor.username, PASSWORD).accessToken
+        val workerToken = login(worker.username, PASSWORD).accessToken
 
         // ADMIN can read inactive user
         mockMvc.get("/api/v1/users/${inactiveWorker.id}") {
@@ -245,17 +270,19 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `POST users allows ADMIN with generated or explicit password and denies SUPERVISOR and WORKER`() {
-        val adminToken = login(admin.phone, PASSWORD).accessToken
-        val supervisorToken = login(supervisor.phone, PASSWORD).accessToken
-        val workerToken = login(worker.phone, PASSWORD).accessToken
+        val adminToken = login(admin.username, PASSWORD).accessToken
+        val supervisorToken = login(supervisor.username, PASSWORD).accessToken
+        val workerToken = login(worker.username, PASSWORD).accessToken
 
-        // 1. Without password -> generates temporaryPassword and sets mustChangePassword = true
+        // 1. Without password and without optional email/phone -> succeeds and generates temporaryPassword
         val generatedResult = mockMvc.post("/api/v1/users") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 CreateUserRequest(
+                    username = "Nowy.Hydraulik",
                     fullName = "Nowy Hydraulik",
+                    email = "Hydraulik@JustDoneIt.pl",
                     phone = "500 111 222",
                     specialization = "hydraulik",
                     role = UserRole.WORKER
@@ -263,6 +290,8 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
             )
         }.andExpect {
             status { isCreated() }
+            jsonPath("$.user.username") { value("nowy.hydraulik") }
+            jsonPath("$.user.email") { value("hydraulik@justdoneit.pl") }
             jsonPath("$.user.phone") { value("+48500111222") }
             jsonPath("$.user.mustChangePassword") { value(true) }
             jsonPath("$.user.isActive") { value(true) }
@@ -271,17 +300,17 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
 
         val created = objectMapper.readValue(generatedResult.response.contentAsString, CreateUserResponse::class.java)
         val tempPassword = checkNotNull(created.temporaryPassword)
-        val createdLogin = login("+48500111222", tempPassword)
+        val createdLogin = login("nowy.hydraulik", tempPassword)
         assertTrue(createdLogin.user.mustChangePassword)
 
-        // 2. With explicit password -> temporaryPassword is null, mustChangePassword = true
+        // 2. With explicit password and NO email/phone (both optional!) -> temporaryPassword is null, mustChangePassword = true
         val explicitResult = mockMvc.post("/api/v1/users") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 CreateUserRequest(
+                    username = "nowy_elektryk",
                     fullName = "Nowy Elektryk",
-                    phone = "+48 500 111 333",
                     specialization = "elektryk",
                     role = UserRole.SUPERVISOR,
                     password = "ExplicitInitPassword1!"
@@ -289,19 +318,55 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
             )
         }.andExpect {
             status { isCreated() }
-            jsonPath("$.user.phone") { value("+48500111333") }
+            jsonPath("$.user.username") { value("nowy_elektryk") }
+            jsonPath("$.user.email") { doesNotExist() }
+            jsonPath("$.user.phone") { doesNotExist() }
             jsonPath("$.user.mustChangePassword") { value(true) }
         }.andReturn()
         val explicitCreated = objectMapper.readValue(explicitResult.response.contentAsString, CreateUserResponse::class.java)
         assertNull(explicitCreated.temporaryPassword)
-        login("+48500111333", "ExplicitInitPassword1!")
+        login("nowy_elektryk", "ExplicitInitPassword1!")
 
-        // 3. Duplicate normalized phone -> 409 PHONE_ALREADY_EXISTS
+        // 3. Duplicate normalized username, email, and phone -> 409 conflicts
         mockMvc.post("/api/v1/users") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 CreateUserRequest(
+                    username = "NOWY.HYDRAULIK",
+                    fullName = "Duplikat User",
+                    specialization = "malarz",
+                    role = UserRole.WORKER
+                )
+            )
+        }.andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("USERNAME_ALREADY_EXISTS") }
+        }
+
+        mockMvc.post("/api/v1/users") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(
+                CreateUserRequest(
+                    username = "dup_email_user",
+                    fullName = "Duplikat Email",
+                    email = "HYDRAULIK@justdoneit.pl",
+                    specialization = "malarz",
+                    role = UserRole.WORKER
+                )
+            )
+        }.andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("EMAIL_ALREADY_EXISTS") }
+        }
+
+        mockMvc.post("/api/v1/users") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(
+                CreateUserRequest(
+                    username = "dup_phone_user",
                     fullName = "Duplikat",
                     phone = "500-111-222",
                     specialization = "malarz",
@@ -313,13 +378,15 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
             jsonPath("$.code") { value("PHONE_ALREADY_EXISTS") }
         }
 
-        // 4. Blank 10-space password & invalid phone -> 400 VALIDATION_ERROR
+        // 4. Blank 10-space password & invalid username/email/phone -> 400 VALIDATION_ERROR
         mockMvc.post("/api/v1/users") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
                 CreateUserRequest(
+                    username = "a!",
                     fullName = "Bledny",
+                    email = "not-an-email",
                     phone = "not-a-phone",
                     specialization = "malarz",
                     role = UserRole.WORKER,
@@ -329,6 +396,8 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
         }.andExpect {
             status { isBadRequest() }
             jsonPath("$.code") { value("VALIDATION_ERROR") }
+            jsonPath("$.fieldErrors.username") { isNotEmpty() }
+            jsonPath("$.fieldErrors.email") { isNotEmpty() }
             jsonPath("$.fieldErrors.phone") { isNotEmpty() }
             jsonPath("$.fieldErrors.password") { isNotEmpty() }
         }
@@ -340,6 +409,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
                 contentType = MediaType.APPLICATION_JSON
                 content = objectMapper.writeValueAsString(
                     CreateUserRequest(
+                        username = "blocked_user",
                         fullName = "Blocked",
                         phone = "500999888",
                         specialization = "malarz",
@@ -355,9 +425,9 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `PATCH users updates user, invalidates sessions immediately on deactivation, and guards admin self-lockout`() {
-        val adminToken = login(admin.phone, PASSWORD).accessToken
-        val supervisorToken = login(supervisor.phone, PASSWORD).accessToken
-        val workerTokens = login(worker.phone, PASSWORD)
+        val adminToken = login(admin.username, PASSWORD).accessToken
+        val supervisorToken = login(supervisor.username, PASSWORD).accessToken
+        val workerTokens = login(worker.username, PASSWORD)
 
         // Populate worker auth state cache
         mockMvc.get("/api/v1/me") {
@@ -435,7 +505,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
             jsonPath("$.isActive") { value(true) }
         }
 
-        val reactivatedWorkerToken = login(worker.phone, PASSWORD).accessToken
+        val reactivatedWorkerToken = login(worker.username, PASSWORD).accessToken
         mockMvc.patch("/api/v1/users/${admin.id}") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $reactivatedWorkerToken")
             contentType = MediaType.APPLICATION_JSON
@@ -444,7 +514,25 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
             status { isForbidden() }
         }
 
-        // Duplicate phone on PATCH -> 409 PHONE_ALREADY_EXISTS
+        // Duplicate username, email, and phone on PATCH -> 409 conflicts
+        mockMvc.patch("/api/v1/users/${worker.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(UpdateUserRequest(username = supervisor.username))
+        }.andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("USERNAME_ALREADY_EXISTS") }
+        }
+
+        mockMvc.patch("/api/v1/users/${worker.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(UpdateUserRequest(email = supervisor.email))
+        }.andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("EMAIL_ALREADY_EXISTS") }
+        }
+
         mockMvc.patch("/api/v1/users/${worker.id}") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
             contentType = MediaType.APPLICATION_JSON
@@ -452,6 +540,19 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
         }.andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("PHONE_ALREADY_EXISTS") }
+        }
+
+        // Updating username & email succeeds with normalization
+        mockMvc.patch("/api/v1/users/${worker.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(
+                UpdateUserRequest(username = "Jan.Senior", email = "Jan.Senior@JustDoneIt.pl")
+            )
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.username") { value("jan.senior") }
+            jsonPath("$.email") { value("jan.senior@justdoneit.pl") }
         }
 
         // Immediate cache eviction on role downgrade (SUPERVISOR -> WORKER)
@@ -473,7 +574,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
             jsonPath("$.code") { value("UNAUTHORIZED") }
         }
 
-        val demotedToken = login(supervisor.phone, PASSWORD).accessToken
+        val demotedToken = login(supervisor.username, PASSWORD).accessToken
         mockMvc.get("/api/v1/users") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $demotedToken")
         }.andExpect {
@@ -484,9 +585,9 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `POST reset-password generates temporary password, forces change, revokes sessions, and is ADMIN-only`() {
-        val adminToken = login(admin.phone, PASSWORD).accessToken
-        val supervisorToken = login(supervisor.phone, PASSWORD).accessToken
-        val workerTokens = login(worker.phone, PASSWORD)
+        val adminToken = login(admin.username, PASSWORD).accessToken
+        val supervisorToken = login(supervisor.username, PASSWORD).accessToken
+        val workerTokens = login(worker.username, PASSWORD)
 
         // SUPERVISOR & WORKER -> 403
         listOf(supervisorToken, workerTokens.accessToken).forEach { token ->
@@ -533,7 +634,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
         }
 
         // Worker logs in with temporary password and sees mustChangePassword = true
-        val newTokens = login(worker.phone, reset.temporaryPassword)
+        val newTokens = login(worker.username, reset.temporaryPassword)
         assertTrue(newTokens.user.mustChangePassword)
 
         // Protected non-whitelisted endpoints return 403 PASSWORD_CHANGE_REQUIRED
@@ -552,20 +653,26 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
 
         val runner = BootstrapAdminRunner(
             properties = BootstrapAdminProperties(
-                phone = "500 777 888",
+                username = "Szef.Admin",
                 password = "BootstrapAdminPassword1!",
                 fullName = "Pierwszy Szef",
+                email = "Szef@JustDoneIt.pl",
+                phone = "500 777 888",
                 specialization = "admin"
             ),
             userRepository = userRepository,
+            usernameNormalizer = usernameNormalizer,
+            emailNormalizer = emailNormalizer,
             phoneNumberNormalizer = phoneNumberNormalizer,
             passwordEncoder = passwordEncoder,
             clock = clock
         )
 
         runner.run(DefaultApplicationArguments())
-        val created = userRepository.findByPhone("+48500777888")
+        val created = userRepository.findByUsername("szef.admin")
         assertNotNull(created)
+        assertEquals("szef@justdoneit.pl", created?.email)
+        assertEquals("+48500777888", created?.phone)
         assertEquals(UserRole.ADMIN, created?.role)
         assertEquals(false, created?.mustChangePassword)
 
@@ -575,17 +682,17 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
 
         // Partial BootstrapAdminProperties configuration fails fast
         assertThrows(IllegalArgumentException::class.java) {
-            BootstrapAdminProperties(phone = "+48500777888", password = "")
+            BootstrapAdminProperties(username = "szef.admin", password = "")
         }
         assertThrows(IllegalArgumentException::class.java) {
-            BootstrapAdminProperties(phone = "", password = "SomePassword123!")
+            BootstrapAdminProperties(username = "", password = "SomePassword123!")
         }
     }
 
-    private fun login(phone: String, password: String): AuthTokenResponse {
+    private fun login(username: String, password: String): AuthTokenResponse {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = phone, password = password))
+            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = password))
         }.andExpect {
             status { isOk() }
         }.andReturn()

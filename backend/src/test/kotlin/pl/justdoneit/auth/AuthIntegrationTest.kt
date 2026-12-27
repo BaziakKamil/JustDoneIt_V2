@@ -27,6 +27,8 @@ import java.util.UUID
 class AuthIntegrationTest : IntegrationTestBase() {
 
     companion object {
+        private const val USER_USERNAME = "m.nowak"
+        private const val USER_EMAIL = "marek.nowak@justdoneit.pl"
         private const val USER_PHONE = "+48501200300"
         private const val INITIAL_PASSWORD = "StrongPassword123!"
         private const val NEW_PASSWORD = "NewStrongPassword456!"
@@ -75,7 +77,9 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
         activeUser = userRepository.save(
             UserEntity(
+                username = USER_USERNAME,
                 fullName = "Marek Nowak",
+                email = USER_EMAIL,
                 phone = USER_PHONE,
                 specialization = "hydraulik",
                 role = UserRole.WORKER,
@@ -88,11 +92,11 @@ class AuthIntegrationTest : IntegrationTestBase() {
     }
 
     @Test
-    fun `logs in using normalized polish phone and never exposes passwordHash`() {
+    fun `logs in using case-insensitive username and never exposes passwordHash`() {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                LoginRequest(phone = "501 200 300", password = INITIAL_PASSWORD)
+                LoginRequest(username = "  M.Nowak  ", password = INITIAL_PASSWORD)
             )
         }.andExpect {
             status { isOk() }
@@ -100,6 +104,8 @@ class AuthIntegrationTest : IntegrationTestBase() {
             jsonPath("$.refreshToken") { isNotEmpty() }
             jsonPath("$.expiresInSeconds") { value(900) }
             jsonPath("$.user.id") { value(activeUser.id.toString()) }
+            jsonPath("$.user.username") { value(USER_USERNAME) }
+            jsonPath("$.user.email") { value(USER_EMAIL) }
             jsonPath("$.user.phone") { value(USER_PHONE) }
             jsonPath("$.user.role") { value("WORKER") }
             jsonPath("$.user.mustChangePassword") { value(true) }
@@ -112,9 +118,10 @@ class AuthIntegrationTest : IntegrationTestBase() {
     }
 
     @Test
-    fun `returns identical neutral 401 for wrong password, unknown phone, invalid phone, and inactive account`() {
+    fun `returns identical neutral 401 for wrong password, unknown username, invalid username, and inactive account`() {
         val inactiveUser = userRepository.save(
             UserEntity(
+                username = "inactive.worker",
                 fullName = "Nieaktywny Pracownik",
                 phone = "+48509999888",
                 specialization = "elektryk",
@@ -126,10 +133,10 @@ class AuthIntegrationTest : IntegrationTestBase() {
         )
 
         val invalidAttempts = listOf(
-            LoginRequest(phone = USER_PHONE, password = "WrongPassword123!"),
-            LoginRequest(phone = "+48500000000", password = INITIAL_PASSWORD),
-            LoginRequest(phone = "invalid-phone", password = INITIAL_PASSWORD),
-            LoginRequest(phone = inactiveUser.phone, password = INITIAL_PASSWORD)
+            LoginRequest(username = USER_USERNAME, password = "WrongPassword123!"),
+            LoginRequest(username = "unknown.user", password = INITIAL_PASSWORD),
+            LoginRequest(username = "bad username!", password = INITIAL_PASSWORD),
+            LoginRequest(username = inactiveUser.username, password = INITIAL_PASSWORD)
         )
 
         val responses = invalidAttempts.map { request ->
@@ -140,7 +147,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
                 status { isUnauthorized() }
                 content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
                 jsonPath("$.code") { value("INVALID_CREDENTIALS") }
-                jsonPath("$.detail") { value("Invalid phone number or password") }
+                jsonPath("$.detail") { value("Invalid username or password") }
             }.andReturn().response.contentAsString
         }
 
@@ -149,8 +156,8 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `rotates refresh token chain, stores hashed tokens, and isolates revocation to compromised family`() {
-        val familyAStep1 = login(USER_PHONE, INITIAL_PASSWORD)
-        val familyB = login(USER_PHONE, INITIAL_PASSWORD)
+        val familyAStep1 = login(USER_USERNAME, INITIAL_PASSWORD)
+        val familyB = login(USER_USERNAME, INITIAL_PASSWORD)
 
         val storedStep1 = checkNotNull(
             refreshTokenRepository.findByTokenHash(
@@ -248,8 +255,8 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `logout invalidates target session idempotently without affecting other sessions`() {
-        val sessionA = login(USER_PHONE, INITIAL_PASSWORD)
-        val sessionB = login(USER_PHONE, INITIAL_PASSWORD)
+        val sessionA = login(USER_USERNAME, INITIAL_PASSWORD)
+        val sessionB = login(USER_USERNAME, INITIAL_PASSWORD)
 
         mockMvc.post("/api/v1/auth/logout") {
             contentType = MediaType.APPLICATION_JSON
@@ -297,7 +304,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `blocks deactivated user immediately on JWT endpoint and revokes tokens on refresh`() {
-        val tokens = login(USER_PHONE, INITIAL_PASSWORD)
+        val tokens = login(USER_USERNAME, INITIAL_PASSWORD)
 
         activeUser.isActive = false
         userRepository.save(activeUser)
@@ -329,7 +336,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `rejects malformed, tampered, and deleted-user JWTs with ProblemDetail 401`() {
-        val tokens = login(USER_PHONE, INITIAL_PASSWORD)
+        val tokens = login(USER_USERNAME, INITIAL_PASSWORD)
         val tampered = tokens.accessToken.dropLast(4) + "AAAA"
 
         listOf("Bearer invalid-jwt", "Bearer $tampered", "Bearer ").forEach { headerValue ->
@@ -380,7 +387,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `rejects invalid newPassword length or byte size on change-password`() {
-        val tokens = login(USER_PHONE, INITIAL_PASSWORD)
+        val tokens = login(USER_USERNAME, INITIAL_PASSWORD)
 
         mockMvc.post("/api/v1/auth/change-password") {
             header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")
@@ -410,7 +417,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `rejects change-password when current password is wrong or new password equals current`() {
-        val tokens = login(USER_PHONE, INITIAL_PASSWORD)
+        val tokens = login(USER_USERNAME, INITIAL_PASSWORD)
 
         mockMvc.post("/api/v1/auth/change-password") {
             header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")
@@ -437,7 +444,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `changes password, returns fresh token pair, clears mustChangePassword, revokes old sessions, and rejects old password`() {
-        val tokens = login(USER_PHONE, INITIAL_PASSWORD)
+        val tokens = login(USER_USERNAME, INITIAL_PASSWORD)
 
         val changeResult = mockMvc.post("/api/v1/auth/change-password") {
             header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")
@@ -476,20 +483,20 @@ class AuthIntegrationTest : IntegrationTestBase() {
         // Old password no longer works
         mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = USER_PHONE, password = INITIAL_PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(username = USER_USERNAME, password = INITIAL_PASSWORD))
         }.andExpect {
             status { isUnauthorized() }
             jsonPath("$.code") { value("INVALID_CREDENTIALS") }
         }
 
         // New password works and reflects mustChangePassword = false
-        val newTokens = login(USER_PHONE, NEW_PASSWORD)
+        val newTokens = login(USER_USERNAME, NEW_PASSWORD)
         assertFalse(newTokens.user.mustChangePassword)
     }
 
     @Test
     fun `rate-limits repeated wrong currentPassword attempts on change-password`() {
-        val tokens = login(USER_PHONE, INITIAL_PASSWORD)
+        val tokens = login(USER_USERNAME, INITIAL_PASSWORD)
 
         repeat(5) {
             mockMvc.post("/api/v1/auth/change-password") {
@@ -519,7 +526,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `blocks protected endpoints, loose prefix paths, and disallowed HTTP methods when mustChangePassword is true`() {
-        val tokens = login(USER_PHONE, INITIAL_PASSWORD)
+        val tokens = login(USER_USERNAME, INITIAL_PASSWORD)
 
         mockMvc.get("/api/v1/projects") {
             header(HttpHeaders.AUTHORIZATION, "Bearer ${tokens.accessToken}")
@@ -551,6 +558,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
         val exact72BytePassword = "ą".repeat(36)
         userRepository.save(
             UserEntity(
+                username = "z.lis",
                 fullName = "Zofia Lis",
                 phone = "+48501200399",
                 specialization = "malarz",
@@ -562,13 +570,13 @@ class AuthIntegrationTest : IntegrationTestBase() {
         )
 
         // Exact 72-byte password succeeds
-        login("+48501200399", exact72BytePassword)
+        login("z.lis", exact72BytePassword)
 
         // 74-byte password sharing the exact 72-byte prefix must be rejected (no silent BCrypt truncation match)
         mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                LoginRequest(phone = "+48501200399", password = exact72BytePassword + "ą")
+                LoginRequest(username = "z.lis", password = exact72BytePassword + "ą")
             )
         }.andExpect {
             status { isUnauthorized() }
@@ -580,15 +588,15 @@ class AuthIntegrationTest : IntegrationTestBase() {
     fun `validates blank auth DTO fields and password length boundaries`() {
         mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = " ", password = ""))
+            content = objectMapper.writeValueAsString(LoginRequest(username = " ", password = ""))
         }.andExpect {
             status { isBadRequest() }
             jsonPath("$.code") { value("VALIDATION_ERROR") }
-            jsonPath("$.fieldErrors.phone") { isNotEmpty() }
+            jsonPath("$.fieldErrors.username") { isNotEmpty() }
             jsonPath("$.fieldErrors.password") { isNotEmpty() }
         }
 
-        val tokens = login(USER_PHONE, INITIAL_PASSWORD)
+        val tokens = login(USER_USERNAME, INITIAL_PASSWORD)
 
         // 9 chars -> rejected
         mockMvc.post("/api/v1/auth/change-password") {
@@ -621,7 +629,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
     fun `change password immediately invalidates previously issued access tokens while new token works`() {
         activeUser.mustChangePassword = false
         userRepository.save(activeUser)
-        val oldSession = login(activeUser.phone, INITIAL_PASSWORD)
+        val oldSession = login(activeUser.username, INITIAL_PASSWORD)
 
         // Old access token works before password change
         mockMvc.get("/api/v1/me") {
@@ -692,10 +700,10 @@ class AuthIntegrationTest : IntegrationTestBase() {
         assertNotNull(refreshTokenRepository.findById(activeToken.id).orElse(null))
     }
 
-    private fun login(phone: String, password: String): AuthTokenResponse {
+    private fun login(username: String, password: String): AuthTokenResponse {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = phone, password = password))
+            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = password))
         }.andExpect {
             status { isOk() }
         }.andReturn()

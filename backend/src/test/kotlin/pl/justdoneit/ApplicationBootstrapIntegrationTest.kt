@@ -73,7 +73,9 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
     fun `persists v1 entities and queries repositories`() {
         val user = userRepository.save(
             UserEntity(
+                username = "j.kowalski",
                 fullName = "Jan Kowalski",
+                email = "jan@justdoneit.pl",
                 phone = "+48500100200",
                 specialization = "glazurnik",
                 role = UserRole.WORKER,
@@ -81,9 +83,11 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
             )
         )
 
-        val fetchedUser = userRepository.findByPhone("+48500100200")
+        val fetchedUser = userRepository.findByUsername("j.kowalski")
         assertNotNull(fetchedUser)
         assertEquals(user.id, fetchedUser?.id)
+        assertEquals(user.id, userRepository.findIdByEmail("jan@justdoneit.pl"))
+        assertEquals(user.id, userRepository.findIdByPhone("+48500100200"))
         assertEquals(false, fetchedUser?.mustChangePassword)
         assertEquals(true, fetchedUser?.isActive)
 
@@ -129,6 +133,7 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
     fun `enforces unique phone constraint on users`() {
         userRepository.saveAndFlush(
             UserEntity(
+                username = "p.zielinski",
                 fullName = "Piotr Zielinski",
                 phone = "+48500300400",
                 specialization = "elektryk",
@@ -140,6 +145,7 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
         assertThrows(DataIntegrityViolationException::class.java) {
             userRepository.saveAndFlush(
                 UserEntity(
+                    username = "p.duplikat",
                     fullName = "Duplikat",
                     phone = "+48500300400",
                     specialization = "elektryk",
@@ -156,6 +162,7 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
         val now = Instant.now()
         val user = userRepository.saveAndFlush(
             UserEntity(
+                username = "p.zielinski2",
                 fullName = "Piotr Zielinski",
                 phone = "+48500300401",
                 specialization = "elektryk",
@@ -192,6 +199,7 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
         val now = Instant.now()
         val user = userRepository.saveAndFlush(
             UserEntity(
+                username = "p.zielinski3",
                 fullName = "Piotr Zielinski",
                 phone = "+48500300402",
                 specialization = "elektryk",

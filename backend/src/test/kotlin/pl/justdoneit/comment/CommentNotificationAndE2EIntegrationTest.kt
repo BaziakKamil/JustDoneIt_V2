@@ -124,25 +124,25 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
         val now = clock.instant()
 
         admin = userRepository.save(
-            UserEntity(fullName = "Szef", phone = "+48500600001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "admin_cm", fullName = "Szef", phone = "+48500600001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
         )
         supervisorA = userRepository.save(
-            UserEntity(fullName = "Brygadzista A", phone = "+48500600002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_a_cm", fullName = "Brygadzista A", phone = "+48500600002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         workerA = userRepository.save(
-            UserEntity(fullName = "Pracownik A", phone = "+48500600003", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_a_cm", fullName = "Pracownik A", phone = "+48500600003", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         workerB = userRepository.save(
-            UserEntity(fullName = "Pracownik B", phone = "+48500600004", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_b_cm", fullName = "Pracownik B", phone = "+48500600004", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
     }
 
     @Test
     fun `full construction site end-to-end flow from project creation to closure and immutability`() {
-        val adminToken = login(admin.phone)
-        val supervisorToken = login(supervisorA.phone)
-        val workerAToken = login(workerA.phone)
-        val workerBToken = login(workerB.phone)
+        val adminToken = login(admin.username)
+        val supervisorToken = login(supervisorA.username)
+        val workerAToken = login(workerA.username)
+        val workerBToken = login(workerB.username)
 
         // 1. ADMIN creates project -> PLANNED, appears in POOL
         val createdProjectJson = mockMvc.post("/api/v1/projects") {
@@ -347,8 +347,8 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
             body = "Project closed"
         )
 
-        val workerAToken = login(workerA.phone)
-        val workerBToken = login(workerB.phone)
+        val workerAToken = login(workerA.username)
+        val workerBToken = login(workerB.username)
 
         // workerA cannot mark workerB's notification as read -> 404 NOTIFICATION_NOT_FOUND
         mockMvc.post("/api/v1/notifications/${notifB.id}/read") {
@@ -422,6 +422,7 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
     fun `emits STAGE_ASSIGNED, SUPERVISOR_CHANGED, and PROJECT_CLOSED notifications and prevents pre-deactivation JWT resurrection`() {
         val supervisorB = userRepository.save(
             UserEntity(
+                username = "sup_b_cm",
                 fullName = "Brygadzista B",
                 phone = "+48500600009",
                 specialization = "brygadzista",
@@ -430,8 +431,8 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
                 createdAt = clock.instant()
             )
         )
-        val adminToken = login(admin.phone)
-        val workerAToken = login(workerA.phone)
+        val adminToken = login(admin.username)
+        val workerAToken = login(workerA.username)
 
         // 1. Create project & assign workerA -> emits STAGE_ASSIGNED to workerA
         val projectJson = mockMvc.post("/api/v1/projects") {
@@ -511,10 +512,10 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
         }.andExpect { status { isUnauthorized() } }
     }
 
-    private fun login(phone: String): String {
+    private fun login(username: String): String {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = phone, password = PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = PASSWORD))
         }.andExpect {
             status { isOk() }
         }.andReturn()

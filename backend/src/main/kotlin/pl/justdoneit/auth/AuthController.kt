@@ -24,13 +24,14 @@ import pl.justdoneit.shared.AuthenticatedUser
 
 @RestController
 @RequestMapping("/api/v1/auth")
-@Tag(name = "Auth", description = "Authentication, token rotation, logout, and password change")
+@Tag(name = "Auth", description = "Authentication, token rotation, logout, password recovery, and password change")
 class AuthController(
-    private val authService: AuthService
+    private val authService: AuthService,
+    private val passwordResetService: PasswordResetService
 ) {
     @PostMapping("/login")
     @SecurityRequirements
-    @Operation(summary = "Authenticate with phone and password")
+    @Operation(summary = "Authenticate with username and password")
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Authenticated"),
         ApiResponse(
@@ -54,8 +55,7 @@ class AuthController(
     fun login(
         @Valid @RequestBody request: LoginRequest,
         httpRequest: HttpServletRequest
-    ): AuthTokenResponse =
-        authService.login(request, clientIp = httpRequest.remoteAddr ?: "unknown")
+    ): AuthTokenResponse = authService.login(request, clientIp = httpRequest.clientIp())
 
     @PostMapping("/refresh")
     @SecurityRequirements
@@ -63,8 +63,7 @@ class AuthController(
     fun refresh(
         @Valid @RequestBody request: RefreshRequest,
         httpRequest: HttpServletRequest
-    ): TokenPairResponse =
-        authService.refresh(request, clientIp = httpRequest.remoteAddr ?: "unknown")
+    ): TokenPairResponse = authService.refresh(request, clientIp = httpRequest.clientIp())
 
     @PostMapping("/logout")
     @SecurityRequirements
@@ -74,7 +73,7 @@ class AuthController(
         @Valid @RequestBody request: LogoutRequest,
         httpRequest: HttpServletRequest
     ) {
-        authService.logout(request, clientIp = httpRequest.remoteAddr ?: "unknown")
+        authService.logout(request, clientIp = httpRequest.clientIp())
     }
 
     @PostMapping("/change-password")
@@ -83,4 +82,67 @@ class AuthController(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @Valid @RequestBody request: ChangePasswordRequest
     ): TokenPairResponse = authService.changePassword(principal.userId, request)
+
+    @PostMapping("/forgot-password")
+    @SecurityRequirements
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Request a one-time password reset code via optional email or phone (always returns 202)")
+    @ApiResponses(
+        ApiResponse(responseCode = "202", description = "Reset request accepted (neutral response without account enumeration)"),
+        ApiResponse(
+            responseCode = "400",
+            description = "Validation error",
+            content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))]
+        ),
+        ApiResponse(
+            responseCode = "429",
+            description = "Rate limit exceeded",
+            content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))],
+            headers = [
+                Header(
+                    name = HttpHeaders.RETRY_AFTER,
+                    description = "Seconds to wait before retrying",
+                    schema = Schema(type = "integer")
+                )
+            ]
+        )
+    )
+    fun forgotPassword(
+        @Valid @RequestBody request: ForgotPasswordRequest,
+        httpRequest: HttpServletRequest
+    ): ForgotPasswordResponse =
+        passwordResetService.requestPasswordReset(request, clientIp = httpRequest.clientIp())
+
+    @PostMapping("/reset-password/confirm")
+    @SecurityRequirements
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Confirm one-time password reset code, update password, and revoke active sessions")
+    @ApiResponses(
+        ApiResponse(responseCode = "204", description = "Password reset successfully"),
+        ApiResponse(
+            responseCode = "400",
+            description = "Invalid or expired reset code or validation error",
+            content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))]
+        ),
+        ApiResponse(
+            responseCode = "429",
+            description = "Rate limit exceeded",
+            content = [Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = Schema(implementation = ProblemDetail::class))],
+            headers = [
+                Header(
+                    name = HttpHeaders.RETRY_AFTER,
+                    description = "Seconds to wait before retrying",
+                    schema = Schema(type = "integer")
+                )
+            ]
+        )
+    )
+    fun confirmPasswordReset(
+        @Valid @RequestBody request: ConfirmPasswordResetRequest,
+        httpRequest: HttpServletRequest
+    ) {
+        passwordResetService.confirmPasswordReset(request, clientIp = httpRequest.clientIp())
+    }
+
+    private fun HttpServletRequest.clientIp(): String = remoteAddr ?: "unknown"
 }
