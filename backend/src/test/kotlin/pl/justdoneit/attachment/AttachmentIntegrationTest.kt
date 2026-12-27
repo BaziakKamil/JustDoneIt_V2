@@ -107,19 +107,19 @@ class AttachmentIntegrationTest : IntegrationTestBase() {
         val now = clock.instant()
 
         admin = userRepository.save(
-            UserEntity(fullName = "Szef", phone = "+48500500001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "admin_att", fullName = "Szef", phone = "+48500500001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
         )
         supervisorA = userRepository.save(
-            UserEntity(fullName = "Brygadzista A", phone = "+48500500002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_a_att", fullName = "Brygadzista A", phone = "+48500500002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         supervisorB = userRepository.save(
-            UserEntity(fullName = "Brygadzista B", phone = "+48500500003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_b_att", fullName = "Brygadzista B", phone = "+48500500003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         workerA = userRepository.save(
-            UserEntity(fullName = "Pracownik A", phone = "+48500500004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_a_att", fullName = "Pracownik A", phone = "+48500500004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         workerB = userRepository.save(
-            UserEntity(fullName = "Pracownik B", phone = "+48500500005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_b_att", fullName = "Pracownik B", phone = "+48500500005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
     }
 
@@ -128,8 +128,8 @@ class AttachmentIntegrationTest : IntegrationTestBase() {
         val (project, stage) = saveProjectWithMainStage("Living Room", supervisorA.id, ProjectStatus.IN_PROGRESS)
         assignWorker(stage.id, workerA.id)
 
-        val supervisorAToken = login(supervisorA.phone)
-        val workerAToken = login(workerA.phone)
+        val supervisorAToken = login(supervisorA.username)
+        val workerAToken = login(workerA.username)
 
         // Supervisor uploads PLAN_PDF (with path traversal in filename -> sanitized)
         val pdfUploadBody = mockMvc.multipart("/api/v1/projects/${project.id}/attachments") {
@@ -222,11 +222,11 @@ class AttachmentIntegrationTest : IntegrationTestBase() {
         val (closedProject, _) = saveProjectWithMainStage("Closed Project", supervisorA.id, ProjectStatus.CLOSED)
         assignWorker(stage.id, workerA.id)
 
-        val adminToken = login(admin.phone)
-        val supervisorAToken = login(supervisorA.phone)
-        val supervisorBToken = login(supervisorB.phone)
-        val workerAToken = login(workerA.phone)
-        val workerBToken = login(workerB.phone)
+        val adminToken = login(admin.username)
+        val supervisorAToken = login(supervisorA.username)
+        val supervisorBToken = login(supervisorB.username)
+        val workerAToken = login(workerA.username)
+        val workerBToken = login(workerB.username)
 
         // 1. Fake .exe renamed to .pdf -> 415 UNSUPPORTED_FILE_TYPE
         mockMvc.multipart("/api/v1/projects/${project.id}/attachments") {
@@ -392,10 +392,10 @@ class AttachmentIntegrationTest : IntegrationTestBase() {
         return project to stage
     }
 
-    private fun login(phone: String): String {
+    private fun login(username: String): String {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = phone, password = PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = PASSWORD))
         }.andExpect {
             status { isOk() }
         }.andReturn()

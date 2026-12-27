@@ -31,6 +31,7 @@ abstract class IntegrationTestBase {
                 project_status_history,
                 projects,
                 idempotency_records,
+                password_reset_tokens,
                 refresh_tokens,
                 users
             CASCADE

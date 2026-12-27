@@ -6,7 +6,7 @@ import pl.justdoneit.shared.ApiException
 class InvalidCredentialsException : ApiException(
     status = HttpStatus.UNAUTHORIZED,
     code = AuthErrorCodes.INVALID_CREDENTIALS,
-    message = "Invalid phone number or password"
+    message = "Invalid username or password"
 )
 
 class InvalidTokenException : ApiException(
@@ -25,4 +25,10 @@ class NewPasswordSameAsCurrentException : ApiException(
     status = HttpStatus.BAD_REQUEST,
     code = AuthErrorCodes.NEW_PASSWORD_SAME_AS_CURRENT,
     message = "New password must differ from current password"
+)
+
+class InvalidPasswordResetCodeException : ApiException(
+    status = HttpStatus.BAD_REQUEST,
+    code = AuthErrorCodes.INVALID_RESET_CODE,
+    message = "Invalid or expired password reset code"
 )

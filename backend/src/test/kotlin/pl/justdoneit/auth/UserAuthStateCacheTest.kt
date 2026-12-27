@@ -25,6 +25,7 @@ class UserAuthStateCacheTest {
         val clock = MutableClock(Instant.parse("2026-12-09T12:00:00Z"))
         val userRepository = mock(UserRepository::class.java)
         val user = UserEntity(
+            username = "j.kowalski",
             fullName = "Jan Kowalski",
             phone = "+48500111222",
             specialization = "hydraulik",

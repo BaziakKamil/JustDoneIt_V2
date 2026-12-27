@@ -4,20 +4,22 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 
 @ConfigurationProperties(prefix = "app.bootstrap-admin")
 data class BootstrapAdminProperties(
-    val phone: String = "",
+    val username: String = "",
     val password: String = "",
     val fullName: String = "Administrator",
+    val email: String = "",
+    val phone: String = "",
     val specialization: String = "admin"
 ) {
     init {
-        require(phone.isBlank() == password.isBlank()) {
-            "Both app.bootstrap-admin.phone and app.bootstrap-admin.password must be set together"
+        require(username.isBlank() == password.isBlank()) {
+            "Both app.bootstrap-admin.username and app.bootstrap-admin.password must be set together"
         }
     }
 
     val isConfigured: Boolean
-        get() = phone.isNotBlank() && password.isNotBlank()
+        get() = username.isNotBlank() && password.isNotBlank()
 
     override fun toString(): String =
-        "BootstrapAdminProperties(phone=***, password=***, fullName='$fullName', specialization='$specialization')"
+        "BootstrapAdminProperties(username=***, password=***, fullName='$fullName', specialization='$specialization')"
 }

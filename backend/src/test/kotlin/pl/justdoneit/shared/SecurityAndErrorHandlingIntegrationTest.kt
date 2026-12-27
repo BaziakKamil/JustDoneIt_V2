@@ -85,6 +85,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
 
         worker = userRepository.save(
             UserEntity(
+                username = "t.krawczyk",
                 fullName = "Tomasz Krawczyk",
                 phone = "+48505100200",
                 specialization = "elektryk",
@@ -98,20 +99,20 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
     }
 
     @Test
-    fun `enforces 5 failed login attempts per 15 minutes across normalized phone formats and returns 429 with Retry-After`() {
-        val phoneVariants = listOf(
-            "505100200",
-            "505 100 200",
-            "505-100-200",
-            "+48 505 100 200",
-            "0048505100200"
+    fun `enforces 5 failed login attempts per 15 minutes across normalized username variants and returns 429 with Retry-After`() {
+        val usernameVariants = listOf(
+            "t.krawczyk",
+            "T.KRAWCZYK",
+            " t.krawczyk ",
+            "T.Krawczyk",
+            "  t.KRAWCZYK  "
         )
 
-        phoneVariants.forEach { phoneVariant ->
+        usernameVariants.forEach { usernameVariant ->
             mockMvc.post("/api/v1/auth/login") {
                 with { req -> req.remoteAddr = "198.51.100.10"; req }
                 contentType = MediaType.APPLICATION_JSON
-                content = objectMapper.writeValueAsString(LoginRequest(phone = phoneVariant, password = "WrongPassword1!"))
+                content = objectMapper.writeValueAsString(LoginRequest(username = usernameVariant, password = "WrongPassword1!"))
             }.andExpect {
                 status { isUnauthorized() }
                 content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
@@ -119,11 +120,11 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
             }
         }
 
-        // 6th attempt from same IP + normalized phone -> 429 Too Many Requests
+        // 6th attempt from same IP + normalized username -> 429 Too Many Requests
         mockMvc.post("/api/v1/auth/login") {
             with { req -> req.remoteAddr = "198.51.100.10"; req }
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = "+48505100200", password = "WorkerPassword123!"))
+            content = objectMapper.writeValueAsString(LoginRequest(username = "t.krawczyk", password = "WorkerPassword123!"))
         }.andExpect {
             status { isTooManyRequests() }
             content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
@@ -135,7 +136,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
         mockMvc.post("/api/v1/auth/login") {
             with { req -> req.remoteAddr = "198.51.100.20"; req }
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = "+48505100200", password = "WorkerPassword123!"))
+            content = objectMapper.writeValueAsString(LoginRequest(username = "t.krawczyk", password = "WorkerPassword123!"))
         }.andExpect {
             status { isOk() }
         }
@@ -143,7 +144,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `evicts cached active state and revokes sessions immediately upon user deactivation`() {
-        val tokens = login(worker.phone, "WorkerPassword123!")
+        val tokens = login(worker.username, "WorkerPassword123!")
 
         // Populate UserAuthStateCache via authenticated call
         mockMvc.get("/api/v1/test-errors/admin-only") {
@@ -176,7 +177,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `returns RFC 9457 ProblemDetail without leaking stacktraces for 400, 403, 404, 405, and 500`() {
-        val tokens = login(worker.phone, "WorkerPassword123!")
+        val tokens = login(worker.username, "WorkerPassword123!")
 
         // Malformed JSON -> 400 MALFORMED_REQUEST
         val malformed = mockMvc.post("/api/v1/auth/login") {
@@ -273,7 +274,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
         mockMvc.post("/api/v1/auth/login") {
             header(HttpHeaders.ORIGIN, "http://localhost:3000")
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = worker.phone, password = "WorkerPassword123!"))
+            content = objectMapper.writeValueAsString(LoginRequest(username = worker.username, password = "WorkerPassword123!"))
         }.andExpect {
             status { isOk() }
             header { string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:3000") }
@@ -289,10 +290,10 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
         }
     }
 
-    private fun login(phone: String, password: String): AuthTokenResponse {
+    private fun login(username: String, password: String): AuthTokenResponse {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = phone, password = password))
+            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = password))
         }.andExpect {
             status { isOk() }
         }.andReturn()

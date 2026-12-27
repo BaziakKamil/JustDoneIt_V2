@@ -88,30 +88,30 @@ class ProjectCrudAndVisibilityIntegrationTest : IntegrationTestBase() {
         val now = clock.instant()
 
         admin = userRepository.save(
-            UserEntity(fullName = "Szef", phone = "+48500100001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "admin_pc", fullName = "Szef", phone = "+48500100001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
         )
         supervisorA = userRepository.save(
-            UserEntity(fullName = "Brygadzista A", phone = "+48500100002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_a_pc", fullName = "Brygadzista A", phone = "+48500100002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         supervisorB = userRepository.save(
-            UserEntity(fullName = "Brygadzista B", phone = "+48500100003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_b_pc", fullName = "Brygadzista B", phone = "+48500100003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         workerA = userRepository.save(
-            UserEntity(fullName = "Pracownik A", phone = "+48500100004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_a_pc", fullName = "Pracownik A", phone = "+48500100004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         workerB = userRepository.save(
-            UserEntity(fullName = "Pracownik B", phone = "+48500100005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_b_pc", fullName = "Pracownik B", phone = "+48500100005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         inactiveSupervisor = userRepository.save(
-            UserEntity(fullName = "Nieaktywny", phone = "+48500100006", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, isActive = false, createdAt = now)
+            UserEntity(username = "inactive_pc", fullName = "Nieaktywny", phone = "+48500100006", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, isActive = false, createdAt = now)
         )
     }
 
     @Test
     fun `POST projects creates project, initial history, and main stage while validating supervisor and denying WORKER`() {
-        val adminToken = login(admin.phone)
-        val supervisorToken = login(supervisorA.phone)
-        val workerToken = login(workerA.phone)
+        val adminToken = login(admin.username)
+        val supervisorToken = login(supervisorA.username)
+        val workerToken = login(workerA.username)
 
         // WORKER -> 403
         mockMvc.post("/api/v1/projects") {
@@ -207,9 +207,9 @@ class ProjectCrudAndVisibilityIntegrationTest : IntegrationTestBase() {
         val completedAssignedToA = saveProject("Completed A", supervisorA.id, ProjectStatus.COMPLETED, assignedUser = workerA.id)
         val closedProject = saveProject("Closed Job", supervisorA.id, ProjectStatus.CLOSED, assignedUser = workerA.id)
 
-        val adminToken = login(admin.phone)
-        val supervisorAToken = login(supervisorA.phone)
-        val workerAToken = login(workerA.phone)
+        val adminToken = login(admin.username)
+        val supervisorAToken = login(supervisorA.username)
+        val workerAToken = login(workerA.username)
 
         // ADMIN sees all 6 projects
         mockMvc.get("/api/v1/projects?view=ALL") {
@@ -363,9 +363,9 @@ class ProjectCrudAndVisibilityIntegrationTest : IntegrationTestBase() {
             )
         )
 
-        val adminToken = login(admin.phone)
-        val supervisorAToken = login(supervisorA.phone)
-        val workerAToken = login(workerA.phone)
+        val adminToken = login(admin.username)
+        val supervisorAToken = login(supervisorA.username)
+        val workerAToken = login(workerA.username)
 
         // IN_PROGRESS with only finished assignment IS in POOL, and finished assignment is excluded from response
         mockMvc.get("/api/v1/projects?view=POOL") {
@@ -449,10 +449,10 @@ class ProjectCrudAndVisibilityIntegrationTest : IntegrationTestBase() {
         val closedProject = saveProject("Zamkniety Projekt", supervisorA.id, ProjectStatus.CLOSED)
         val closedStage = stageRepository.findAllByProjectIdOrderBySortOrderAsc(closedProject.id).first()
 
-        val adminToken = login(admin.phone)
-        val supervisorAToken = login(supervisorA.phone)
-        val supervisorBToken = login(supervisorB.phone)
-        val workerAToken = login(workerA.phone)
+        val adminToken = login(admin.username)
+        val supervisorAToken = login(supervisorA.username)
+        val supervisorBToken = login(supervisorB.username)
+        val workerAToken = login(workerA.username)
 
         // Assigned SUPERVISOR can edit metadata and stage toolsToBring
         mockMvc.patch("/api/v1/projects/${openProject.id}") {
@@ -544,10 +544,10 @@ class ProjectCrudAndVisibilityIntegrationTest : IntegrationTestBase() {
         val supervisorBAssignedToA = saveProject("Assigned SupB", supervisorA.id, ProjectStatus.IN_PROGRESS, assignedUser = supervisorB.id)
         val supervisorBAssignedStage = stageRepository.findAllByProjectIdOrderBySortOrderAsc(supervisorBAssignedToA.id).first()
 
-        val adminToken = login(admin.phone)
-        val supervisorAToken = login(supervisorA.phone)
-        val supervisorBToken = login(supervisorB.phone)
-        val workerAToken = login(workerA.phone)
+        val adminToken = login(admin.username)
+        val supervisorAToken = login(supervisorA.username)
+        val supervisorBToken = login(supervisorB.username)
+        val workerAToken = login(workerA.username)
 
         // 1. supervisorId filter must NOT leak invisible private/DELAYED projects (BOLA)
         mockMvc.get("/api/v1/projects?supervisorId=${supervisorB.id}") {
@@ -718,10 +718,10 @@ class ProjectCrudAndVisibilityIntegrationTest : IntegrationTestBase() {
         return project
     }
 
-    private fun login(phone: String): String {
+    private fun login(username: String): String {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = phone, password = PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = PASSWORD))
         }.andExpect {
             status { isOk() }
         }.andReturn()

@@ -5,10 +5,8 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.ObjectMapper
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
-import java.util.HexFormat
 import java.util.UUID
 
 data class IdempotentExecutionResult<T>(
@@ -121,10 +119,7 @@ class IdempotencyService(
         return trimmed
     }
 
-    private fun sha256Hex(value: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
-        return HexFormat.of().formatHex(digest)
-    }
+    private fun sha256Hex(value: String): String = CryptoHashing.sha256Hex(value)
 
     companion object {
         private const val MAX_KEY_LENGTH = 255

@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.ConflictException
+import pl.justdoneit.shared.EmailNormalizer
 import pl.justdoneit.shared.InputValidation
 import pl.justdoneit.shared.PageRequestFactory
 import pl.justdoneit.shared.PageResponse
@@ -16,6 +17,7 @@ import pl.justdoneit.shared.ResourceNotFoundException
 import pl.justdoneit.shared.SqlLikeUtils
 import pl.justdoneit.shared.UserRole
 import pl.justdoneit.shared.UserSessionInvalidator
+import pl.justdoneit.shared.UsernameNormalizer
 import pl.justdoneit.shared.ValidationException
 import pl.justdoneit.shared.toPageResponse
 import java.time.Clock
@@ -26,6 +28,8 @@ import java.util.UUID
 class UserService(
     private val userRepository: UserRepository,
     private val passwordEncoder: PasswordEncoder,
+    private val usernameNormalizer: UsernameNormalizer,
+    private val emailNormalizer: EmailNormalizer,
     private val phoneNumberNormalizer: PhoneNumberNormalizer,
     private val temporaryPasswordGenerator: TemporaryPasswordGenerator,
     private val userSessionInvalidator: UserSessionInvalidator,
@@ -91,10 +95,9 @@ class UserService(
 
     fun createUser(request: CreateUserRequest): CreateUserResponse {
         val errors = mutableMapOf<String, String>()
-        val normalizedPhone = phoneNumberNormalizer.normalizeOrNull(request.phone)
-        if (normalizedPhone == null) {
-            errors["phone"] = "Invalid phone number format"
-        }
+        val normalizedUsername = validateUsername(request.username, errors)
+        val normalizedEmail = parseOptionalEmail(request.email, errors)
+        val normalizedPhone = parseOptionalPhone(request.phone, errors)
         val cleanFullName = InputValidation.validateRequiredText("fullName", request.fullName, "Full name", errors)
         val cleanSpecialization = InputValidation.validateRequiredText("specialization", request.specialization, "Specialization", errors)
         val providedPassword = request.password
@@ -111,14 +114,22 @@ class UserService(
 
         val saved = checkNotNull(
             transactionTemplate.execute {
-                val phone = checkNotNull(normalizedPhone)
-                if (userRepository.existsByPhone(phone)) {
+                val username = checkNotNull(normalizedUsername)
+                if (userRepository.existsByUsername(username)) {
+                    throw usernameAlreadyExistsException()
+                }
+                if (normalizedEmail != null && userRepository.existsByEmail(normalizedEmail)) {
+                    throw emailAlreadyExistsException()
+                }
+                if (normalizedPhone != null && userRepository.existsByPhone(normalizedPhone)) {
                     throw phoneAlreadyExistsException()
                 }
-                saveUserOrTranslatePhoneConflict(
+                saveUserOrTranslateUniqueConflict(
                     UserEntity(
+                        username = username,
                         fullName = checkNotNull(cleanFullName),
-                        phone = phone,
+                        email = normalizedEmail,
+                        phone = normalizedPhone,
                         specialization = checkNotNull(cleanSpecialization),
                         role = request.role,
                         passwordHash = encodedPassword,
@@ -143,12 +154,26 @@ class UserService(
         guardSelfModification(actorId, user, request)
         val patch = parseAndValidatePatch(request)
 
-        if (patch.phone != null && patch.phone != user.phone && userRepository.existsByPhoneAndIdNot(patch.phone, user.id)) {
+        if (patch.username != null && patch.username != user.username &&
+            userRepository.existsByUsernameAndIdNot(patch.username, user.id)
+        ) {
+            throw usernameAlreadyExistsException()
+        }
+        if (patch.email != null && patch.email != user.email &&
+            userRepository.existsByEmailAndIdNot(patch.email, user.id)
+        ) {
+            throw emailAlreadyExistsException()
+        }
+        if (patch.phone != null && patch.phone != user.phone &&
+            userRepository.existsByPhoneAndIdNot(patch.phone, user.id)
+        ) {
             throw phoneAlreadyExistsException()
         }
 
         val wasActive = user.isActive
         val previousRole = user.role
+        val previousEmail = user.email
+        val previousPhone = user.phone
         val changed = applyPatch(user, patch)
         if (!changed) {
             return user.toProfileResponse()
@@ -159,8 +184,9 @@ class UserService(
             user.tokenVersion += 1L
         }
         user.updatedAt = now
-        val saved = saveUserOrTranslatePhoneConflict(user)
-        syncSessionState(saved, wasActive, previousRole, now)
+        val saved = saveUserOrTranslateUniqueConflict(user)
+        val contactsChanged = previousEmail != saved.email || previousPhone != saved.phone
+        syncSessionState(saved, wasActive, previousRole, contactsChanged, now)
 
         return saved.toProfileResponse()
     }
@@ -222,21 +248,74 @@ class UserService(
         }
     }
 
+    private fun validateUsername(raw: String, errors: MutableMap<String, String>): String? {
+        val normalized = usernameNormalizer.normalizeOrNull(raw)
+        if (normalized == null) {
+            errors["username"] = UsernameNormalizer.INVALID_MESSAGE
+        }
+        return normalized
+    }
+
+    private fun validateEmail(raw: String, errors: MutableMap<String, String>): String? {
+        val normalized = emailNormalizer.normalizeOrNull(raw)
+        if (normalized == null) {
+            errors["email"] = EmailNormalizer.INVALID_MESSAGE
+        }
+        return normalized
+    }
+
+    private fun validatePhone(raw: String, errors: MutableMap<String, String>): String? {
+        val normalized = phoneNumberNormalizer.normalizeOrNull(raw)
+        if (normalized == null) {
+            errors["phone"] = PhoneNumberNormalizer.INVALID_MESSAGE
+        }
+        return normalized
+    }
+
+    private fun parseOptionalEmail(raw: String?, errors: MutableMap<String, String>): String? {
+        if (raw == null || raw.isBlank()) return null
+        return validateEmail(raw, errors)
+    }
+
+    private fun parseOptionalPhone(raw: String?, errors: MutableMap<String, String>): String? {
+        if (raw == null || raw.isBlank()) return null
+        return validatePhone(raw, errors)
+    }
+
     private fun parseAndValidatePatch(request: UpdateUserRequest): ValidatedPatch {
         val errors = mutableMapOf<String, String>()
+        val username = request.username?.let { validateUsername(it, errors) }
         val fullName = request.fullName?.let { InputValidation.validateRequiredText("fullName", it, "Full name", errors) }
         val specialization = request.specialization?.let { InputValidation.validateRequiredText("specialization", it, "Specialization", errors) }
-        val phone = request.phone?.let { raw ->
-            val normalized = phoneNumberNormalizer.normalizeOrNull(raw)
-            if (normalized == null) errors["phone"] = "Invalid phone number format"
-            normalized
+
+        if (request.clearEmail && request.email != null) {
+            errors["email"] = "Cannot set email and clearEmail simultaneously"
         }
+        val email = if (!request.clearEmail) {
+            request.email?.let { validateEmail(it, errors) }
+        } else {
+            null
+        }
+
+        if (request.clearPhone && request.phone != null) {
+            errors["phone"] = "Cannot set phone and clearPhone simultaneously"
+        }
+        val phone = if (!request.clearPhone) {
+            request.phone?.let { validatePhone(it, errors) }
+        } else {
+            null
+        }
+
         if (errors.isNotEmpty()) {
             throw ValidationException(errors)
         }
         return ValidatedPatch(
+            username = username,
             fullName = fullName,
+            email = email,
+            clearEmail = request.clearEmail,
             phone = phone,
+            clearPhone = request.clearPhone,
             specialization = specialization,
             role = request.role,
             isActive = request.isActive
@@ -245,11 +324,25 @@ class UserService(
 
     private fun applyPatch(user: UserEntity, patch: ValidatedPatch): Boolean {
         var changed = false
+        if (patch.username != null && patch.username != user.username) {
+            user.username = patch.username
+            changed = true
+        }
         if (patch.fullName != null && patch.fullName != user.fullName) {
             user.fullName = patch.fullName
             changed = true
         }
-        if (patch.phone != null && patch.phone != user.phone) {
+        if (patch.clearEmail && user.email != null) {
+            user.email = null
+            changed = true
+        } else if (patch.email != null && patch.email != user.email) {
+            user.email = patch.email
+            changed = true
+        }
+        if (patch.clearPhone && user.phone != null) {
+            user.phone = null
+            changed = true
+        } else if (patch.phone != null && patch.phone != user.phone) {
             user.phone = patch.phone
             changed = true
         }
@@ -268,22 +361,46 @@ class UserService(
         return changed
     }
 
-    private fun syncSessionState(saved: UserEntity, wasActive: Boolean, previousRole: UserRole, now: Instant) {
+    private fun syncSessionState(
+        saved: UserEntity,
+        wasActive: Boolean,
+        previousRole: UserRole,
+        contactsChanged: Boolean,
+        now: Instant
+    ) {
         if ((wasActive && !saved.isActive) || previousRole != saved.role) {
             userSessionInvalidator.invalidateUserSessions(saved.id, now)
-        } else if (wasActive != saved.isActive) {
-            userSessionInvalidator.evictAuthStateCache(saved.id)
+        } else {
+            if (contactsChanged) {
+                userSessionInvalidator.revokePasswordResetTokens(saved.id, now)
+            }
+            if (wasActive != saved.isActive) {
+                userSessionInvalidator.evictAuthStateCache(saved.id)
+            }
         }
     }
 
-    private fun saveUserOrTranslatePhoneConflict(user: UserEntity): UserEntity = try {
+    private fun saveUserOrTranslateUniqueConflict(user: UserEntity): UserEntity = try {
         userRepository.saveAndFlush(user)
     } catch (ex: DataIntegrityViolationException) {
-        if (ex.mostSpecificCause.message?.contains(UNIQUE_PHONE_CONSTRAINT, ignoreCase = true) == true) {
-            throw phoneAlreadyExistsException()
+        val message = ex.mostSpecificCause.message.orEmpty()
+        when {
+            message.contains(UNIQUE_USERNAME_CONSTRAINT, ignoreCase = true) -> throw usernameAlreadyExistsException()
+            message.contains(UNIQUE_EMAIL_CONSTRAINT, ignoreCase = true) -> throw emailAlreadyExistsException()
+            message.contains(UNIQUE_PHONE_CONSTRAINT, ignoreCase = true) -> throw phoneAlreadyExistsException()
+            else -> throw ex
         }
-        throw ex
     }
+
+    private fun usernameAlreadyExistsException(): ConflictException = ConflictException(
+        code = UserErrorCodes.USERNAME_ALREADY_EXISTS,
+        message = "A user with this username already exists"
+    )
+
+    private fun emailAlreadyExistsException(): ConflictException = ConflictException(
+        code = UserErrorCodes.EMAIL_ALREADY_EXISTS,
+        message = "A user with this email address already exists"
+    )
 
     private fun phoneAlreadyExistsException(): ConflictException = ConflictException(
         code = UserErrorCodes.PHONE_ALREADY_EXISTS,
@@ -291,16 +408,22 @@ class UserService(
     )
 
     private data class ValidatedPatch(
+        val username: String?,
         val fullName: String?,
+        val email: String?,
+        val clearEmail: Boolean,
         val phone: String?,
+        val clearPhone: Boolean,
         val specialization: String?,
         val role: UserRole?,
         val isActive: Boolean?
     )
 
     companion object {
+        private const val UNIQUE_USERNAME_CONSTRAINT = "uq_users_username"
+        private const val UNIQUE_EMAIL_CONSTRAINT = "uq_users_email"
         private const val UNIQUE_PHONE_CONSTRAINT = "uq_users_phone"
         private val DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "createdAt")
-        private val ALLOWED_SORT_FIELDS = setOf("createdAt", "fullName", "role", "isActive")
+        private val ALLOWED_SORT_FIELDS = setOf("createdAt", "username", "fullName", "role", "isActive")
     }
 }

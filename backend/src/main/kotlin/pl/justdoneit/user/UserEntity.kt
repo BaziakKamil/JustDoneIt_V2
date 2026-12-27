@@ -15,11 +15,17 @@ import java.util.UUID
 class UserEntity(
     id: UUID = UUID.randomUUID(),
 
+    @Column(name = "username", nullable = false, unique = true, length = 64)
+    var username: String,
+
     @Column(name = "full_name", nullable = false, length = 255)
     var fullName: String,
 
-    @Column(name = "phone", nullable = false, unique = true, length = 32)
-    var phone: String,
+    @Column(name = "email", nullable = true, length = 255)
+    var email: String? = null,
+
+    @Column(name = "phone", nullable = true, length = 32)
+    var phone: String? = null,
 
     @Column(name = "specialization", nullable = false, length = 255)
     var specialization: String,

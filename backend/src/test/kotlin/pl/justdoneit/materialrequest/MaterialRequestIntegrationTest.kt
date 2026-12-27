@@ -106,19 +106,19 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
         val now = clock.instant()
 
         admin = userRepository.save(
-            UserEntity(fullName = "Szef", phone = "+48500400001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "admin_mr", fullName = "Szef", phone = "+48500400001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
         )
         supervisorA = userRepository.save(
-            UserEntity(fullName = "Brygadzista A", phone = "+48500400002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_a_mr", fullName = "Brygadzista A", phone = "+48500400002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         supervisorB = userRepository.save(
-            UserEntity(fullName = "Brygadzista B", phone = "+48500400003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_b_mr", fullName = "Brygadzista B", phone = "+48500400003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         workerA = userRepository.save(
-            UserEntity(fullName = "Pracownik A", phone = "+48500400004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_a_mr", fullName = "Pracownik A", phone = "+48500400004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         workerB = userRepository.save(
-            UserEntity(fullName = "Pracownik B", phone = "+48500400005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_b_mr", fullName = "Pracownik B", phone = "+48500400005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
     }
 
@@ -127,8 +127,8 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
         val (project, stage) = saveProjectWithMainStage("Kitchen Renovation", supervisorA.id, ProjectStatus.IN_PROGRESS)
         assignWorker(stage.id, workerA.id)
 
-        val workerAToken = login(workerA.phone)
-        val adminToken = login(admin.phone)
+        val workerAToken = login(workerA.username)
+        val adminToken = login(admin.username)
         val key = "mr-create-001"
         val payload = CreateMaterialRequestRequest(
             itemName = "  Worki na gruz  ",
@@ -243,7 +243,7 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
         val (project, stage) = saveProjectWithMainStage("Revocation & Expiry", supervisorA.id, ProjectStatus.IN_PROGRESS)
         assignWorker(stage.id, workerA.id)
 
-        val workerAToken = login(workerA.phone)
+        val workerAToken = login(workerA.username)
         val key = "mr-revoke-001"
         val payload = CreateMaterialRequestRequest(itemName = "Gips szpachlowy")
 
@@ -293,7 +293,7 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
             )
         )
 
-        val supervisorAToken = login(supervisorA.phone)
+        val supervisorAToken = login(supervisorA.username)
         val notificationsBefore = notificationRepository.count()
         mockMvc.post("/api/v1/projects/${project.id}/material-requests") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
@@ -313,7 +313,7 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
         val (project, stage) = saveProjectWithMainStage("Concurrent Materials", supervisorA.id, ProjectStatus.IN_PROGRESS)
         assignWorker(stage.id, workerA.id)
 
-        val workerAToken = login(workerA.phone)
+        val workerAToken = login(workerA.username)
         val key = "concurrent-mr-key"
         val bodyJson = objectMapper.writeValueAsString(CreateMaterialRequestRequest(itemName = "Klej C2TE", quantityNote = "5 workow"))
 
@@ -353,8 +353,8 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
         val (project, stage) = saveProjectWithMainStage("Tile Work", supervisorA.id, ProjectStatus.IN_PROGRESS)
         assignWorker(stage.id, workerA.id)
 
-        val workerAToken = login(workerA.phone)
-        val supervisorAToken = login(supervisorA.phone)
+        val workerAToken = login(workerA.username)
+        val supervisorAToken = login(supervisorA.username)
 
         val createdBody = mockMvc.post("/api/v1/projects/${project.id}/material-requests") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
@@ -429,11 +429,11 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
         val (closedProject, _) = saveProjectWithMainStage("Closed Job", supervisorA.id, ProjectStatus.CLOSED)
         assignWorker(privateStage.id, workerA.id)
 
-        val adminToken = login(admin.phone)
-        val supervisorAToken = login(supervisorA.phone)
-        val supervisorBToken = login(supervisorB.phone)
-        val workerAToken = login(workerA.phone)
-        val workerBToken = login(workerB.phone)
+        val adminToken = login(admin.username)
+        val supervisorAToken = login(supervisorA.username)
+        val supervisorBToken = login(supervisorB.username)
+        val workerAToken = login(workerA.username)
+        val workerBToken = login(workerB.username)
 
         // Create two requests on privateProject (one OPEN, one RESOLVED)
         val req1Body = mockMvc.post("/api/v1/projects/${privateProject.id}/material-requests") {
@@ -606,10 +606,10 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
         return project to stage
     }
 
-    private fun login(phone: String): String {
+    private fun login(username: String): String {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = phone, password = PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = PASSWORD))
         }.andExpect {
             status { isOk() }
         }.andReturn()

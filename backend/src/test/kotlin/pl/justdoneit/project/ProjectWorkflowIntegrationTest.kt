@@ -88,19 +88,19 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
         val now = clock.instant()
 
         admin = userRepository.save(
-            UserEntity(fullName = "Szef", phone = "+48500300001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "admin_pw", fullName = "Szef", phone = "+48500300001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
         )
         supervisorA = userRepository.save(
-            UserEntity(fullName = "Brygadzista A", phone = "+48500300002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_a_pw", fullName = "Brygadzista A", phone = "+48500300002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         supervisorB = userRepository.save(
-            UserEntity(fullName = "Brygadzista B", phone = "+48500300003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_b_pw", fullName = "Brygadzista B", phone = "+48500300003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         workerA = userRepository.save(
-            UserEntity(fullName = "Pracownik A", phone = "+48500300004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_a_pw", fullName = "Pracownik A", phone = "+48500300004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         workerB = userRepository.save(
-            UserEntity(fullName = "Pracownik B", phone = "+48500300005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_b_pw", fullName = "Pracownik B", phone = "+48500300005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
     }
 
@@ -109,8 +109,8 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
         val (project, stage) = saveProjectWithMainStage("Bathroom Remodel", supervisorA.id, ProjectStatus.PLANNED)
         assignWorker(stage.id, workerA.id)
 
-        val workerAToken = login(workerA.phone)
-        val workerBToken = login(workerB.phone)
+        val workerAToken = login(workerA.username)
+        val workerBToken = login(workerB.username)
 
         // Unassigned worker on private project -> 404 (BOLA)
         mockMvc.post("/api/v1/projects/${project.id}/stages/${stage.id}/start") {
@@ -151,9 +151,9 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
         val (delayedProject, delayedStage) = saveProjectWithMainStage("Delayed Job", supervisorA.id, ProjectStatus.DELAYED)
         val (completedProject, completedStage) = saveProjectWithMainStage("Done Job", supervisorA.id, ProjectStatus.COMPLETED)
 
-        val workerAToken = login(workerA.phone)
-        val supervisorAToken = login(supervisorA.phone)
-        val adminToken = login(admin.phone)
+        val workerAToken = login(workerA.username)
+        val supervisorAToken = login(supervisorA.username)
+        val adminToken = login(admin.username)
 
         // Unassigned worker on POOL project -> 403
         mockMvc.post("/api/v1/projects/${poolProject.id}/stages/${poolStage.id}/start") {
@@ -195,7 +195,7 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
         assignWorker(stage1.id, workerA.id)
         assignWorker(stage2.id, workerA.id)
 
-        val workerAToken = login(workerA.phone)
+        val workerAToken = login(workerA.username)
 
         // Completing PENDING stage -> 409 INVALID_STAGE_TRANSITION
         mockMvc.post("/api/v1/projects/${project.id}/stages/${stage1.id}/complete") {
@@ -248,7 +248,7 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
             header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
         }.andExpect { status { isForbidden() } }
 
-        val workerBToken = login(workerB.phone)
+        val workerBToken = login(workerB.username)
         mockMvc.post("/api/v1/projects/${project.id}/stages/${stage1.id}/complete") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $workerBToken")
         }.andExpect { status { isNotFound() } }
@@ -294,9 +294,9 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
         )
         assignWorker(singleStage.id, workerA.id)
 
-        val supervisorAToken = login(supervisorA.phone)
-        val supervisorBToken = login(supervisorB.phone)
-        val workerAToken = login(workerA.phone)
+        val supervisorAToken = login(supervisorA.username)
+        val supervisorBToken = login(supervisorB.username)
+        val workerAToken = login(workerA.username)
 
         // WORKER cannot change project status -> 403; unassigned SUPERVISOR B gets 404 on private project
         mockMvc.patch("/api/v1/projects/${singleProject.id}/status") {
@@ -435,9 +435,9 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
         val (project, stage) = saveProjectWithMainStage("Closing Job", supervisorA.id, ProjectStatus.IN_PROGRESS)
         assignWorker(stage.id, workerA.id)
 
-        val adminToken = login(admin.phone)
-        val supervisorAToken = login(supervisorA.phone)
-        val workerAToken = login(workerA.phone)
+        val adminToken = login(admin.username)
+        val supervisorAToken = login(supervisorA.username)
+        val workerAToken = login(workerA.username)
 
         // Missing or blank closureReason -> 400 CLOSURE_REASON_REQUIRED
         mockMvc.patch("/api/v1/projects/${project.id}/status") {
@@ -545,8 +545,8 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
         assignWorker(privateStage.id, workerB.id)
         val (closedProject, _) = saveProjectWithMainStage("Closed Supervised", supervisorA.id, ProjectStatus.CLOSED)
 
-        val adminToken = login(admin.phone)
-        val supervisorAToken = login(supervisorA.phone)
+        val adminToken = login(admin.username)
+        val supervisorAToken = login(supervisorA.username)
 
         // Before demotion, supervisorA sees both projects
         mockMvc.get("/api/v1/projects/${privateProject.id}") {
@@ -565,7 +565,7 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
             header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorAToken")
         }.andExpect { status { isUnauthorized() } }
 
-        val demotedWorkerToken = login(supervisorA.phone)
+        val demotedWorkerToken = login(supervisorA.username)
         mockMvc.get("/api/v1/projects/${privateProject.id}") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $demotedWorkerToken")
         }.andExpect { status { isNotFound() } }
@@ -630,10 +630,10 @@ class ProjectWorkflowIntegrationTest : IntegrationTestBase() {
         return project to stage
     }
 
-    private fun login(phone: String): String {
+    private fun login(username: String): String {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = phone, password = PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = PASSWORD))
         }.andExpect {
             status { isOk() }
         }.andReturn()

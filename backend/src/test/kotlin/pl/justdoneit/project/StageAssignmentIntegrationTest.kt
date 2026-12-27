@@ -89,29 +89,29 @@ class StageAssignmentIntegrationTest : IntegrationTestBase() {
         val now = clock.instant()
 
         admin = userRepository.save(
-            UserEntity(fullName = "Szef", phone = "+48500200001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "admin_sa", fullName = "Szef", phone = "+48500200001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
         )
         supervisorA = userRepository.save(
-            UserEntity(fullName = "Brygadzista A", phone = "+48500200002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_a_sa", fullName = "Brygadzista A", phone = "+48500200002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         supervisorB = userRepository.save(
-            UserEntity(fullName = "Brygadzista B", phone = "+48500200003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_b_sa", fullName = "Brygadzista B", phone = "+48500200003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         workerA = userRepository.save(
-            UserEntity(fullName = "Pracownik A", phone = "+48500200004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_a_sa", fullName = "Pracownik A", phone = "+48500200004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         workerB = userRepository.save(
-            UserEntity(fullName = "Pracownik B", phone = "+48500200005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "worker_b_sa", fullName = "Pracownik B", phone = "+48500200005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         inactiveWorker = userRepository.save(
-            UserEntity(fullName = "Nieaktywny", phone = "+48500200006", specialization = "malarz", role = UserRole.WORKER, passwordHash = encoded, isActive = false, createdAt = now)
+            UserEntity(username = "inactive_sa", fullName = "Nieaktywny", phone = "+48500200006", specialization = "malarz", role = UserRole.WORKER, passwordHash = encoded, isActive = false, createdAt = now)
         )
     }
 
     @Test
     fun `claim is idempotent for same worker and removes project from POOL`() {
         val (project, stage) = saveProjectWithMainStage("Pool Job", supervisorA.id, ProjectStatus.PLANNED)
-        val workerAToken = login(workerA.phone)
+        val workerAToken = login(workerA.username)
 
         val firstBody = mockMvc.post("/api/v1/projects/${project.id}/stages/${stage.id}/claim") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
@@ -148,8 +148,8 @@ class StageAssignmentIntegrationTest : IntegrationTestBase() {
     @Test
     fun `concurrent claim race between two WORKERs lets exactly one win`() {
         val (project, stage) = saveProjectWithMainStage("Worker Race Job", supervisorA.id, ProjectStatus.PLANNED)
-        val workerAToken = login(workerA.phone)
-        val workerBToken = login(workerB.phone)
+        val workerAToken = login(workerA.username)
+        val workerBToken = login(workerB.username)
 
         val statuses = runConcurrentClaims(project.id, stage.id, workerAToken, workerBToken)
         assertEquals(200, statuses[0])
@@ -163,8 +163,8 @@ class StageAssignmentIntegrationTest : IntegrationTestBase() {
     @Test
     fun `concurrent claim race between two always-visible callers deterministically returns 200 and 409`() {
         val (project, stage) = saveProjectWithMainStage("Deterministic Race Job", supervisorA.id, ProjectStatus.PLANNED)
-        val adminToken = login(admin.phone)
-        val supervisorAToken = login(supervisorA.phone)
+        val adminToken = login(admin.username)
+        val supervisorAToken = login(supervisorA.username)
 
         val statuses = runConcurrentClaims(project.id, stage.id, adminToken, supervisorAToken)
         assertEquals(listOf(200, 409), statuses)
@@ -186,8 +186,8 @@ class StageAssignmentIntegrationTest : IntegrationTestBase() {
             StageEntity(projectId = activeProject.id, title = "Stage 3", status = StageStatus.COMPLETED, sortOrder = 3)
         )
 
-        val adminToken = login(admin.phone)
-        val workerAToken = login(workerA.phone)
+        val adminToken = login(admin.username)
+        val workerAToken = login(workerA.username)
 
         mockMvc.post("/api/v1/projects/${delayedProject.id}/stages/${delayedStage.id}/claim") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
@@ -269,10 +269,10 @@ class StageAssignmentIntegrationTest : IntegrationTestBase() {
         val (project, stage) = saveProjectWithMainStage("Multi Crew Job", supervisorA.id, ProjectStatus.IN_PROGRESS)
         val (closedProject, closedStage) = saveProjectWithMainStage("Closed Crew Job", supervisorA.id, ProjectStatus.CLOSED)
 
-        val adminToken = login(admin.phone)
-        val supervisorAToken = login(supervisorA.phone)
-        val supervisorBToken = login(supervisorB.phone)
-        val workerAToken = login(workerA.phone)
+        val adminToken = login(admin.username)
+        val supervisorAToken = login(supervisorA.username)
+        val supervisorBToken = login(supervisorB.username)
+        val workerAToken = login(workerA.username)
 
         // Empty userIds & non-existent / inactive userId -> 400 VALIDATION_ERROR
         mockMvc.post("/api/v1/projects/${project.id}/stages/${stage.id}/assignments") {
@@ -396,10 +396,10 @@ class StageAssignmentIntegrationTest : IntegrationTestBase() {
         val (projectB, stageB) = saveProjectWithMainStage("Project B", supervisorB.id, ProjectStatus.IN_PROGRESS)
         val (delayedB, delayedStageB) = saveProjectWithMainStage("Delayed B", supervisorB.id, ProjectStatus.DELAYED)
 
-        val adminToken = login(admin.phone)
-        val supervisorAToken = login(supervisorA.phone)
-        val supervisorBToken = login(supervisorB.phone)
-        val workerAToken = login(workerA.phone)
+        val adminToken = login(admin.username)
+        val supervisorAToken = login(supervisorA.username)
+        val supervisorBToken = login(supervisorB.username)
+        val workerAToken = login(workerA.username)
 
         // Make projectA private (assigned to workerB)
         mockMvc.post("/api/v1/projects/${projectA.id}/stages/${stageA.id}/assignments") {
@@ -469,7 +469,7 @@ class StageAssignmentIntegrationTest : IntegrationTestBase() {
             content = objectMapper.writeValueAsString(UpdateProjectRequest(title = "Demoted"))
         }.andExpect { status { isUnauthorized() } }
 
-        val demotedToken = login(supervisorA.phone)
+        val demotedToken = login(supervisorA.username)
         mockMvc.patch("/api/v1/projects/${projectA.id}") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $demotedToken")
             contentType = MediaType.APPLICATION_JSON
@@ -549,10 +549,10 @@ class StageAssignmentIntegrationTest : IntegrationTestBase() {
         return project to stage
     }
 
-    private fun login(phone: String): String {
+    private fun login(username: String): String {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = phone, password = PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = PASSWORD))
         }.andExpect {
             status { isOk() }
         }.andReturn()

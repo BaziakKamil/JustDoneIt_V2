@@ -9,8 +9,10 @@ import java.util.UUID
 
 data class UserProfileResponse(
     val id: UUID,
+    val username: String,
     val fullName: String,
-    val phone: String,
+    val email: String?,
+    val phone: String?,
     val specialization: String,
     val role: UserRole,
     val mustChangePassword: Boolean,
@@ -18,13 +20,19 @@ data class UserProfileResponse(
 )
 
 data class CreateUserRequest(
+    @field:NotBlank(message = "Username is required")
+    @field:Size(max = 64, message = "Username is too long")
+    val username: String,
+
     @field:NotBlank(message = "Full name is required")
     @field:Size(max = 255, message = "Full name is too long")
     val fullName: String,
 
-    @field:NotBlank(message = "Phone number is required")
+    @field:Size(max = 255, message = "Email is too long")
+    val email: String? = null,
+
     @field:Size(max = 32, message = "Phone number is too long")
-    val phone: String,
+    val phone: String? = null,
 
     @field:NotBlank(message = "Specialization is required")
     @field:Size(max = 255, message = "Specialization is too long")
@@ -50,11 +58,21 @@ data class CreateUserResponse(
 )
 
 data class UpdateUserRequest(
+    @field:Size(max = 64, message = "Username is too long")
+    val username: String? = null,
+
     @field:Size(max = 255, message = "Full name is too long")
     val fullName: String? = null,
 
+    @field:Size(max = 255, message = "Email is too long")
+    val email: String? = null,
+
+    val clearEmail: Boolean = false,
+
     @field:Size(max = 32, message = "Phone number is too long")
     val phone: String? = null,
+
+    val clearPhone: Boolean = false,
 
     @field:Size(max = 255, message = "Specialization is too long")
     val specialization: String? = null,
@@ -71,7 +89,9 @@ data class ResetPasswordResponse(
 
 fun UserEntity.toProfileResponse(): UserProfileResponse = UserProfileResponse(
     id = id,
+    username = username,
     fullName = fullName,
+    email = email,
     phone = phone,
     specialization = specialization,
     role = role,

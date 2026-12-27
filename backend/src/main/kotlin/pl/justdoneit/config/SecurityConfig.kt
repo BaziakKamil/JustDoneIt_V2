@@ -128,6 +128,8 @@ class SecurityConfig(
         add(matcher(HttpMethod.POST, "/api/v1/auth/login"))
         add(matcher(HttpMethod.POST, "/api/v1/auth/refresh"))
         add(matcher(HttpMethod.POST, "/api/v1/auth/logout"))
+        add(matcher(HttpMethod.POST, "/api/v1/auth/forgot-password"))
+        add(matcher(HttpMethod.POST, "/api/v1/auth/reset-password/confirm"))
         add(matcher(HttpMethod.GET, "/actuator/health"))
         add(matcher(HttpMethod.GET, "/actuator/health/liveness"))
         add(matcher(HttpMethod.GET, "/actuator/health/readiness"))

@@ -5,7 +5,7 @@ Construction and renovation company management application for field and office 
 ## Architecture & Tech Stack
 
 - **Backend (`backend/`)** — source of truth, business rules, security, and REST API (`/api/v1`):
-  - Kotlin, JDK `25`, Spring Boot, PostgreSQL `17`, Flyway (`V1`–`V4`), springdoc-openapi, Testcontainers (exact versions in [backend/gradle/libs.versions.toml](backend/gradle/libs.versions.toml))
+  - Kotlin, JDK `25`, Spring Boot, PostgreSQL `17`, Flyway (`V1`–`V5`), springdoc-openapi, Testcontainers (exact versions in [backend/gradle/libs.versions.toml](backend/gradle/libs.versions.toml))
   - Gradle `9.9.3` (Kotlin DSL)
 - **KMP + Compose Multiplatform Clients (`clients/`)** *(in progress — Sprint 4)*:
   - Exact versions managed in [clients/gradle/libs.versions.toml](clients/gradle/libs.versions.toml) (Kotlin Multiplatform, AGP, Compose Multiplatform, Ktor, Koin, Gradle `9.9.3`)
@@ -14,13 +14,13 @@ Construction and renovation company management application for field and office 
   - `clients/iosApp/` — iOS entry point (`pl.kamilbaziak.justdoneit.JustDoneIt`, native `Keychain` via `actual`)
   - `clients/webApp/` — Web entry point (`wasmJs` + `js` targets via `webMain`)
 
-> **Current status:** Backend Sprints 1–3 (`BE-01`–`BE-10`: auth, users, projects, stages, pool/assignments, workflow, material requests, attachments, comments, and notifications) are implemented and verified (100/100 tests). In Sprint 4, `KMP-01` (shared KMP foundation, models, Ktor client, RFC 9457 error handling, `TokenStorage` `expect`/`actual`, and `commonTest`) is complete; `KMP-02` (auth session and token refresh) is next.
+> **Current status:** Backend (`BE-01`–`BE-11`: `username`-based auth, self-service password recovery, users with optional `email`/`phone`, projects, stages, pool/assignments, workflow, material requests, attachments, comments, and notifications) is implemented and verified. In Sprint 4, `KMP-01` (shared KMP foundation, models, Ktor client, RFC 9457 error handling, `TokenStorage` `expect`/`actual`, and `commonTest`) is complete; `KMP-02` (auth session and token refresh) is next.
 
 ## Repository Structure
 
 ```text
 .
-├── backend/              # Spring Boot (Kotlin), REST API /api/v1, Flyway migrations V1-V4, integration tests
+├── backend/              # Spring Boot (Kotlin), REST API /api/v1, Flyway migrations V1-V5, integration tests
 ├── clients/              # Independent Gradle project for KMP + Compose Multiplatform clients
 │   ├── shared/           # Shared KMP module (models, networking, domain state, shared Compose UI)
 │   ├── androidApp/       # Android application shell

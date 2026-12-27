@@ -85,13 +85,13 @@ class SecurityHardeningIntegrationTest : IntegrationTestBase() {
         val now = clock.instant()
 
         admin = userRepository.save(
-            UserEntity(fullName = "Szef", phone = "+48500700001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "admin_sh", fullName = "Szef", phone = "+48500700001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
         )
         supervisorA = userRepository.save(
-            UserEntity(fullName = "Brygadzista A", phone = "+48500700002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_a_sh", fullName = "Brygadzista A", phone = "+48500700002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         supervisorB = userRepository.save(
-            UserEntity(fullName = "Brygadzista B", phone = "+48500700003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(username = "sup_b_sh", fullName = "Brygadzista B", phone = "+48500700003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
     }
 
@@ -125,7 +125,7 @@ class SecurityHardeningIntegrationTest : IntegrationTestBase() {
         mockMvc.get("/actuator/health/readiness").andExpect { status { isOk() } }
 
         // Valid login right after still succeeds (rate limiter was not triggered) and response includes baseline CSP
-        val token = login(admin.phone).accessToken
+        val token = login(admin.username).accessToken
         mockMvc.get("/api/v1/me") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $token")
         }.andExpect {
@@ -136,7 +136,7 @@ class SecurityHardeningIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `blocks SUPERVISOR from creating a project assigned to another supervisor and enforces DELAYED state machine`() {
-        val supervisorAToken = login(supervisorA.phone).accessToken
+        val supervisorAToken = login(supervisorA.username).accessToken
 
         // SUPERVISOR A cannot assign project to SUPERVISOR B -> 403 SUPERVISOR_CHANGE_FORBIDDEN
         mockMvc.post("/api/v1/projects") {
@@ -198,7 +198,7 @@ class SecurityHardeningIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `logout revokes entire refresh token family and IPv6 rate-limiter masks to slash-64`() {
-        val initial = login(admin.phone)
+        val initial = login(admin.username)
         val rotatedBody = mockMvc.post("/api/v1/auth/refresh") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(RefreshRequest(initial.refreshToken))
@@ -239,10 +239,10 @@ class SecurityHardeningIntegrationTest : IntegrationTestBase() {
         assertTrue(Files.exists(realFile))
     }
 
-    private fun login(phone: String): AuthTokenResponse {
+    private fun login(username: String): AuthTokenResponse {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(phone = phone, password = PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = PASSWORD))
         }.andExpect { status { isOk() } }.andReturn()
         return objectMapper.readValue(result.response.contentAsString, AuthTokenResponse::class.java)
     }

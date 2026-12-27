@@ -5,8 +5,8 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import pl.justdoneit.shared.PasswordPolicy
-import pl.justdoneit.shared.PhoneNumberNormalizer
 import pl.justdoneit.shared.UserSessionInvalidator
+import pl.justdoneit.shared.UsernameNormalizer
 import pl.justdoneit.user.UserRepository
 import pl.justdoneit.user.toProfileResponse
 import java.time.Clock
@@ -18,7 +18,7 @@ class AuthService(
     private val userRepository: UserRepository,
     private val refreshTokenRepository: RefreshTokenRepository,
     private val passwordEncoder: PasswordEncoder,
-    private val phoneNumberNormalizer: PhoneNumberNormalizer,
+    private val usernameNormalizer: UsernameNormalizer,
     private val jwtService: JwtService,
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val jwtProperties: JwtProperties,
@@ -31,29 +31,29 @@ class AuthService(
         checkNotNull(passwordEncoder.encode("justdoneit-timing-equalizer-placeholder"))
 
     fun login(request: LoginRequest, clientIp: String): AuthTokenResponse {
-        val normalizedPhone = phoneNumberNormalizer.normalizeOrNull(request.phone)
-        val isNormalizedPhone = normalizedPhone != null
-        val rateLimitPhoneKey = normalizedPhone ?: request.phone.trim().lowercase()
-        loginRateLimiter.acquireLoginPermit(clientIp, rateLimitPhoneKey, isNormalizedPhone)
+        val normalizedUsername = usernameNormalizer.normalizeOrNull(request.username)
+        val isNormalizedUsername = normalizedUsername != null
+        val rateLimitUsernameKey = normalizedUsername ?: request.username.trim().lowercase()
+        loginRateLimiter.acquireLoginPermit(clientIp, rateLimitUsernameKey, isNormalizedUsername)
 
         var permitSettled = false
         try {
-            val user = normalizedPhone?.let { userRepository.findByPhone(it) }
+            val user = normalizedUsername?.let { userRepository.findByUsername(it) }
 
             if (user == null || PasswordPolicy.exceedsBcryptByteLimit(request.password)) {
                 passwordEncoder.matches("timing-equalizer", dummyPasswordHash)
-                loginRateLimiter.recordLoginFailure(clientIp, rateLimitPhoneKey, isNormalizedPhone)
+                loginRateLimiter.recordLoginFailure(clientIp, rateLimitUsernameKey, isNormalizedUsername)
                 permitSettled = true
                 throw InvalidCredentialsException()
             }
 
             if (!passwordEncoder.matches(request.password, user.passwordHash) || !user.isActive) {
-                loginRateLimiter.recordLoginFailure(clientIp, rateLimitPhoneKey, isNormalizedPhone)
+                loginRateLimiter.recordLoginFailure(clientIp, rateLimitUsernameKey, isNormalizedUsername)
                 permitSettled = true
                 throw InvalidCredentialsException()
             }
 
-            loginRateLimiter.recordLoginSuccess(clientIp, rateLimitPhoneKey, isNormalizedPhone)
+            loginRateLimiter.recordLoginSuccess(clientIp, rateLimitUsernameKey, isNormalizedUsername)
             permitSettled = true
 
             val now = clock.instant()
@@ -77,7 +77,7 @@ class AuthService(
             )
         } finally {
             if (!permitSettled) {
-                loginRateLimiter.releaseLoginOnUnexpectedError(clientIp, rateLimitPhoneKey, isNormalizedPhone)
+                loginRateLimiter.releaseLoginOnUnexpectedError(clientIp, rateLimitUsernameKey, isNormalizedUsername)
             }
         }
     }
