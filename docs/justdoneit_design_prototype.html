@@ -1,0 +1,2375 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JustDoneIt v2 — Interaktywny Prototyp UI (Android · iOS · Web)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root { --background:#ECEAE3; --card:#FFFFFF; --border:#D6D3C9; --foreground:#16181D; --muted-foreground:#525760; --primary:#C8530A; --primary-foreground:#FFFFFF; }
+    /* App Design System Tokens (JustDoneIt Sun-Proof Light & Basalt Dark) */
+    .jdi-theme-light {
+      --jdi-bg: #F4F3EF;
+      --jdi-surface: #FFFFFF;
+      --jdi-surface-low: #F9F8F5;
+      --jdi-surface-container: #EAE7DF;
+      --jdi-surface-high: #E1DDD3;
+      --jdi-ink: #16181D;
+      --jdi-ink-2: #525760;
+      --jdi-ink-3: #6E737D;
+      --jdi-border: #DCD9D0;
+      --jdi-outline: #B8B3A6;
+      --jdi-primary: #C8530A;
+      --jdi-on-primary: #FFFFFF;
+      --jdi-primary-container: #FDECE0;
+      --jdi-on-primary-container: #7C2F04;
+      --jdi-secondary: #1E4E79;
+      --jdi-secondary-container: #E4EEF7;
+      --jdi-on-secondary-container: #102E4A;
+      --jdi-error: #B91C1C;
+      --jdi-on-error: #FFFFFF;
+      --jdi-error-container: #FDE8E8;
+      --jdi-on-error-container: #7F1D1D;
+      --jdi-sidebar: #1B1E23;
+      --jdi-sidebar-hover: #272B33;
+      --jdi-sidebar-active: #2E241C;
+      --jdi-sidebar-ink: #F4F3EF;
+      --jdi-sidebar-muted: #9CA3AF;
+
+      /* Status Tokens */
+      --st-planned-fg: #1E4E79; --st-planned-bg: #E4EEF7; --st-planned-bd: #BFD7EC;
+      --st-progress-fg: #0F6B5E; --st-progress-bg: #DEF4F0; --st-progress-bd: #A7E2D8;
+      --st-delayed-fg: #B91C1C; --st-delayed-bg: #FDE8E8; --st-delayed-bd: #F7BABA;
+      --st-completed-fg: #166534; --st-completed-bg: #E2F6EA; --st-completed-bd: #A8E0BE;
+      --st-closed-fg: #474D57; --st-closed-bg: #E6E4DD; --st-closed-bd: #C9C5B9;
+
+      /* Material Request Status */
+      --mr-open-fg: #C2410C; --mr-open-bg: #FFF1E6; --mr-open-bd: #F8C5A3;
+      --mr-prep-fg: #1D4ED8; --mr-prep-bg: #E8F0FE; --mr-prep-bd: #B8D0FB;
+      --mr-res-fg: #15803D; --mr-res-bg: #E2F6EA; --mr-res-bd: #A8E0BE;
+    }
+
+    .jdi-theme-dark {
+      --jdi-bg: #111317;
+      --jdi-surface: #1A1D23;
+      --jdi-surface-low: #16191F;
+      --jdi-surface-container: #232730;
+      --jdi-surface-high: #2B303B;
+      --jdi-ink: #F1F0EC;
+      --jdi-ink-2: #A5AAB4;
+      --jdi-ink-3: #7E8490;
+      --jdi-border: #2E333E;
+      --jdi-outline: #464C59;
+      --jdi-primary: #F07C2E;
+      --jdi-on-primary: #1C0D03;
+      --jdi-primary-container: #3D210E;
+      --jdi-on-primary-container: #FFD8BD;
+      --jdi-secondary: #7DB8E8;
+      --jdi-secondary-container: #183047;
+      --jdi-on-secondary-container: #CFE5FA;
+      --jdi-error: #F87171;
+      --jdi-on-error: #330909;
+      --jdi-error-container: #3D1616;
+      --jdi-on-error-container: #FECACA;
+      --jdi-sidebar: #0D0F12;
+      --jdi-sidebar-hover: #181B21;
+      --jdi-sidebar-active: #2B1A0E;
+      --jdi-sidebar-ink: #F1F0EC;
+      --jdi-sidebar-muted: #8B929E;
+
+      /* Status Tokens */
+      --st-planned-fg: #8CC4F2; --st-planned-bg: #162B40; --st-planned-bd: #264A6D;
+      --st-progress-fg: #52D6C0; --st-progress-bg: #112E2A; --st-progress-bd: #1E524A;
+      --st-delayed-fg: #FCA5A5; --st-delayed-bg: #3B1515; --st-delayed-bd: #6B2525;
+      --st-completed-fg: #6EE7A0; --st-completed-bg: #122E1E; --st-completed-bd: #205234;
+      --st-closed-fg: #B3B8C2; --st-closed-bg: #262A32; --st-closed-bd: #3E4452;
+
+      /* Material Request Status */
+      --mr-open-fg: #FDBA74; --mr-open-bg: #3B1E0D; --mr-open-bd: #6E3818;
+      --mr-prep-fg: #93C5FD; --mr-prep-bg: #172747; --mr-prep-bd: #28457D;
+      --mr-res-fg: #86EFAC; --mr-res-bg: #122E1E; --mr-res-bd: #205234;
+    }
+
+    .tnum { font-variant-numeric: tabular-nums; }
+
+    /* Custom subtle scrollbars inside simulated devices */
+    .jdi-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .jdi-scroll::-webkit-scrollbar-track { background: transparent; }
+    .jdi-scroll::-webkit-scrollbar-thumb { background: rgba(128,128,128,0.28); border-radius: 99px; }
+
+    /* Device Frame Styles */
+    .device-android {
+      width: 380px;
+      max-width: 100%;
+      height: 670px;
+      border-radius: 34px;
+      border: 7px solid #1E2025;
+      box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.35);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--jdi-bg);
+      color: var(--jdi-ink);
+    }
+
+    .device-ios {
+      width: 380px;
+      max-width: 100%;
+      height: 676px;
+      border-radius: 44px;
+      border: 8px solid #1C1C1E;
+      box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.38);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--jdi-bg);
+      color: var(--jdi-ink);
+    }
+
+    .device-web {
+      width: 100%;
+      min-height: 620px;
+      height: 660px;
+      max-height: 780px;
+      border-radius: 14px;
+      border: 1px solid var(--jdi-border);
+      box-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.22);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--jdi-bg);
+      color: var(--jdi-ink);
+    }
+
+    .jdi-btn-press:active { transform: scale(0.985); }
+    .jdi-focus:focus-visible { outline: 2px solid var(--jdi-primary); outline-offset: 2px; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] min-h-screen antialiased m-0 p-0">
+  <!-- Studio Header / Control Bar -->
+  <header class="sticky top-0 z-40 bg-[var(--card)] border-b border-[var(--border)] px-4 py-3">
+    <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand & Context -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background:#C8530A;color:#FFFFFF;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v2z"/>
+            <path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/>
+            <path d="M4 15v-3a6 6 0 0 1 6-6h0"/>
+            <path d="M14 6h0a6 6 0 0 1 6 6v3"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="font-semibold text-sm leading-tight truncate">JustDoneIt v2 — Prototyp Ekranów (Compose Multiplatform)</div>
+          <div class="text-xs text-[var(--muted-foreground)] truncate">Android M3 · iOS HIG · Web Panel Biurowy · 100% mapowalne na Compose</div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Platform Switcher -->
+        <div id="ctrl-platform" class="inline-flex rounded-lg p-0.5 border border-[var(--border)] bg-[var(--background)] text-xs font-medium"></div>
+
+        <!-- Role Switcher -->
+        <div id="ctrl-role" class="inline-flex rounded-lg p-0.5 border border-[var(--border)] bg-[var(--background)] text-xs font-medium"></div>
+
+        <!-- App Theme Switcher -->
+        <button id="btn-theme" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--card)] text-xs font-medium transition-colors cursor-pointer"></button>
+
+        <!-- Offline Simulator -->
+        <button id="btn-offline" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer"></button>
+
+        <!-- Auth Flow Preview -->
+        <button id="btn-auth-toggle" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--card)] text-xs font-medium transition-colors cursor-pointer"></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Stage -->
+  <main class="max-w-[1440px] mx-auto px-3 sm:px-5 py-5">
+    <!-- Quick Hint Strip -->
+    <div id="hint-strip" class="mb-4 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)]"></div>
+
+    <!-- Simulated Viewport Host -->
+    <div id="stage-host" class="w-full flex justify-center"></div>
+
+    <!-- Compose Multiplatform Mapping Footer -->
+    <section id="compose-notes" class="mt-5 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4"></section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // SVG ICON LIBRARY (Consistent 24x24 stroke icons — zero emoji!)
+    // =========================================================================
+    const ICONS = {
+      helmet: '<path d="M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v2z"/><path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><path d="M14 6a6 6 0 0 1 6 6v3"/>',
+      folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+      inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+      bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+      users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+      user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+      plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+      search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+      back: '<path d="m15 18-6-6 6-6"/>',
+      arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+      chevronRight: '<path d="m9 18 6-6-6-6"/>',
+      pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+      calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+      wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+      box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+      paperclip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+      pdf: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8"/><path d="M8 17h5"/>',
+      camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+      message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+      lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+      alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+      checkCircle: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+      check: '<polyline points="20 6 9 17 4 12"/>',
+      play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+      clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+      wifiOff: '<line x1="2" x2="22" y1="2" y2="22"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M3.27 6.96c4.29-4.05 11.17-4.05 15.46 0"/><path d="M12 20h.01"/>',
+      refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+      moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+      key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+      logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+      send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+      trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+      copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+      close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+      phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+      download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+      eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+      shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>',
+      smartphone: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
+      monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+      undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>'
+    };
+
+    function icon(name, size = 16, cls = '') {
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 ${cls}">${ICONS[name] || ''}</svg>`;
+    }
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // REALISTIC CONSTRUCTION DOMAIN STATE (Mapped 1:1 to /api/v1 models)
+    // =========================================================================
+    const CURRENT_USERS = {
+      ADMIN: { id: 'u1', fullName: 'Kamil Baziak', phone: '+48 601 200 100', specialization: 'Właściciel / Nadzór', role: 'ADMIN', isActive: true },
+      SUPERVISOR: { id: 'u2', fullName: 'Marek Kowalski', phone: '+48 602 340 510', specialization: 'Brygadzista wykończeń', role: 'SUPERVISOR', isActive: true },
+      WORKER: { id: 'u3', fullName: 'Tomasz Nowak', phone: '+48 609 412 880', specialization: 'Glazurnik / wykończenia', role: 'WORKER', isActive: true }
+    };
+
+    const state = {
+      platform: 'android', // 'android' | 'ios' | 'web'
+      role: 'ADMIN',       // 'ADMIN' | 'SUPERVISOR' | 'WORKER'
+      theme: 'light',      // 'light' | 'dark'
+      offline: false,
+      authScreen: null,    // null | 'login' | 'force-password'
+      loginRateLimitSec: 0,
+
+      // Navigation
+      tab: 'projects',     // 'projects' | 'pool' | 'notifications' | 'team' | 'profile'
+      projectFilter: 'ACTIVE', // 'ACTIVE' | 'POOL' | 'COMPLETED' | 'CLOSED'
+      searchQuery: '',
+      selectedProjectId: 'p1',
+      mobileDetailOpen: false,
+      detailTab: 'stage',  // 'stage' | 'materials' | 'attachments' | 'comments'
+
+      // Pending offline drafts (preserves form + Idempotency-Key on failure)
+      materialDraft: { itemName: '', quantityNote: '', idempotencyKey: null, error: null },
+      commentDraft: { content: '', idempotencyKey: null, error: null },
+      newToolText: '',
+
+      // Modals / Sheets
+      modal: null, // null | { type: 'create-project' | 'close-project' | 'complete-stage' | 'add-material' | 'create-user' | 'temp-password' | 'preview-attachment' | 'assign-worker', ... }
+      toast: null,
+
+      // Users (/api/v1/users)
+      users: [
+        { id: 'u1', fullName: 'Kamil Baziak', phone: '+48 601 200 100', specialization: 'Właściciel / Nadzór', role: 'ADMIN', isActive: true },
+        { id: 'u2', fullName: 'Marek Kowalski', phone: '+48 602 340 510', specialization: 'Brygadzista wykończeń', role: 'SUPERVISOR', isActive: true },
+        { id: 'u3', fullName: 'Tomasz Nowak', phone: '+48 609 412 880', specialization: 'Glazurnik / wykończenia', role: 'WORKER', isActive: true },
+        { id: 'u4', fullName: 'Piotr Zieliński', phone: '+48 511 720 334', specialization: 'Elektryk SEP', role: 'WORKER', isActive: true },
+        { id: 'u5', fullName: 'Łukasz Wójcik', phone: '+48 504 889 120', specialization: 'Hydraulik / biały montaż', role: 'WORKER', isActive: true },
+        { id: 'u6', fullName: 'Dawid Mazur', phone: '+48 660 112 009', specialization: 'Zabudowy GK / malowanie', role: 'WORKER', isActive: false }
+      ],
+
+      // Projects (/api/v1/projects)
+      projects: [
+        {
+          id: 'p1',
+          title: 'Remont łazienki głównej i hydroizolacja',
+          address: 'ul. Mokotowska 42/8, Warszawa',
+          description: 'Kucie starych płytek, wyrównanie podłoża, hydroizolacja folią w płynie (2 warstwy), gres 120×60 oraz montaż stelaża Geberit.',
+          status: 'IN_PROGRESS',
+          closureReason: null,
+          closedAt: null,
+          closedBy: null,
+          startDate: '2026-12-18',
+          plannedEndDate: '2027-01-05',
+          supervisorId: 'u2',
+          stage: {
+            id: 's1',
+            title: 'Etap główny — prace glazurnicze i hydraulika',
+            status: 'IN_PROGRESS',
+            startedAt: '2026-12-19 07:45',
+            completedAt: null,
+            completionSummary: null,
+            toolsToBring: ['Przecinarka do gresu 120 cm', 'Poziomica laserowa 360°', 'Mieszadło + 2 wiadra 20L', 'Paca zębata 10 mm'],
+            assignments: [
+              { userId: 'u3', source: 'ASSIGNED', startedAt: '2026-12-19' },
+              { userId: 'u5', source: 'ASSIGNED', startedAt: '2026-12-20' }
+            ]
+          },
+          materials: [
+            { id: 'm1', itemName: 'Klej elastyczny C2TE S1', quantityNote: '6 worków (25 kg) — kończy się na ścianie prysznica', status: 'OPEN', requestedById: 'u3', createdAt: 'Dziś, 09:15' },
+            { id: 'm2', itemName: 'Fuga epoksydowa jasnoszara', quantityNote: '2 wiaderka po 2 kg', status: 'PREPARED', requestedById: 'u3', createdAt: 'Wczoraj, 16:40' },
+            { id: 'm3', itemName: 'Taśma uszczelniająca narożna', quantityNote: '1 rolka 10 mb', status: 'RESOLVED', requestedById: 'u5', createdAt: '2026-12-21' }
+          ],
+          attachments: [
+            { id: 'a1', type: 'PLAN_PDF', fileName: 'rzut_lazienki_mokotowska_v3.pdf', size: '3.4 MB', uploadedById: 'u2', createdAt: '2026-12-18' },
+            { id: 'a2', type: 'SITE_PHOTO', fileName: 'hydroizolacja_strefa_mokre.jpg', size: '2.8 MB', uploadedById: 'u3', createdAt: '2026-12-23', previewColor: '#2C5E6B', caption: 'Druga warstwa folii w płynie na prysznicu' },
+            { id: 'a3', type: 'STAGE_PHOTO', fileName: 'uklad_gresu_sciana_glowna.jpg', size: '4.1 MB', uploadedById: 'u3', createdAt: 'Dziś, 08:30', previewColor: '#6B5B4A', caption: 'Pierwsze 3 rzędy gresu 120×60 na stelażu' }
+          ],
+          comments: [
+            { id: 'c1', authorId: 'u2', content: 'Inwestor potwierdził zmianę wysokości baterii podtynkowej na 115 cm od gotowej posadzki.', createdAt: 'Wczoraj, 14:20' },
+            { id: 'c2', authorId: 'u3', content: 'Przyjęte. Hydroizolacja wyschła, ruszamy dziś z płytkami na ścianie wejściowej.', createdAt: 'Dziś, 07:50' }
+          ]
+        },
+        {
+          id: 'p2',
+          title: 'Zabudowa GK i instalacja elektryczna salonu',
+          address: 'ul. Klimczaka 14/22, Wilanów',
+          description: 'Sufit podwieszany z wnęką na karnisz LED, 18 punktów elektrycznych i gładzie szpachlowe.',
+          status: 'PLANNED',
+          closureReason: null,
+          closedAt: null,
+          closedBy: null,
+          startDate: '2026-12-29',
+          plannedEndDate: '2027-01-14',
+          supervisorId: 'u2',
+          stage: {
+            id: 's2',
+            title: 'Etap główny — sufit GK i punkty elektryczne',
+            status: 'PENDING',
+            startedAt: null,
+            completedAt: null,
+            completionSummary: null,
+            toolsToBring: ['Wkrętarka z podajnikiem taśmowym', 'Podnośnik do płyt GK', 'Bruzdownica + odkurzacz przemysłowy'],
+            assignments: [] // 0 aktywnych przypisań -> w WOLNEJ PULI (POOL)!
+          },
+          materials: [],
+          attachments: [
+            { id: 'a4', type: 'PLAN_PDF', fileName: 'schemat_oswietlenia_klimczaka.pdf', size: '1.9 MB', uploadedById: 'u1', createdAt: '2026-12-26' }
+          ],
+          comments: [
+            { id: 'c3', authorId: 'u1', content: 'Klucze w skrzynce kodowej przy wejściu B. Projekt gotowy do pobrania z puli.', createdAt: 'Wczoraj, 18:05' }
+          ]
+        },
+        {
+          id: 'p3',
+          title: 'Wymiana rozdzielnicy i pionów wod-kan',
+          address: 'ul. Puławska 118, Mokotów',
+          description: 'Nowa rozdzielnica 3-fazowa 48 modułów oraz podejścia pod kuchnię wyspową.',
+          status: 'DELAYED',
+          closureReason: null,
+          closedAt: null,
+          closedBy: null,
+          startDate: '2026-12-10',
+          plannedEndDate: '2026-12-24',
+          supervisorId: 'u2',
+          stage: {
+            id: 's3',
+            title: 'Etap główny — rozdzielnica i podejścia',
+            status: 'IN_PROGRESS',
+            startedAt: '2026-12-11 08:00',
+            completedAt: null,
+            completionSummary: null,
+            toolsToBring: ['Zaciskarka tulejek', 'Miernik impedancji pętli zwarcia', 'Zgrzewarka do rur PP'],
+            assignments: [
+              { userId: 'u4', source: 'ASSIGNED', startedAt: '2026-12-11' }
+            ]
+          },
+          materials: [
+            { id: 'm4', itemName: 'Wyłącznik różnicowoprądowy 40A typ A', quantityNote: '2 szt. (Hager) — brak w hurtowni lokalnej', status: 'OPEN', requestedById: 'u4', createdAt: 'Wczoraj, 11:10' }
+          ],
+          attachments: [
+            { id: 'a5', type: 'SITE_PHOTO', fileName: 'rozdzielnica_przed_podpieciem.jpg', size: '3.1 MB', uploadedById: 'u4', createdAt: '2026-12-22', previewColor: '#4A5568', caption: 'Przewody opisane, czekamy na różnicówki' }
+          ],
+          comments: [
+            { id: 'c4', authorId: 'u2', content: 'Opóźnienie przez dostawę aparatury Hager — termin przesunięty po świętach.', createdAt: '2026-12-24, 10:00' }
+          ]
+        },
+        {
+          id: 'p4',
+          title: 'Malowanie i listwy przypodłogowe — biuro 65 m²',
+          address: 'ul. Sienna 73, Śródmieście',
+          description: 'Dwukrotne malowanie farbą ceramiczną oraz montaż listew MDF 8 cm na klej.',
+          status: 'COMPLETED',
+          closureReason: null,
+          closedAt: null,
+          closedBy: null,
+          startDate: '2026-12-12',
+          plannedEndDate: '2026-12-23',
+          supervisorId: 'u2',
+          stage: {
+            id: 's4',
+            title: 'Etap główny — malowanie i listwy',
+            status: 'COMPLETED',
+            startedAt: '2026-12-12 08:15',
+            completedAt: '2026-12-23 15:40',
+            completionSummary: 'Wszystkie ściany pomalowane 2×, listwy docięte na 45° i uszczelnione akrylem. Lokal posprzątany do odbioru.',
+            toolsToBring: ['Ukośnica do listew MDF', 'Wałki mikrofibra 25 cm'],
+            assignments: [
+              { userId: 'u3', source: 'SELF_CLAIMED', startedAt: '2026-12-12' }
+            ]
+          },
+          materials: [],
+          attachments: [
+            { id: 'a6', type: 'STAGE_PHOTO', fileName: 'odbior_biuro_sienna_final.jpg', size: '3.6 MB', uploadedById: 'u3', createdAt: '2026-12-23', previewColor: '#5B6E5D', caption: 'Widok po zakończeniu prac — gotowe do odbioru' }
+          ],
+          comments: []
+        },
+        {
+          id: 'p5',
+          title: 'Klatka schodowa — posadzka żywiczna',
+          address: 'ul. Dąbrowskiego 7, Stary Mokotów',
+          description: 'Szlifowanie betonu i nałożenie żywicy poliuretanowej antypoślizgowej.',
+          status: 'CLOSED',
+          closureReason: 'Odbiór końcowy bez usterek podpisany przez zarządcę wspólnoty dnia 2026-12-16.',
+          closedAt: '2026-12-16 17:10',
+          closedBy: 'Kamil Baziak',
+          startDate: '2026-12-01',
+          plannedEndDate: '2026-12-15',
+          supervisorId: 'u1',
+          stage: {
+            id: 's5',
+            title: 'Etap główny — posadzka żywiczna',
+            status: 'COMPLETED',
+            startedAt: '2026-12-02 07:30',
+            completedAt: '2026-12-15 16:00',
+            completionSummary: 'Posadzka utwardzona, cokoły wykończone.',
+            toolsToBring: ['Szlifierka planetarna', 'Wałek odpowietrzający'],
+            assignments: [
+              { userId: 'u3', source: 'ASSIGNED', startedAt: '2026-12-02' }
+            ]
+          },
+          materials: [],
+          attachments: [
+            { id: 'a7', type: 'PLAN_PDF', fileName: 'protokol_odbioru_dabrowskiego.pdf', size: '0.8 MB', uploadedById: 'u1', createdAt: '2026-12-16' }
+          ],
+          comments: [
+            { id: 'c5', authorId: 'u1', content: 'Protokół podpisany. Zamykam projekt w archiwum.', createdAt: '2026-12-16, 17:08' }
+          ]
+        }
+      ],
+
+      // Notifications (/api/v1/notifications)
+      notifications: [
+        { id: 'n1', type: 'MATERIAL_REQUEST_CREATED', title: 'Nowy brak materiałowy', body: 'Tomasz Nowak zgłosił: Klej elastyczny C2TE S1 (6 worków) — ul. Mokotowska 42/8', projectId: 'p1', isRead: false, createdAt: 'Dziś, 09:15' },
+        { id: 'n2', type: 'MATERIAL_REQUEST_STATUS_CHANGED', title: 'Materiał przygotowany', body: 'Fuga epoksydowa jasnoszara zmieniła status na PRZYGOTOWANE — ul. Mokotowska 42/8', projectId: 'p1', isRead: false, createdAt: 'Wczoraj, 17:05' },
+        { id: 'n3', type: 'STAGE_ASSIGNED', title: 'Przypisano do etapu', body: 'Zostałeś przypisany do: Remont łazienki głównej i hydroizolacja', projectId: 'p1', isRead: true, createdAt: '2026-12-19' },
+        { id: 'n4', type: 'PROJECT_CLOSED', title: 'Projekt zamknięty w archiwum', body: 'Kamil Baziak zamknął projekt: Klatka schodowa — posadzka żywiczna', projectId: 'p5', isRead: true, createdAt: '2026-12-16' }
+      ]
+    };
+
+    // =========================================================================
+    // HELPERS & PERMISSION RULES (Exact match to backend RBAC matrix)
+    // =========================================================================
+    function me() { return CURRENT_USERS[state.role]; }
+    function userById(id) { return state.users.find(u => u.id === id) || { fullName: 'Nieznany', role: 'WORKER', specialization: '' }; }
+
+    function isInPool(p) {
+      return (p.status === 'PLANNED' || p.status === 'IN_PROGRESS') && p.stage.assignments.length === 0;
+    }
+
+    function isVisibleToMe(p) {
+      if (state.role === 'ADMIN') return true;
+      if (isInPool(p)) return true;
+      const uid = me().id;
+      if (state.role === 'SUPERVISOR' && p.supervisorId === uid) return true;
+      return p.stage.assignments.some(a => a.userId === uid);
+    }
+
+    function canManageProject(p) {
+      if (p.status === 'CLOSED') return false;
+      if (state.role === 'ADMIN') return true;
+      return state.role === 'SUPERVISOR' && p.supervisorId === me().id;
+    }
+
+    function isAssignedToStage(p) {
+      return p.stage.assignments.some(a => a.userId === me().id);
+    }
+
+    function canWorkOnProject(p) {
+      if (p.status === 'CLOSED') return false;
+      return canManageProject(p) || isAssignedToStage(p);
+    }
+
+    function getFilteredProjects(forceFilter) {
+      const view = forceFilter || (state.platform !== 'web' && state.tab === 'pool' ? 'POOL' : state.projectFilter);
+      const q = state.searchQuery.trim().toLowerCase();
+      return state.projects.filter(p => {
+        if (!isVisibleToMe(p)) return false;
+        if (view === 'ACTIVE' && !['PLANNED', 'IN_PROGRESS', 'DELAYED'].includes(p.status)) return false;
+        if (view === 'POOL' && !isInPool(p)) return false;
+        if (view === 'COMPLETED' && p.status !== 'COMPLETED') return false;
+        if (view === 'CLOSED' && p.status !== 'CLOSED') return false;
+        if (q && !(p.title.toLowerCase().includes(q) || p.address.toLowerCase().includes(q))) return false;
+        return true;
+      });
+    }
+
+    function unreadCount() {
+      return state.notifications.filter(n => !n.isRead).length;
+    }
+
+    function statusMeta(status) {
+      switch (status) {
+        case 'PLANNED': return { label: 'Planowany', icon: 'calendar', fg: 'var(--st-planned-fg)', bg: 'var(--st-planned-bg)', bd: 'var(--st-planned-bd)' };
+        case 'IN_PROGRESS': return { label: 'W toku', icon: 'play', fg: 'var(--st-progress-fg)', bg: 'var(--st-progress-bg)', bd: 'var(--st-progress-bd)' };
+        case 'DELAYED': return { label: 'Opóźniony', icon: 'alert', fg: 'var(--st-delayed-fg)', bg: 'var(--st-delayed-bg)', bd: 'var(--st-delayed-bd)' };
+        case 'COMPLETED': return { label: 'Do odbioru', icon: 'checkCircle', fg: 'var(--st-completed-fg)', bg: 'var(--st-completed-bg)', bd: 'var(--st-completed-bd)' };
+        case 'CLOSED': return { label: 'Zamknięty', icon: 'lock', fg: 'var(--st-closed-fg)', bg: 'var(--st-closed-bg)', bd: 'var(--st-closed-bd)' };
+        default: return { label: status, icon: 'clock', fg: 'var(--jdi-ink-2)', bg: 'var(--jdi-surface-container)', bd: 'var(--jdi-border)' };
+      }
+    }
+
+    function materialStatusMeta(status) {
+      switch (status) {
+        case 'OPEN': return { label: 'Zgłoszony', icon: 'alert', fg: 'var(--mr-open-fg)', bg: 'var(--mr-open-bg)', bd: 'var(--mr-open-bd)' };
+        case 'PREPARED': return { label: 'Przygotowany', icon: 'box', fg: 'var(--mr-prep-fg)', bg: 'var(--mr-prep-bg)', bd: 'var(--mr-prep-bd)' };
+        case 'RESOLVED': return { label: 'Dostarczony', icon: 'checkCircle', fg: 'var(--mr-res-fg)', bg: 'var(--mr-res-bg)', bd: 'var(--mr-res-bd)' };
+      }
+    }
+
+    function roleLabel(role) {
+      return role === 'ADMIN' ? 'Admin' : role === 'SUPERVISOR' ? 'Brygadzista' : 'Pracownik';
+    }
+
+    function statusPill(status, compact = false) {
+      const m = statusMeta(status);
+      return `<span class="inline-flex items-center gap-1 font-semibold rounded-md border ${compact ? 'text-[11px] px-1.5 py-0.5' : 'text-xs px-2 py-0.5'}" style="color:${m.fg};background:${m.bg};border-color:${m.bd};">${icon(m.icon, compact ? 11 : 12)}<span>${m.label}</span></span>`;
+    }
+
+    function materialPill(status) {
+      const m = materialStatusMeta(status);
+      return `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border" style="color:${m.fg};background:${m.bg};border-color:${m.bd};">${icon(m.icon, 11)}<span>${m.label}</span></span>`;
+    }
+
+    function showToast(message, variant = 'info', actionLabel = null, actionFn = null) {
+      state.toast = { message, variant, actionLabel, actionFn };
+      render();
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        state.toast = null;
+        render();
+      }, 4200);
+    }
+
+    function randomUuidShort() {
+      return 'idem-' + Math.random().toString(16).slice(2, 10) + '-' + Date.now().toString(16).slice(-4);
+    }
+
+    // =========================================================================
+    // DOMAIN ACTIONS (Interactive state mutations)
+    // =========================================================================
+    function claimProject(projectId, simulateRace = false) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p) return;
+      if (simulateRace) {
+        showToast('409 STAGE_ALREADY_CLAIMED: Inny pracownik właśnie pobrał ten projekt z puli.', 'error');
+        return;
+      }
+      if (!isInPool(p)) {
+        showToast('Projekt nie jest już dostępny w wolnej puli.', 'error');
+        return;
+      }
+      p.stage.assignments.push({ userId: me().id, source: 'SELF_CLAIMED', startedAt: 'Dziś' });
+      state.selectedProjectId = p.id;
+      if (state.platform !== 'web') {
+        state.tab = 'projects';
+        state.projectFilter = 'ACTIVE';
+        state.mobileDetailOpen = true;
+      } else {
+        state.projectFilter = 'ACTIVE';
+      }
+      showToast(`Pobrano projekt „${p.title}” z wolnej puli.`, 'success');
+      render();
+    }
+
+    function startStage(projectId) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || p.status === 'CLOSED') return;
+      p.stage.status = 'IN_PROGRESS';
+      p.stage.startedAt = 'Dziś, 11:45';
+      if (p.status === 'PLANNED') p.status = 'IN_PROGRESS';
+      showToast('Etap rozpoczęty. Status projektu: W toku.', 'success');
+      render();
+    }
+
+    function completeStageSubmit(projectId, summary) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || p.status === 'CLOSED') return;
+      p.stage.status = 'COMPLETED';
+      p.stage.completedAt = 'Dziś, 11:50';
+      p.stage.completionSummary = summary.trim() || 'Prace wykonane zgodnie z zakresem.';
+      p.status = 'COMPLETED';
+      state.modal = null;
+      showToast('Etap zakończony. Projekt oczekuje na odbiór.', 'success');
+      render();
+    }
+
+    function setDelayed(projectId) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || !canManageProject(p)) return;
+      p.status = p.status === 'DELAYED' ? (p.stage.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'PLANNED') : 'DELAYED';
+      showToast(p.status === 'DELAYED' ? 'Projekt oznaczono jako Opóźniony.' : 'Cofnięto status Opóźniony.', 'info');
+      render();
+    }
+
+    function revertCompleted(projectId) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || !canManageProject(p) || p.status !== 'COMPLETED') return;
+      p.status = 'IN_PROGRESS';
+      p.stage.status = 'IN_PROGRESS';
+      p.stage.completedAt = null;
+      showToast('Cofnięto projekt do realizacji (poprawki po odbiorze).', 'info');
+      render();
+    }
+
+    function closeProjectSubmit(projectId, reason) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || !canManageProject(p)) return;
+      if (!reason.trim()) {
+        showToast('400 CLOSURE_REASON_REQUIRED: Podaj powód zamknięcia.', 'error');
+        return;
+      }
+      p.status = 'CLOSED';
+      p.closureReason = reason.trim();
+      p.closedAt = 'Dziś, 11:55';
+      p.closedBy = me().fullName;
+      state.notifications.unshift({
+        id: 'n' + Date.now(),
+        type: 'PROJECT_CLOSED',
+        title: 'Projekt zamknięty w archiwum',
+        body: `${me().fullName} zamknął: ${p.title}`,
+        projectId: p.id,
+        isRead: false,
+        createdAt: 'Przed chwilą'
+      });
+      state.modal = null;
+      showToast('Projekt zamknięty definitywnie (tryb tylko do odczytu).', 'info');
+      render();
+    }
+
+    function advanceMaterialStatus(projectId, materialId, nextStatus) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || !canManageProject(p)) return;
+      const m = p.materials.find(x => x.id === materialId);
+      if (!m) return;
+      m.status = nextStatus;
+      showToast(`Zmieniono status braku „${m.itemName}” na ${materialStatusMeta(nextStatus).label}.`, 'success');
+      render();
+    }
+
+    function submitMaterial(projectId, isRetry = false) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || !canWorkOnProject(p)) return;
+      const itemName = state.materialDraft.itemName.trim();
+      const quantityNote = state.materialDraft.quantityNote.trim();
+      if (!itemName) {
+        showToast('Podaj nazwę brakującego materiału.', 'error');
+        return;
+      }
+      if (!state.materialDraft.idempotencyKey) {
+        state.materialDraft.idempotencyKey = randomUuidShort();
+      }
+      if (state.offline) {
+        state.materialDraft.error = `Brak zasięgu sieci. Dane formularza zachowano pod kluczem ${state.materialDraft.idempotencyKey}. Wyłącz „Brak zasięgu” na górze i kliknij Ponów.`;
+        render();
+        return;
+      }
+      p.materials.unshift({
+        id: 'm' + Date.now(),
+        itemName,
+        quantityNote: quantityNote || 'Brak dodatkowych uwag',
+        status: 'OPEN',
+        requestedById: me().id,
+        createdAt: 'Przed chwilą'
+      });
+      state.notifications.unshift({
+        id: 'n' + Date.now(),
+        type: 'MATERIAL_REQUEST_CREATED',
+        title: 'Nowy brak materiałowy',
+        body: `${me().fullName} zgłosił: ${itemName} — ${p.address}`,
+        projectId: p.id,
+        isRead: false,
+        createdAt: 'Przed chwilą'
+      });
+      const usedKey = state.materialDraft.idempotencyKey;
+      state.materialDraft = { itemName: '', quantityNote: '', idempotencyKey: null, error: null };
+      state.modal = null;
+      showToast(isRetry ? `Wysłano ponowienie z zachowanym Idempotency-Key (${usedKey}) — bez duplikatu.` : 'Zgłoszono brak materiałowy. Brygadzista otrzymał alert.', 'success');
+      render();
+    }
+
+    function submitComment(projectId, isRetry = false) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || !canWorkOnProject(p)) return;
+      const content = state.commentDraft.content.trim();
+      if (!content) return;
+      if (!state.commentDraft.idempotencyKey) {
+        state.commentDraft.idempotencyKey = randomUuidShort();
+      }
+      if (state.offline) {
+        state.commentDraft.error = `Brak zasięgu. Treść zachowana (Idempotency-Key: ${state.commentDraft.idempotencyKey}).`;
+        render();
+        return;
+      }
+      p.comments.push({
+        id: 'c' + Date.now(),
+        authorId: me().id,
+        content,
+        createdAt: 'Przed chwilą'
+      });
+      const usedKey = state.commentDraft.idempotencyKey;
+      state.commentDraft = { content: '', idempotencyKey: null, error: null };
+      showToast(isRetry ? `Komentarz wysłany po ponowieniu (${usedKey}).` : 'Dodano komentarz do dziennika projektu.', 'success');
+      render();
+    }
+
+    function addTool(projectId) {
+      const p = state.projects.find(x => x.id === projectId);
+      const t = state.newToolText.trim();
+      if (!p || !canManageProject(p) || !t) return;
+      p.stage.toolsToBring.push(t);
+      state.newToolText = '';
+      render();
+    }
+
+    function removeTool(projectId, idx) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || !canManageProject(p)) return;
+      p.stage.toolsToBring.splice(idx, 1);
+      render();
+    }
+
+    function assignWorker(projectId, userId) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || !canManageProject(p)) return;
+      if (!p.stage.assignments.some(a => a.userId === userId)) {
+        p.stage.assignments.push({ userId, source: 'ASSIGNED', startedAt: 'Dziś' });
+        showToast(`Przypisano: ${userById(userId).fullName}.`, 'success');
+      }
+      state.modal = null;
+      render();
+    }
+
+    function unassignWorker(projectId, userId) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || !canManageProject(p)) return;
+      p.stage.assignments = p.stage.assignments.filter(a => a.userId !== userId);
+      showToast(p.stage.assignments.length === 0 ? 'Odpięto ostatniego pracownika — projekt wrócił do Wolnej puli (POOL).' : 'Odpięto pracownika od etapu.', 'info');
+      render();
+    }
+
+    function addAttachment(projectId, type) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || p.status === 'CLOSED') return;
+      if (type === 'PLAN_PDF' && !canManageProject(p)) return;
+      const isPdf = type === 'PLAN_PDF';
+      p.attachments.unshift({
+        id: 'a' + Date.now(),
+        type,
+        fileName: isPdf ? `rzut_wykonawczy_${p.attachments.length + 1}.pdf` : `zdjecie_budowy_${p.attachments.length + 1}.jpg`,
+        size: isPdf ? '2.1 MB' : '3.2 MB',
+        uploadedById: me().id,
+        createdAt: 'Przed chwilą',
+        previewColor: '#7C583B',
+        caption: 'Nowo dodane zdjęcie z terenu (zweryfikowane magic bytes)'
+      });
+      showToast(isPdf ? 'Dodano plan PDF (zweryfikowano magic bytes).' : 'Dodano zdjęcie z budowy.', 'success');
+      render();
+    }
+
+    function deleteAttachment(projectId, attId) {
+      const p = state.projects.find(x => x.id === projectId);
+      if (!p || p.status === 'CLOSED') return;
+      p.attachments = p.attachments.filter(a => a.id !== attId);
+      showToast('Usunięto załącznik z projektu i dysku.', 'info');
+      render();
+    }
+
+    function downloadAttachment(projectId, attId) {
+      const p = state.projects.find(x => x.id === projectId);
+      const a = p?.attachments.find(x => x.id === attId);
+      state.modal = null;
+      if (a) showToast(`Pobieranie pliku ${a.fileName} (Content-Disposition).`, 'info');
+      render();
+    }
+
+    function updateSearch(val, inputEl) {
+      const pos = inputEl ? inputEl.selectionStart : val.length;
+      state.searchQuery = val;
+      render();
+      const el = document.getElementById('jdi-search-input');
+      if (el) {
+        el.focus();
+        try { el.setSelectionRange(pos, pos); } catch (_) {}
+      }
+    }
+
+    function createProjectSubmit(title, address, description, supervisorId) {
+      if (!title.trim() || !address.trim()) {
+        showToast('Tytuł i adres projektu są wymagane.', 'error');
+        return;
+      }
+      const newP = {
+        id: 'p' + Date.now(),
+        title: title.trim(),
+        address: address.trim(),
+        description: description.trim() || 'Nowy projekt wykończeniowy.',
+        status: 'PLANNED',
+        closureReason: null,
+        closedAt: null,
+        closedBy: null,
+        startDate: '2027-01-04',
+        plannedEndDate: '2027-01-20',
+        supervisorId: state.role === 'SUPERVISOR' ? me().id : supervisorId,
+        stage: {
+          id: 's' + Date.now(),
+          title: 'Etap główny',
+          status: 'PENDING',
+          startedAt: null,
+          completedAt: null,
+          completionSummary: null,
+          toolsToBring: [],
+          assignments: []
+        },
+        materials: [],
+        attachments: [],
+        comments: []
+      };
+      state.projects.unshift(newP);
+      state.selectedProjectId = newP.id;
+      state.projectFilter = 'POOL';
+      state.modal = null;
+      showToast('Utworzono projekt + główny etap. Trafił do Wolnej puli (POOL).', 'success');
+      render();
+    }
+
+    function markNotificationRead(id, openProject = true) {
+      const n = state.notifications.find(x => x.id === id);
+      if (!n) return;
+      n.isRead = true;
+      if (openProject && n.projectId) {
+        const p = state.projects.find(x => x.id === n.projectId);
+        if (p && isVisibleToMe(p)) {
+          state.selectedProjectId = p.id;
+          state.tab = 'projects';
+          state.mobileDetailOpen = true;
+          if (n.type.startsWith('MATERIAL')) state.detailTab = 'materials';
+          else state.detailTab = 'stage';
+        }
+      }
+      render();
+    }
+
+    function markAllNotificationsRead() {
+      state.notifications.forEach(n => n.isRead = true);
+      showToast('Wszystkie powiadomienia oznaczono jako przeczytane.', 'info');
+      render();
+    }
+
+    function resetUserPassword(userId) {
+      const u = userById(userId);
+      const tempPass = 'Jdi-' + Math.random().toString(36).slice(2, 6).toUpperCase() + '-' + Math.floor(1000 + Math.random() * 9000);
+      state.modal = { type: 'temp-password', userName: u.fullName, phone: u.phone, tempPass, reason: 'Zresetowano hasło i unieważniono aktywne sesje użytkownika.' };
+      render();
+    }
+
+    function createUserSubmit(fullName, phone, specialization, role) {
+      if (!fullName.trim() || !phone.trim()) {
+        showToast('Imię, nazwisko i numer telefonu są wymagane.', 'error');
+        return;
+      }
+      const newU = {
+        id: 'u' + Date.now(),
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        specialization: specialization.trim() || 'Prace wykończeniowe',
+        role,
+        isActive: true
+      };
+      state.users.push(newU);
+      const tempPass = 'Start-' + Math.random().toString(36).slice(2, 6).toUpperCase() + '-' + Math.floor(100 + Math.random() * 900);
+      state.modal = { type: 'temp-password', userName: newU.fullName, phone: newU.phone, tempPass, reason: 'Konto utworzone z mustChangePassword = true.' };
+      render();
+    }
+
+    function toggleUserActive(userId) {
+      const u = state.users.find(x => x.id === userId);
+      if (!u || u.id === me().id) return;
+      u.isActive = !u.isActive;
+      showToast(u.isActive ? `Aktywowano konto ${u.fullName}.` : `Dezaktywowano konto ${u.fullName} i natychmiast unieważniono sesje.`, 'info');
+      render();
+    }
+
+    // =========================================================================
+    // SHARED DOMAIN UI COMPONENTS (100% Compose Multiplatform Primitives)
+    // =========================================================================
+    function renderLifecycleRail(p) {
+      const steps = [
+        { key: 'PLANNED', label: 'Planowany' },
+        { key: 'IN_PROGRESS', label: 'W toku' },
+        { key: 'COMPLETED', label: 'Do odbioru' },
+        { key: 'CLOSED', label: 'Zamknięty' }
+      ];
+      const orderMap = { PLANNED: 0, IN_PROGRESS: 1, DELAYED: 1, COMPLETED: 2, CLOSED: 3 };
+      const activeIdx = orderMap[p.status] ?? 0;
+      const isDelayed = p.status === 'DELAYED';
+      const isClosed = p.status === 'CLOSED';
+
+      return `
+        <div class="rounded-xl p-3 border" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-2 min-w-0">
+              ${statusPill(p.status)}
+              ${isInPool(p) ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border" style="color:var(--jdi-secondary);background:var(--jdi-secondary-container);border-color:var(--st-planned-bd);">${icon('inbox', 11)}Wolna pula</span>` : ''}
+            </div>
+            <span class="text-[11px] tnum shrink-0" style="color:var(--jdi-ink-2);">${esc(p.startDate)} → ${esc(p.plannedEndDate)}</span>
+          </div>
+          <!-- 4-Step Lifecycle Rail (Signature Move) -->
+          <div class="grid grid-cols-4 gap-1.5">
+            ${steps.map((s, idx) => {
+              const reached = idx <= activeIdx;
+              const current = idx === activeIdx;
+              let barColor = 'var(--jdi-surface-container)';
+              if (reached) {
+                if (isClosed) barColor = 'var(--st-closed-fg)';
+                else if (isDelayed && current) barColor = 'var(--st-delayed-fg)';
+                else barColor = 'var(--jdi-primary)';
+              }
+              return `
+                <div class="min-w-0">
+                  <div class="h-1.5 rounded-full mb-1.5 transition-all" style="background:${barColor};"></div>
+                  <div class="text-[11px] leading-tight truncate ${current ? 'font-semibold' : ''}" style="color:${current ? 'var(--jdi-ink)' : 'var(--jdi-ink-3)'};">${s.label}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          ${isDelayed ? `
+            <div class="mt-2.5 px-2.5 py-1.5 rounded-lg border text-xs flex items-center gap-2" style="background:var(--st-delayed-bg);border-color:var(--st-delayed-bd);color:var(--st-delayed-fg);">
+              ${icon('alert', 14)}
+              <span><strong>Opóźnienie:</strong> przekroczony lub zagrożony termin realizacji.</span>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderClosedArchiveBanner(p) {
+      if (p.status !== 'CLOSED') return '';
+      return `
+        <div class="rounded-xl p-3 border flex items-start gap-2.5" style="background:var(--st-closed-bg);border-color:var(--st-closed-bd);color:var(--jdi-ink);">
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background:var(--jdi-surface);color:var(--st-closed-fg);border:1px solid var(--st-closed-bd);">
+            ${icon('lock', 16)}
+          </div>
+          <div class="min-w-0 text-xs leading-relaxed">
+            <div class="font-semibold text-[13px]">Projekt zamknięty — tryb tylko do odczytu</div>
+            <div class="mt-0.5" style="color:var(--jdi-ink-2);">${esc(p.closureReason)}</div>
+            <div class="mt-1 text-[11px] tnum" style="color:var(--jdi-ink-3);">Zamknięto: ${esc(p.closedAt)} · ${esc(p.closedBy)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderProjectDetailBody(p, isIos = false) {
+      const supervisor = userById(p.supervisorId);
+      const openMaterialsCount = p.materials.filter(m => m.status !== 'RESOLVED').length;
+      const canManage = canManageProject(p);
+      const canWork = canWorkOnProject(p);
+      const inPool = isInPool(p);
+      const isClosed = p.status === 'CLOSED';
+
+      // Primary Stage Action CTA (Glove-ready 48-52px full-width on mobile)
+      let primaryActionHtml = '';
+      if (!isClosed) {
+        if (inPool) {
+          primaryActionHtml = `
+            <div class="flex gap-2">
+              <button onclick="claimProject('${p.id}')" class="jdi-btn-press flex-1 min-h-[48px] px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">
+                ${icon('inbox', 16)}<span>Pobierz projekt z puli</span>
+              </button>
+              <button onclick="claimProject('${p.id}', true)" title="Symuluj wyścig 409 Conflict" class="jdi-btn-press min-h-[48px] px-3 rounded-xl border text-xs font-semibold cursor-pointer" style="background:var(--jdi-surface);border-color:var(--jdi-border);color:var(--jdi-ink-2);">409?</button>
+            </div>
+          `;
+        } else if (canWork && p.stage.status === 'PENDING') {
+          primaryActionHtml = `
+            <button onclick="startStage('${p.id}')" class="jdi-btn-press w-full min-h-[48px] px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">
+              ${icon('play', 16)}<span>Rozpocznij prace na etapie</span>
+            </button>
+          `;
+        } else if (canWork && p.stage.status === 'IN_PROGRESS') {
+          primaryActionHtml = `
+            <button onclick="openModal('complete-stage', '${p.id}')" class="jdi-btn-press w-full min-h-[48px] px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">
+              ${icon('checkCircle', 16)}<span>Zakończ etap do odbioru</span>
+            </button>
+          `;
+        } else if (canManage && p.status === 'COMPLETED') {
+          primaryActionHtml = `
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="revertCompleted('${p.id}')" class="jdi-btn-press min-h-[46px] px-3 rounded-xl border font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer" style="background:var(--jdi-surface);border-color:var(--jdi-outline);color:var(--jdi-ink);">
+                ${icon('undo', 14)}<span>Cofnij do poprawek</span>
+              </button>
+              <button onclick="openModal('close-project', '${p.id}')" class="jdi-btn-press min-h-[46px] px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">
+                ${icon('lock', 14)}<span>Zamknij projekt</span>
+              </button>
+            </div>
+          `;
+        }
+      }
+
+      const subTabs = [
+        { id: 'stage', label: 'Etap' },
+        { id: 'materials', label: 'Braki', badge: openMaterialsCount },
+        { id: 'attachments', label: 'Pliki', badge: p.attachments.length, subtle: true },
+        { id: 'comments', label: 'Wątek', badge: p.comments.length, subtle: true }
+      ];
+
+      let tabContent = '';
+      if (state.detailTab === 'stage') {
+        tabContent = `
+          <div class="space-y-3">
+            ${primaryActionHtml}
+
+            <!-- Project Meta & Supervisor -->
+            <div class="rounded-xl border divide-y" style="background:var(--jdi-surface);border-color:var(--jdi-border);--tw-divide-opacity:1;">
+              <div class="p-3" style="border-color:var(--jdi-border);">
+                <div class="text-xs font-semibold mb-1" style="color:var(--jdi-ink-2);">Zakres prac</div>
+                <p class="text-[13px] leading-relaxed">${esc(p.description)}</p>
+                ${p.stage.completionSummary ? `
+                  <div class="mt-2.5 p-2.5 rounded-lg border text-xs" style="background:var(--st-completed-bg);border-color:var(--st-completed-bd);color:var(--st-completed-fg);">
+                    <strong>Podsumowanie wykonawcy:</strong> ${esc(p.stage.completionSummary)}
+                  </div>
+                ` : ''}
+              </div>
+              <div class="p-3 flex items-center justify-between gap-2 text-xs" style="border-color:var(--jdi-border);">
+                <div>
+                  <div style="color:var(--jdi-ink-3);">Opiekun (Brygadzista)</div>
+                  <div class="font-semibold text-[13px] mt-0.5">${esc(supervisor.fullName)}</div>
+                </div>
+                <span class="tnum px-2 py-1 rounded-md" style="background:var(--jdi-surface-container);color:var(--jdi-ink-2);">${esc(supervisor.phone)}</span>
+              </div>
+            </div>
+
+            <!-- Tools to Bring (toolsToBring on Stage) -->
+            <div class="rounded-xl border p-3" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-1.5 text-xs font-semibold">${icon('wrench', 14)}<span>Narzędzia do zabrania (${p.stage.toolsToBring.length})</span></div>
+              </div>
+              ${p.stage.toolsToBring.length === 0
+                ? `<div class="text-xs py-1" style="color:var(--jdi-ink-3);">Brak wpisanych narzędzi dla tego etapu.</div>`
+                : `<ul class="space-y-1.5">${p.stage.toolsToBring.map((tool, i) => `
+                    <li class="flex items-center justify-between gap-2 text-[13px] py-1 px-2 rounded-lg" style="background:var(--jdi-surface-low);">
+                      <span class="flex items-center gap-2 min-w-0">
+                        <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:var(--jdi-primary);"></span>
+                        <span class="truncate">${esc(tool)}</span>
+                      </span>
+                      ${canManage ? `<button onclick="removeTool('${p.id}', ${i})" class="p-1 rounded hover:opacity-70 cursor-pointer" style="color:var(--jdi-ink-3);" title="Usuń narzędzie">${icon('close', 13)}</button>` : ''}
+                    </li>
+                  `).join('')}</ul>`
+              }
+              ${canManage ? `
+                <div class="mt-2.5 flex gap-1.5">
+                  <input type="text" value="${esc(state.newToolText)}" oninput="state.newToolText=this.value" onkeydown="if(event.key==='Enter')addTool('${p.id}')" placeholder="Dodaj narzędzie (np. Odkurzacz)..." class="flex-1 min-w-0 text-xs px-2.5 py-2 rounded-lg border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);" />
+                  <button onclick="addTool('${p.id}')" class="px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer" style="background:var(--jdi-primary-container);color:var(--jdi-on-primary-container);">Dodaj</button>
+                </div>
+              ` : ''}
+            </div>
+
+            <!-- Assigned Team -->
+            <div class="rounded-xl border p-3" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-1.5 text-xs font-semibold">${icon('users', 14)}<span>Przypisana ekipa (${p.stage.assignments.length})</span></div>
+                ${canManage ? `<button onclick="openModal('assign-worker', '${p.id}')" class="text-xs font-semibold flex items-center gap-1 cursor-pointer" style="color:var(--jdi-primary);">${icon('plus', 13)}Przypisz</button>` : ''}
+              </div>
+              ${p.stage.assignments.length === 0
+                ? `<div class="text-xs py-1.5" style="color:var(--jdi-ink-2);">Brak aktywnych przypisań — projekt widoczny w <strong>Wolnej puli (POOL)</strong>.</div>`
+                : `<div class="space-y-2">${p.stage.assignments.map(a => {
+                    const u = userById(a.userId);
+                    return `
+                      <div class="flex items-center justify-between gap-2 text-xs py-1.5 px-2.5 rounded-lg" style="background:var(--jdi-surface-low);">
+                        <div class="min-w-0">
+                          <div class="font-semibold text-[13px] truncate">${esc(u.fullName)}</div>
+                          <div class="truncate" style="color:var(--jdi-ink-3);">${esc(u.specialization)} · ${a.source === 'SELF_CLAIMED' ? 'Z wolnej puli' : 'Przydzielony'}</div>
+                        </div>
+                        ${canManage ? `<button onclick="unassignWorker('${p.id}', '${u.id}')" class="px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer" style="border-color:var(--jdi-border);color:var(--jdi-ink-2);">Odepnij</button>` : ''}
+                      </div>
+                    `;
+                  }).join('')}</div>`
+              }
+            </div>
+
+            <!-- Manager Status Controls -->
+            ${canManage ? `
+              <div class="rounded-xl border p-3" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                <div class="text-xs font-semibold mb-2" style="color:var(--jdi-ink-2);">Zarządzanie statusem projektu</div>
+                <div class="flex flex-wrap gap-2">
+                  <button onclick="setDelayed('${p.id}')" class="px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer" style="border-color:var(--st-delayed-bd);background:var(--st-delayed-bg);color:var(--st-delayed-fg);">
+                    ${icon('alert', 13)}<span>${p.status === 'DELAYED' ? 'Usuń opóźnienie' : 'Oznacz opóźnienie'}</span>
+                  </button>
+                  <button onclick="openModal('close-project', '${p.id}')" class="px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer" style="border-color:var(--jdi-outline);background:var(--jdi-surface-container);color:var(--jdi-ink);">
+                    ${icon('lock', 13)}<span>Zamknij projekt (CLOSED)</span>
+                  </button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      } else if (state.detailTab === 'materials') {
+        tabContent = `
+          <div class="space-y-3">
+            ${canWork ? `
+              <button onclick="openModal('add-material', '${p.id}')" class="jdi-btn-press w-full min-h-[46px] px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">
+                ${icon('plus', 16)}<span>Zgłoś brak materiałowy</span>
+              </button>
+            ` : ''}
+            ${p.materials.length === 0 ? `
+              <div class="rounded-xl border p-6 text-center" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                <div class="inline-flex w-10 h-10 rounded-full items-center justify-center mb-2" style="background:var(--jdi-surface-container);color:var(--jdi-ink-2);">${icon('box', 18)}</div>
+                <div class="text-sm font-semibold">Brak zgłoszonych braków</div>
+                <div class="text-xs mt-1" style="color:var(--jdi-ink-3);">Wszystkie materiały na tej budowie są na miejscu.</div>
+              </div>
+            ` : p.materials.map(m => {
+              const reqUser = userById(m.requestedById);
+              return `
+                <div class="rounded-xl border p-3 space-y-2" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="font-semibold text-[14px] leading-snug">${esc(m.itemName)}</div>
+                    ${materialPill(m.status)}
+                  </div>
+                  <div class="text-xs leading-relaxed" style="color:var(--jdi-ink-2);">${esc(m.quantityNote)}</div>
+                  <div class="flex items-center justify-between text-[11px]" style="color:var(--jdi-ink-3);">
+                    <span>Zgłosił: ${esc(reqUser.fullName)}</span>
+                    <span class="tnum">${esc(m.createdAt)}</span>
+                  </div>
+                  ${canManage && m.status !== 'RESOLVED' ? `
+                    <div class="pt-2 border-t flex gap-2" style="border-color:var(--jdi-border);">
+                      ${m.status === 'OPEN' ? `
+                        <button onclick="advanceMaterialStatus('${p.id}', '${m.id}', 'PREPARED')" class="flex-1 py-2 px-3 rounded-lg text-xs font-semibold cursor-pointer" style="background:var(--mr-prep-bg);color:var(--mr-prep-fg);border:1px solid var(--mr-prep-bd);">Oznacz: Przygotowany</button>
+                      ` : ''}
+                      <button onclick="advanceMaterialStatus('${p.id}', '${m.id}', 'RESOLVED')" class="flex-1 py-2 px-3 rounded-lg text-xs font-semibold cursor-pointer" style="background:var(--mr-res-bg);color:var(--mr-res-fg);border:1px solid var(--mr-res-bd);">Oznacz: Dostarczony</button>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else if (state.detailTab === 'attachments') {
+        const pdfs = p.attachments.filter(a => a.type === 'PLAN_PDF');
+        const photos = p.attachments.filter(a => a.type !== 'PLAN_PDF');
+        tabContent = `
+          <div class="space-y-3">
+            ${canWork ? `
+              <div class="flex gap-2">
+                ${canManage ? `
+                  <button onclick="addAttachment('${p.id}', 'PLAN_PDF')" class="jdi-btn-press flex-1 min-h-[44px] px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer" style="background:var(--jdi-secondary-container);color:var(--jdi-on-secondary-container);border-color:var(--st-planned-bd);">
+                    ${icon('pdf', 15)}<span>Dodaj plan PDF</span>
+                  </button>
+                ` : ''}
+                <button onclick="addAttachment('${p.id}', 'STAGE_PHOTO')" class="jdi-btn-press flex-1 min-h-[44px] px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">
+                  ${icon('camera', 15)}<span>Dodaj zdjęcie</span>
+                </button>
+              </div>
+              <div class="text-[11px]" style="color:var(--jdi-ink-3);">Limit pliku: 15 MB (PDF / JPG / PNG / WebP · weryfikacja magic bytes).</div>
+            ` : ''}
+
+            <!-- PDF Plans -->
+            <div class="space-y-1.5">
+              <div class="text-xs font-semibold" style="color:var(--jdi-ink-2);">Dokumentacja i plany PDF (${pdfs.length})</div>
+              ${pdfs.length === 0
+                ? `<div class="text-xs p-3 rounded-xl border" style="background:var(--jdi-surface);border-color:var(--jdi-border);color:var(--jdi-ink-3);">Brak załączonych planów PDF.</div>`
+                : pdfs.map(a => `
+                  <div class="rounded-xl border p-2.5 flex items-center justify-between gap-2" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                    <button onclick="openModal('preview-attachment', '${p.id}', '${a.id}')" class="flex items-center gap-2.5 min-w-0 text-left flex-1 cursor-pointer">
+                      <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style="background:var(--jdi-secondary-container);color:var(--jdi-secondary);">${icon('pdf', 17)}</div>
+                      <div class="min-w-0">
+                        <div class="text-xs font-semibold truncate">${esc(a.fileName)}</div>
+                        <div class="text-[11px] tnum" style="color:var(--jdi-ink-3);">${esc(a.size)} · ${esc(a.createdAt)}</div>
+                      </div>
+                    </button>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button onclick="openModal('preview-attachment', '${p.id}', '${a.id}')" class="p-2 rounded-lg cursor-pointer" style="color:var(--jdi-secondary);" title="Podgląd / Pobierz">${icon('download', 15)}</button>
+                      ${!isClosed && (canManage || a.uploadedById === me().id) ? `<button onclick="deleteAttachment('${p.id}', '${a.id}')" class="p-2 rounded-lg cursor-pointer" style="color:var(--jdi-error);" title="Usuń">${icon('trash', 14)}</button>` : ''}
+                    </div>
+                  </div>
+                `).join('')
+              }
+            </div>
+
+            <!-- Site Photos -->
+            <div class="space-y-1.5">
+              <div class="text-xs font-semibold" style="color:var(--jdi-ink-2);">Zdjęcia z budowy (${photos.length})</div>
+              ${photos.length === 0
+                ? `<div class="text-xs p-3 rounded-xl border" style="background:var(--jdi-surface);border-color:var(--jdi-border);color:var(--jdi-ink-3);">Brak zdjęć z realizacji.</div>`
+                : `<div class="grid grid-cols-2 gap-2">${photos.map(a => `
+                    <div class="rounded-xl border overflow-hidden" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                      <button onclick="openModal('preview-attachment', '${p.id}', '${a.id}')" class="w-full h-24 relative flex flex-col items-center justify-center cursor-pointer" style="background:${a.previewColor || '#4A5568'};color:#FFFFFF;">
+                        ${icon('camera', 22, 'opacity-80')}
+                        <span class="mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/40">${a.type === 'STAGE_PHOTO' ? 'Zdjęcie etapu' : 'Zdjęcie budowy'}</span>
+                      </button>
+                      <div class="p-2 flex items-center justify-between gap-1">
+                        <div class="min-w-0">
+                          <div class="text-[11px] font-medium truncate">${esc(a.fileName)}</div>
+                          <div class="text-[10px] tnum" style="color:var(--jdi-ink-3);">${esc(a.size)}</div>
+                        </div>
+                        ${!isClosed && (canManage || a.uploadedById === me().id) ? `<button onclick="deleteAttachment('${p.id}', '${a.id}')" class="p-1 rounded cursor-pointer" style="color:var(--jdi-error);">${icon('trash', 13)}</button>` : ''}
+                      </div>
+                    </div>
+                  `).join('')}</div>`
+              }
+            </div>
+          </div>
+        `;
+      } else if (state.detailTab === 'comments') {
+        tabContent = `
+          <div class="space-y-3">
+            <div class="text-[11px] px-2.5 py-1.5 rounded-lg" style="background:var(--jdi-surface-container);color:var(--jdi-ink-2);">
+              Komentarze są trwałe (append-only). Braki materiałowe zgłaszaj osobno w zakładce <strong>Braki</strong>.
+            </div>
+            ${p.comments.length === 0
+              ? `<div class="text-xs p-4 rounded-xl border text-center" style="background:var(--jdi-surface);border-color:var(--jdi-border);color:var(--jdi-ink-3);">Brak komentarzy w tym projekcie.</div>`
+              : `<div class="space-y-2">${p.comments.map(c => {
+                  const author = userById(c.authorId);
+                  return `
+                    <div class="rounded-xl border p-3" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                      <div class="flex items-center justify-between gap-2 mb-1">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                          <span class="text-xs font-semibold truncate">${esc(author.fullName)}</span>
+                          <span class="text-[10px] px-1.5 py-0.5 rounded font-medium" style="background:var(--jdi-surface-container);color:var(--jdi-ink-2);">${roleLabel(author.role)}</span>
+                        </div>
+                        <span class="text-[11px] tnum shrink-0" style="color:var(--jdi-ink-3);">${esc(c.createdAt)}</span>
+                      </div>
+                      <p class="text-[13px] leading-relaxed">${esc(c.content)}</p>
+                    </div>
+                  `;
+                }).join('')}</div>`
+            }
+
+            ${canWork ? `
+              <div class="rounded-xl border p-2.5 space-y-2" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                ${state.commentDraft.error ? `
+                  <div class="p-2 rounded-lg border text-xs flex items-center justify-between gap-2" style="background:var(--jdi-error-container);border-color:var(--st-delayed-bd);color:var(--jdi-on-error-container);">
+                    <span class="leading-snug">${esc(state.commentDraft.error)}</span>
+                    <button onclick="submitComment('${p.id}', true)" class="shrink-0 px-2.5 py-1 rounded-md font-semibold cursor-pointer" style="background:var(--jdi-error);color:var(--jdi-on-error);">Ponów</button>
+                  </div>
+                ` : ''}
+                <div class="flex gap-2">
+                  <input type="text" value="${esc(state.commentDraft.content)}" oninput="state.commentDraft.content=this.value" onkeydown="if(event.key==='Enter')submitComment('${p.id}')" placeholder="Napisz ustalenie na budowie..." class="flex-1 min-w-0 text-xs px-3 py-2.5 rounded-lg border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);" />
+                  <button onclick="submitComment('${p.id}')" class="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);" title="Wyślij komentarz">${icon('send', 16)}</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="space-y-3">
+          ${renderClosedArchiveBanner(p)}
+          <div>
+            <h2 class="font-bold text-[18px] leading-snug">${esc(p.title)}</h2>
+            <div class="mt-1 flex items-center gap-1.5 text-xs" style="color:var(--jdi-ink-2);">
+              ${icon('pin', 13)}<span>${esc(p.address)}</span>
+            </div>
+          </div>
+
+          ${renderLifecycleRail(p)}
+
+          <!-- Sub-tabs (Segmented on iOS / PrimaryTabRow on Android & Web) -->
+          ${isIos ? `
+            <div class="grid grid-cols-4 gap-0.5 p-1 rounded-xl" style="background:var(--jdi-surface-container);">
+              ${subTabs.map(t => {
+                const active = state.detailTab === t.id;
+                return `<button onclick="state.detailTab='${t.id}';render()" class="py-1.5 px-1 rounded-lg text-[12px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer" style="${active ? 'background:var(--jdi-surface);color:var(--jdi-ink);box-shadow:0 1px 3px rgba(0,0,0,0.12);' : 'color:var(--jdi-ink-2);'}">
+                  <span>${t.label}</span>
+                  ${t.badge > 0 ? `<span class="tnum text-[10px] px-1.5 rounded-full font-bold" style="${t.subtle ? 'background:var(--jdi-surface-high);color:var(--jdi-ink-2);' : 'background:var(--jdi-primary);color:var(--jdi-on-primary);'}">${t.badge}</span>` : ''}
+                </button>`;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="grid grid-cols-4 border-b" style="border-color:var(--jdi-border);">
+              ${subTabs.map(t => {
+                const active = state.detailTab === t.id;
+                return `<button onclick="state.detailTab='${t.id}';render()" class="py-2.5 text-xs font-semibold flex items-center justify-center gap-1 border-b-2 transition-colors cursor-pointer" style="border-color:${active ? 'var(--jdi-primary)' : 'transparent'};color:${active ? 'var(--jdi-primary)' : 'var(--jdi-ink-2)'};">
+                  <span>${t.label}</span>
+                  ${t.badge > 0 ? `<span class="tnum text-[10px] px-1.5 py-0.2 rounded-full font-bold" style="${t.subtle ? 'background:var(--jdi-surface-container);color:var(--jdi-ink-2);' : 'background:var(--jdi-primary);color:var(--jdi-on-primary);'}">${t.badge}</span>` : ''}
+                </button>`;
+              }).join('')}
+            </div>
+          `}
+
+          ${tabContent}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // AUTH SCREENS (Login + Forced Password Change)
+    // =========================================================================
+    function renderAuthScreen(isWeb = false) {
+      if (state.authScreen === 'force-password') {
+        return `
+          <div class="flex-1 flex items-center justify-center p-5 overflow-y-auto jdi-scroll" style="background:var(--jdi-bg);">
+            <div class="w-full max-w-[380px] rounded-2xl border p-5 space-y-4" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:var(--jdi-primary-container);color:var(--jdi-on-primary-container);">${icon('key', 20)}</div>
+                <div>
+                  <h1 class="font-bold text-base">Wymagana zmiana hasła</h1>
+                  <div class="text-xs" style="color:var(--jdi-ink-2);">Hasło tymczasowe wymaga ustawienia własnego hasła.</div>
+                </div>
+              </div>
+              <div class="space-y-3 text-xs">
+                <div>
+                  <label class="block font-semibold mb-1">Obecne hasło tymczasowe</label>
+                  <input type="password" value="Jdi-4821-Temp" class="w-full px-3 py-2.5 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);" />
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1">Nowe hasło</label>
+                  <input id="inp-new-pw" type="password" value="Budowa2026!Mocne" oninput="updatePwChecklist(this.value)" class="w-full px-3 py-2.5 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);" />
+                </div>
+                <div id="pw-checklist" class="p-2.5 rounded-xl space-y-1 text-[11px]" style="background:var(--jdi-surface-low);color:var(--st-completed-fg);">
+                  <div class="flex items-center gap-1.5">${icon('check', 13)} Minimum 10 znaków (16 / 10)</div>
+                  <div class="flex items-center gap-1.5">${icon('check', 13)} Limit BCrypt: ≤ 72 bajtów UTF-8</div>
+                  <div class="flex items-center gap-1.5">${icon('check', 13)} Różne od obecnego hasła</div>
+                </div>
+              </div>
+              <button onclick="state.authScreen=null;showToast('Hasło zmienione. Zapisano nową parę tokenów (TokenPairResponse).','success');render()" class="jdi-btn-press w-full min-h-[48px] rounded-xl font-semibold text-sm cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">Zapisz hasło i wejdź</button>
+              <button onclick="state.authScreen='login';render()" class="w-full py-2 text-xs font-medium cursor-pointer" style="color:var(--jdi-ink-2);">Wróć do ekranu logowania</button>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="flex-1 flex items-center justify-center p-5 overflow-y-auto jdi-scroll" style="background:var(--jdi-bg);">
+          <div class="w-full ${isWeb ? 'max-w-[400px]' : 'max-w-[340px]'} rounded-2xl border p-5 space-y-4" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">${icon('helmet', 22)}</div>
+              <div>
+                <h1 class="font-bold text-lg leading-tight">JustDoneIt</h1>
+                <div class="text-xs" style="color:var(--jdi-ink-2);">Zaloguj się numerem telefonu</div>
+              </div>
+            </div>
+
+            ${state.loginRateLimitSec > 0 ? `
+              <div class="p-3 rounded-xl border text-xs flex items-start gap-2" style="background:var(--jdi-error-container);border-color:var(--st-delayed-bd);color:var(--jdi-on-error-container);">
+                ${icon('alert', 16)}
+                <div><strong>429 Zbyt wiele prób logowania.</strong> Spróbuj ponownie za <span class="tnum font-bold">${state.loginRateLimitSec} s</span> (Retry-After).</div>
+              </div>
+            ` : ''}
+
+            <div class="space-y-3 text-xs">
+              <div>
+                <label class="block font-semibold mb-1">Numer telefonu</label>
+                <div class="relative">
+                  <input type="tel" value="${esc(me().phone)}" class="tnum w-full px-3 py-3 rounded-xl border bg-transparent text-sm" style="border-color:var(--jdi-outline);" />
+                </div>
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Hasło</label>
+                <input type="password" value="••••••••••••" class="w-full px-3 py-3 rounded-xl border bg-transparent text-sm" style="border-color:var(--jdi-outline);" />
+              </div>
+            </div>
+
+            <button onclick="state.authScreen=null;state.loginRateLimitSec=0;showToast('Zalogowano jako '+me().fullName+' ('+roleLabel(state.role)+')','success');render()" ${state.loginRateLimitSec > 0 ? 'disabled style="opacity:0.5;background:var(--jdi-primary);color:var(--jdi-on-primary);"' : 'style="background:var(--jdi-primary);color:var(--jdi-on-primary);"'} class="jdi-btn-press w-full min-h-[50px] rounded-xl font-semibold text-sm cursor-pointer">Zaloguj się</button>
+
+            <div class="pt-2 border-t flex flex-wrap gap-2 justify-between text-[11px]" style="border-color:var(--jdi-border);">
+              <button onclick="state.authScreen='force-password';render()" class="font-semibold cursor-pointer" style="color:var(--jdi-secondary);">Podgląd: mustChangePassword</button>
+              <button onclick="state.loginRateLimitSec = state.loginRateLimitSec > 0 ? 0 : 842;render()" class="font-semibold cursor-pointer" style="color:var(--jdi-error);">${state.loginRateLimitSec > 0 ? 'Wyłącz 429' : 'Symuluj 429'}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // NOTIFICATIONS & TEAM & PROFILE SHARED VIEWS
+    // =========================================================================
+    function renderNotificationsContent(isIos = false) {
+      const unread = unreadCount();
+      return `
+        <div class="space-y-3">
+          ${unread > 0 ? `
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold" style="color:var(--jdi-ink-2);">Nieprzeczytane: <span class="tnum">${unread}</span></span>
+              <button onclick="markAllNotificationsRead()" class="text-xs font-semibold cursor-pointer" style="color:var(--jdi-primary);">Oznacz wszystkie jako przeczytane</button>
+            </div>
+          ` : ''}
+          <div class="${isIos ? 'rounded-xl border divide-y overflow-hidden' : 'space-y-2'}" style="${isIos ? 'background:var(--jdi-surface);border-color:var(--jdi-border);' : ''}">
+            ${state.notifications.map(n => {
+              const ic = n.type.startsWith('MATERIAL') ? 'box' : n.type === 'PROJECT_CLOSED' ? 'lock' : 'users';
+              return `
+                <button onclick="markNotificationRead('${n.id}')" class="w-full text-left p-3 flex items-start gap-2.5 transition-colors cursor-pointer ${isIos ? '' : 'rounded-xl border'}" style="background:${n.isRead ? 'var(--jdi-surface)' : 'var(--jdi-primary-container)'};border-color:var(--jdi-border);">
+                  <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5" style="background:${n.isRead ? 'var(--jdi-surface-container)' : 'var(--jdi-primary)'};color:${n.isRead ? 'var(--jdi-ink-2)' : 'var(--jdi-on-primary)'};">${icon(ic, 15)}</div>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-bold truncate" style="color:${n.isRead ? 'var(--jdi-ink)' : 'var(--jdi-on-primary-container)'};">${esc(n.title)}</span>
+                      <span class="text-[10px] tnum shrink-0" style="color:var(--jdi-ink-3);">${esc(n.createdAt)}</span>
+                    </div>
+                    <div class="text-xs mt-0.5 leading-snug" style="color:${n.isRead ? 'var(--jdi-ink-2)' : 'var(--jdi-on-primary-container)'};">${esc(n.body)}</div>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTeamContent(isIos = false) {
+      const isAdmin = state.role === 'ADMIN';
+      const visibleUsers = isAdmin ? state.users : state.users.filter(u => u.isActive);
+      return `
+        <div class="space-y-3">
+          ${!isAdmin ? `
+            <div class="px-3 py-2 rounded-xl border text-xs" style="background:var(--jdi-secondary-container);border-color:var(--st-planned-bd);color:var(--jdi-on-secondary-container);">
+              Widok dla roli <strong>Brygadzista</strong>: tylko aktywni członkowie zespołu (podgląd do przydzielania etapów).
+            </div>
+          ` : `
+            <button onclick="openModal('create-user')" class="jdi-btn-press w-full min-h-[46px] px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">
+              ${icon('plus', 16)}<span>Dodaj pracownika</span>
+            </button>
+          `}
+
+          <div class="${isIos ? 'rounded-xl border divide-y overflow-hidden' : 'space-y-2'}" style="${isIos ? 'background:var(--jdi-surface);border-color:var(--jdi-border);' : ''}">
+            ${visibleUsers.map(u => `
+              <div class="p-3 ${isIos ? '' : 'rounded-xl border'}" style="background:var(--jdi-surface);border-color:var(--jdi-border);opacity:${u.isActive ? '1' : '0.65'};">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="font-semibold text-[14px]">${esc(u.fullName)}</span>
+                      <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded" style="background:var(--jdi-surface-container);color:var(--jdi-ink-2);">${roleLabel(u.role)}</span>
+                      ${!u.isActive ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded" style="background:var(--jdi-error-container);color:var(--jdi-on-error-container);">Nieaktywny</span>` : ''}
+                    </div>
+                    <div class="text-xs mt-0.5" style="color:var(--jdi-ink-2);">${esc(u.specialization)}</div>
+                    <div class="text-xs tnum mt-0.5" style="color:var(--jdi-ink-3);">${esc(u.phone)}</div>
+                  </div>
+                </div>
+                ${isAdmin && u.id !== me().id ? `
+                  <div class="mt-2.5 pt-2 border-t flex gap-2" style="border-color:var(--jdi-border);">
+                    <button onclick="resetUserPassword('${u.id}')" ${!u.isActive ? 'disabled' : ''} class="flex-1 py-1.5 px-2.5 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40" style="border-color:var(--jdi-outline);color:var(--jdi-ink);">
+                      ${icon('key', 13)}<span>Resetuj hasło</span>
+                    </button>
+                    <button onclick="toggleUserActive('${u.id}')" class="py-1.5 px-3 rounded-lg border text-xs font-semibold cursor-pointer" style="border-color:var(--jdi-border);color:${u.isActive ? 'var(--jdi-error)' : 'var(--st-completed-fg)'};">
+                      ${u.isActive ? 'Dezaktywuj' : 'Aktywuj'}
+                    </button>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderProfileContent() {
+      const u = me();
+      return `
+        <div class="space-y-3">
+          <div class="rounded-xl border p-4 flex items-center gap-3" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            <div class="w-12 h-12 rounded-full flex items-center justify-center font-bold text-base shrink-0" style="background:var(--jdi-primary-container);color:var(--jdi-on-primary-container);">${u.fullName.split(' ').map(s => s[0]).join('')}</div>
+            <div class="min-w-0">
+              <div class="font-bold text-base truncate">${esc(u.fullName)}</div>
+              <div class="text-xs" style="color:var(--jdi-ink-2);">${esc(u.specialization)} · <strong>${roleLabel(u.role)}</strong></div>
+              <div class="text-xs tnum mt-0.5" style="color:var(--jdi-ink-3);">${esc(u.phone)}</div>
+            </div>
+          </div>
+
+          <div class="rounded-xl border divide-y overflow-hidden" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            <button onclick="state.theme = state.theme === 'light' ? 'dark' : 'light';render()" class="w-full p-3.5 flex items-center justify-between text-xs font-medium cursor-pointer" style="border-color:var(--jdi-border);">
+              <span class="flex items-center gap-2.5">${icon(state.theme === 'light' ? 'moon' : 'sun', 16)}Motyw aplikacji</span>
+              <span style="color:var(--jdi-ink-2);">${state.theme === 'light' ? 'Jasny (Budowa)' : 'Ciemny (Stan surowy)'}</span>
+            </button>
+            <button onclick="state.authScreen='force-password';render()" class="w-full p-3.5 flex items-center justify-between text-xs font-medium cursor-pointer" style="border-color:var(--jdi-border);">
+              <span class="flex items-center gap-2.5">${icon('key', 16)}Zmień hasło</span>
+              ${icon('chevronRight', 15)}
+            </button>
+            <button onclick="state.authScreen='login';render()" class="w-full p-3.5 flex items-center justify-between text-xs font-semibold cursor-pointer" style="border-color:var(--jdi-border);color:var(--jdi-error);">
+              <span class="flex items-center gap-2.5">${icon('logout', 16)}Wyloguj się (unieważnij refreshToken)</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // ANDROID MATERIAL 3 VIEWPORT
+    // =========================================================================
+    function renderAndroid() {
+      const themeClass = state.theme === 'dark' ? 'jdi-theme-dark' : 'jdi-theme-light';
+      const showTeamTab = state.role !== 'WORKER';
+      const navItems = [
+        { id: 'projects', label: 'Projekty', icon: 'folder' },
+        { id: 'pool', label: 'Pula', icon: 'inbox', badge: state.projects.filter(isInPool).length },
+        { id: 'notifications', label: 'Alerty', icon: 'bell', badge: unreadCount() },
+        showTeamTab ? { id: 'team', label: 'Zespół', icon: 'users' } : { id: 'profile', label: 'Profil', icon: 'user' }
+      ];
+
+      let bodyHtml = '';
+      let topBarTitle = 'Projekty';
+      let showFab = false;
+
+      if (state.authScreen) {
+        bodyHtml = renderAuthScreen(false);
+      } else if (state.mobileDetailOpen && (state.tab === 'projects' || state.tab === 'pool')) {
+        const p = state.projects.find(x => x.id === state.selectedProjectId) || state.projects[0];
+        bodyHtml = `
+          <div class="h-14 px-2 flex items-center gap-1 border-b shrink-0" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            <button onclick="state.mobileDetailOpen=false;render()" class="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer">${icon('arrowLeft', 20)}</button>
+            <span class="font-semibold text-[16px] truncate flex-1">Szczegóły budowy</span>
+          </div>
+          <div class="flex-1 overflow-y-auto jdi-scroll p-4 pb-6">
+            ${renderProjectDetailBody(p, false)}
+          </div>
+        `;
+      } else {
+        if (state.tab === 'projects') {
+          topBarTitle = 'Projekty';
+          showFab = state.role !== 'WORKER';
+          const list = getFilteredProjects(state.projectFilter);
+          const filters = [
+            { id: 'ACTIVE', label: 'Aktywne' },
+            { id: 'POOL', label: 'Wolna pula' },
+            { id: 'COMPLETED', label: 'Do odbioru' },
+            { id: 'CLOSED', label: 'Zamknięte' }
+          ];
+          bodyHtml = `
+            <div class="px-4 pt-3 pb-2 space-y-2.5 shrink-0" style="background:var(--jdi-bg);">
+              <!-- M3 Search Bar -->
+              <div class="flex items-center gap-2 px-3.5 py-2.5 rounded-full border" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                ${icon('search', 16)}
+                <input id="jdi-search-input" type="text" value="${esc(state.searchQuery)}" oninput="updateSearch(this.value, this)" placeholder="Szukaj budowy lub adresu..." class="flex-1 text-xs bg-transparent outline-none" style="color:var(--jdi-ink);" />
+              </div>
+              <!-- M3 Filter Chips -->
+              <div class="flex gap-1.5 overflow-x-auto pb-0.5">
+                ${filters.map(f => {
+                  const active = state.projectFilter === f.id;
+                  return `<button onclick="state.projectFilter='${f.id}';render()" class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer" style="${active ? 'background:var(--jdi-secondary-container);color:var(--jdi-on-secondary-container);border-color:var(--st-planned-bd);' : 'background:var(--jdi-surface);color:var(--jdi-ink-2);border-color:var(--jdi-border);'}">${f.label}</button>`;
+                }).join('')}
+              </div>
+            </div>
+            <div class="flex-1 overflow-y-auto jdi-scroll px-4 pb-20 space-y-2.5">
+              ${list.length === 0 ? `
+                <div class="rounded-xl border p-6 text-center mt-2" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                  <div class="text-sm font-semibold">Brak projektów w tym widoku</div>
+                  <div class="text-xs mt-1" style="color:var(--jdi-ink-3);">Zmień filtr albo sprawdź dostępne zlecenia w Wolnej puli.</div>
+                  <button onclick="state.tab='pool';render()" class="mt-3 px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer" style="background:var(--jdi-primary-container);color:var(--jdi-on-primary-container);">Zobacz Wolną pulę</button>
+                </div>
+              ` : list.map(p => renderAndroidProjectCard(p)).join('')}
+            </div>
+          `;
+        } else if (state.tab === 'pool') {
+          topBarTitle = 'Wolna pula';
+          const list = getFilteredProjects('POOL');
+          bodyHtml = `
+            <div class="flex-1 overflow-y-auto jdi-scroll p-4 space-y-2.5">
+              <div class="text-xs px-3 py-2 rounded-xl border" style="background:var(--jdi-secondary-container);border-color:var(--st-planned-bd);color:var(--jdi-on-secondary-container);">
+                Projekty bez przypisanej ekipy. Kliknij <strong>Pobierz z puli</strong>, aby przejąć etap.
+              </div>
+              ${list.length === 0 ? `
+                <div class="rounded-xl border p-6 text-center" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                  <div class="text-sm font-semibold">Pula jest obecnie pusta</div>
+                  <div class="text-xs mt-1" style="color:var(--jdi-ink-3);">Wszystkie aktywne budowy mają już przypisanych pracowników.</div>
+                </div>
+              ` : list.map(p => renderAndroidProjectCard(p, true)).join('')}
+            </div>
+          `;
+        } else if (state.tab === 'notifications') {
+          topBarTitle = 'Powiadomienia';
+          bodyHtml = `<div class="flex-1 overflow-y-auto jdi-scroll p-4">${renderNotificationsContent(false)}</div>`;
+        } else if (state.tab === 'team') {
+          topBarTitle = 'Zespół';
+          bodyHtml = `<div class="flex-1 overflow-y-auto jdi-scroll p-4">${renderTeamContent(false)}</div>`;
+        } else {
+          topBarTitle = 'Mój profil';
+          bodyHtml = `<div class="flex-1 overflow-y-auto jdi-scroll p-4">${renderProfileContent()}</div>`;
+        }
+
+        bodyHtml = `
+          <!-- M3 Top App Bar -->
+          <div class="h-14 px-4 flex items-center justify-between border-b shrink-0" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            <span class="font-bold text-[19px] tracking-tight">${topBarTitle}</span>
+            <div class="flex items-center gap-1">
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md" style="background:var(--jdi-surface-container);color:var(--jdi-ink-2);">${roleLabel(state.role)}</span>
+              ${showTeamTab ? `<button onclick="state.tab='profile';render()" class="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer" title="Profil">${icon('user', 18)}</button>` : ''}
+            </div>
+          </div>
+          ${bodyHtml}
+          <!-- Single M3 Extended FAB -->
+          ${showFab ? `
+            <button onclick="openModal('create-project')" class="jdi-btn-press absolute right-4 bottom-[84px] h-14 px-4 rounded-2xl font-semibold text-sm flex items-center gap-2 shadow-lg cursor-pointer z-10" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">
+              ${icon('plus', 20)}<span>Nowy projekt</span>
+            </button>
+          ` : ''}
+          <!-- M3 Navigation Bar -->
+          <nav class="h-[70px] px-2 border-t grid grid-cols-4 items-center shrink-0" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            ${navItems.map(n => {
+              const active = state.tab === n.id;
+              return `
+                <button onclick="state.tab='${n.id}';state.mobileDetailOpen=false;render()" class="flex flex-col items-center justify-center gap-1 py-1 cursor-pointer">
+                  <div class="relative w-14 h-7 rounded-full flex items-center justify-center transition-colors" style="${active ? 'background:var(--jdi-primary-container);color:var(--jdi-on-primary-container);' : 'color:var(--jdi-ink-2);'}">
+                    ${icon(n.icon, 18)}
+                    ${n.badge > 0 ? `<span class="tnum absolute -top-1 right-2 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">${n.badge}</span>` : ''}
+                  </div>
+                  <span class="text-[11px] ${active ? 'font-bold' : 'font-medium'}" style="color:${active ? 'var(--jdi-ink)' : 'var(--jdi-ink-2)'};">${n.label}</span>
+                </button>
+              `;
+            }).join('')}
+          </nav>
+        `;
+      }
+
+      return `
+        <div class="device-android ${themeClass}">
+          <!-- Android Status Bar -->
+          <div class="h-7 px-5 flex items-center justify-between text-[11px] font-semibold tnum shrink-0" style="background:var(--jdi-surface);color:var(--jdi-ink-2);">
+            <span>11:48</span>
+            <div class="flex items-center gap-1.5">
+              ${state.offline ? `<span style="color:var(--jdi-error);">BRAK SIECI</span>` : `<span>5G</span>`}
+              <span>84%</span>
+            </div>
+          </div>
+          ${bodyHtml}
+          ${renderDeviceToast(false)}
+          ${renderDeviceModal(false)}
+          <!-- Android Gesture Pill -->
+          <div class="h-3 flex items-center justify-center shrink-0" style="background:var(--jdi-surface);">
+            <div class="w-24 h-1 rounded-full opacity-30" style="background:var(--jdi-ink);"></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAndroidProjectCard(p, highlightClaim = false) {
+      const openMr = p.materials.filter(m => m.status !== 'RESOLVED').length;
+      const sup = userById(p.supervisorId);
+      return `
+        <div class="rounded-xl border p-3.5 space-y-2.5 transition-colors" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+          <button onclick="state.selectedProjectId='${p.id}';state.mobileDetailOpen=true;state.detailTab='stage';render()" class="w-full text-left space-y-1.5 cursor-pointer">
+            <div class="flex items-center justify-between gap-2">
+              ${statusPill(p.status, true)}
+              <div class="flex items-center gap-1.5">
+                ${openMr > 0 ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-md border tnum" style="color:var(--mr-open-fg);background:var(--mr-open-bg);border-color:var(--mr-open-bd);">${icon('box', 11)}${openMr}</span>` : ''}
+                <span class="text-[11px] tnum" style="color:var(--jdi-ink-3);">${p.stage.assignments.length} os.</span>
+              </div>
+            </div>
+            <div class="font-semibold text-[15px] leading-snug">${esc(p.title)}</div>
+            <div class="flex items-center gap-1 text-xs" style="color:var(--jdi-ink-2);">${icon('pin', 12)}<span class="truncate">${esc(p.address)}</span></div>
+            <div class="text-[11px]" style="color:var(--jdi-ink-3);">Opiekun: ${esc(sup.fullName)} · termin ${esc(p.plannedEndDate)}</div>
+          </button>
+          ${(highlightClaim || isInPool(p)) ? `
+            <div class="pt-2 border-t flex gap-2" style="border-color:var(--jdi-border);">
+              <button onclick="claimProject('${p.id}')" class="jdi-btn-press flex-1 min-h-[42px] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">
+                ${icon('inbox', 14)}<span>Pobierz z puli</span>
+              </button>
+              <button onclick="claimProject('${p.id}', true)" class="px-2.5 rounded-xl border text-[11px] font-semibold cursor-pointer" style="border-color:var(--jdi-border);color:var(--jdi-ink-2);" title="Symuluj wyścig">409?</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // iOS NATIVE-STYLE (Compose Multiplatform HIG-adapted) VIEWPORT
+    // =========================================================================
+    function renderIos() {
+      const themeClass = state.theme === 'dark' ? 'jdi-theme-dark' : 'jdi-theme-light';
+      const showTeamTab = state.role !== 'WORKER';
+      const navItems = [
+        { id: 'projects', label: 'Projekty', icon: 'folder' },
+        { id: 'pool', label: 'Pula', icon: 'inbox', badge: state.projects.filter(isInPool).length },
+        { id: 'notifications', label: 'Alerty', icon: 'bell', badge: unreadCount() },
+        showTeamTab ? { id: 'team', label: 'Zespół', icon: 'users' } : { id: 'profile', label: 'Profil', icon: 'user' }
+      ];
+
+      let bodyHtml = '';
+      if (state.authScreen) {
+        bodyHtml = renderAuthScreen(false);
+      } else if (state.mobileDetailOpen && (state.tab === 'projects' || state.tab === 'pool')) {
+        const p = state.projects.find(x => x.id === state.selectedProjectId) || state.projects[0];
+        bodyHtml = `
+          <!-- iOS Inline Navigation Bar with Back Label -->
+          <div class="h-11 px-2 flex items-center justify-between border-b shrink-0" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            <button onclick="state.mobileDetailOpen=false;render()" class="flex items-center gap-0.5 px-1.5 py-1 text-[15px] font-medium cursor-pointer" style="color:var(--jdi-primary);">
+              ${icon('back', 20)}<span>${state.tab === 'pool' ? 'Pula' : 'Projekty'}</span>
+            </button>
+            <span class="font-semibold text-[15px]">Szczegóły</span>
+            <div class="w-16 text-right pr-2">
+              ${canManageProject(p) ? `<button onclick="openModal('close-project', '${p.id}')" class="text-xs font-semibold cursor-pointer" style="color:var(--jdi-primary);">Zamknij</button>` : ''}
+            </div>
+          </div>
+          <div class="flex-1 overflow-y-auto jdi-scroll p-4 pb-6">
+            ${renderProjectDetailBody(p, true)}
+          </div>
+        `;
+      } else {
+        const titles = { projects: 'Projekty', pool: 'Wolna pula', notifications: 'Powiadomienia', team: 'Zespół', profile: 'Profil' };
+        const canCreateHere = state.tab === 'projects' && state.role !== 'WORKER';
+
+        let mainContent = '';
+        if (state.tab === 'projects') {
+          const list = getFilteredProjects(state.projectFilter);
+          const segments = [
+            { id: 'ACTIVE', label: 'Aktywne' },
+            { id: 'POOL', label: 'Pula' },
+            { id: 'COMPLETED', label: 'Odbiór' },
+            { id: 'CLOSED', label: 'Archiwum' }
+          ];
+          mainContent = `
+            <!-- iOS Search Field -->
+            <div class="flex items-center gap-2 px-3 py-2 rounded-xl mb-3" style="background:var(--jdi-surface-container);color:var(--jdi-ink-2);">
+              ${icon('search', 15)}
+              <input id="jdi-search-input" type="text" value="${esc(state.searchQuery)}" oninput="updateSearch(this.value, this)" placeholder="Szukaj" class="flex-1 text-[14px] bg-transparent outline-none" style="color:var(--jdi-ink);" />
+            </div>
+            <!-- iOS Native Segmented Control -->
+            <div class="grid grid-cols-4 gap-0.5 p-0.5 rounded-xl mb-3.5" style="background:var(--jdi-surface-container);">
+              ${segments.map(s => {
+                const active = state.projectFilter === s.id;
+                return `<button onclick="state.projectFilter='${s.id}';render()" class="py-1.5 rounded-[9px] text-xs font-semibold transition-all cursor-pointer" style="${active ? 'background:var(--jdi-surface);color:var(--jdi-ink);box-shadow:0 1px 2px rgba(0,0,0,0.12);' : 'color:var(--jdi-ink-2);'}">${s.label}</button>`;
+              }).join('')}
+            </div>
+            <!-- iOS Inset Grouped List -->
+            ${list.length === 0 ? `
+              <div class="rounded-xl border p-6 text-center" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                <div class="text-sm font-semibold">Brak projektów</div>
+                <div class="text-xs mt-1" style="color:var(--jdi-ink-3);">Przełącz segment lub sprawdź Wolną pulę.</div>
+              </div>
+            ` : `
+              <div class="rounded-xl border overflow-hidden" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                ${list.map((p, idx) => renderIosProjectRow(p, idx < list.length - 1)).join('')}
+              </div>
+            `}
+          `;
+        } else if (state.tab === 'pool') {
+          const list = getFilteredProjects('POOL');
+          mainContent = `
+            <div class="text-xs mb-3 px-1" style="color:var(--jdi-ink-2);">Dostępne etapy bez przypisanych pracowników. Pobierz jednym stuknięciem.</div>
+            ${list.length === 0 ? `
+              <div class="rounded-xl border p-6 text-center" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                <div class="text-sm font-semibold">Wolna pula jest pusta</div>
+              </div>
+            ` : `
+              <div class="rounded-xl border overflow-hidden" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                ${list.map((p, idx) => renderIosProjectRow(p, idx < list.length - 1, true)).join('')}
+              </div>
+            `}
+          `;
+        } else if (state.tab === 'notifications') {
+          mainContent = renderNotificationsContent(true);
+        } else if (state.tab === 'team') {
+          mainContent = renderTeamContent(true);
+        } else {
+          mainContent = renderProfileContent();
+        }
+
+        bodyHtml = `
+          <!-- iOS Top Action Row (No FAB — '+' lives in top-right navigation bar!) -->
+          <div class="px-4 pt-1 pb-2 shrink-0" style="background:var(--jdi-bg);">
+            <div class="h-8 flex items-center justify-between">
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md" style="background:var(--jdi-surface-container);color:var(--jdi-ink-2);">${roleLabel(state.role)}</span>
+              <div class="flex items-center gap-3">
+                ${showTeamTab ? `<button onclick="state.tab='profile';render()" class="text-xs font-medium cursor-pointer" style="color:var(--jdi-primary);">Profil</button>` : ''}
+                ${canCreateHere ? `<button onclick="openModal('create-project')" class="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer" style="color:var(--jdi-primary);" title="Nowy projekt">${icon('plus', 22)}</button>` : ''}
+              </div>
+            </div>
+            <!-- iOS Large Title -->
+            <h1 class="text-[28px] font-bold tracking-tight leading-tight mt-0.5">${titles[state.tab]}</h1>
+          </div>
+
+          <div class="flex-1 overflow-y-auto jdi-scroll px-4 pb-6">
+            ${mainContent}
+          </div>
+
+          <!-- iOS Translucent Tab Bar (No pill indicator, tint active color) -->
+          <nav class="h-[64px] px-2 border-t grid grid-cols-4 items-center shrink-0" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            ${navItems.map(n => {
+              const active = state.tab === n.id;
+              return `
+                <button onclick="state.tab='${n.id}';state.mobileDetailOpen=false;render()" class="flex flex-col items-center justify-center gap-0.5 py-1 cursor-pointer" style="color:${active ? 'var(--jdi-primary)' : 'var(--jdi-ink-3)'};">
+                  <div class="relative">
+                    ${icon(n.icon, 20)}
+                    ${n.badge > 0 ? `<span class="tnum absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center" style="background:var(--jdi-error);color:#FFFFFF;">${n.badge}</span>` : ''}
+                  </div>
+                  <span class="text-[10px] font-medium">${n.label}</span>
+                </button>
+              `;
+            }).join('')}
+          </nav>
+        `;
+      }
+
+      return `
+        <div class="device-ios ${themeClass}">
+          <!-- iOS Status Bar + Dynamic Island -->
+          <div class="h-11 px-6 flex items-center justify-between text-xs font-semibold tnum shrink-0 relative" style="background:${state.mobileDetailOpen ? 'var(--jdi-surface)' : 'var(--jdi-bg)'};color:var(--jdi-ink);">
+            <span>11:48</span>
+            <div class="w-24 h-6 rounded-full bg-black absolute left-1/2 -translate-x-1/2 top-2"></div>
+            <div class="flex items-center gap-1.5 text-[11px]">
+              ${state.offline ? `<span style="color:var(--jdi-error);">Offline</span>` : `<span>5G</span>`}
+              <span>84%</span>
+            </div>
+          </div>
+          ${bodyHtml}
+          ${renderDeviceToast(true)}
+          ${renderDeviceModal(true)}
+          <!-- iOS Home Indicator -->
+          <div class="h-5 flex items-center justify-center shrink-0" style="background:var(--jdi-surface);">
+            <div class="w-32 h-1.5 rounded-full opacity-25" style="background:var(--jdi-ink);"></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderIosProjectRow(p, hasDivider, showClaim = false) {
+      const openMr = p.materials.filter(m => m.status !== 'RESOLVED').length;
+      return `
+        <div class="pl-3.5 pr-3 py-3 relative">
+          <button onclick="state.selectedProjectId='${p.id}';state.mobileDetailOpen=true;state.detailTab='stage';render()" class="w-full text-left flex items-center gap-2 cursor-pointer">
+            <div class="flex-1 min-w-0 space-y-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${statusPill(p.status, true)}
+                ${openMr > 0 ? `<span class="text-[11px] font-semibold tnum" style="color:var(--mr-open-fg);">· ${openMr} brak${openMr === 1 ? '' : 'i'}</span>` : ''}
+              </div>
+              <div class="font-semibold text-[15px] leading-snug truncate">${esc(p.title)}</div>
+              <div class="text-xs truncate" style="color:var(--jdi-ink-2);">${esc(p.address)} · ${p.stage.assignments.length} os.</div>
+            </div>
+            <span style="color:var(--jdi-ink-3);">${icon('chevronRight', 16)}</span>
+          </button>
+          ${(showClaim || isInPool(p)) ? `
+            <div class="mt-2.5 flex gap-2">
+              <button onclick="claimProject('${p.id}')" class="jdi-btn-press flex-1 min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">Pobierz z puli</button>
+            </div>
+          ` : ''}
+          ${hasDivider ? `<div class="absolute bottom-0 left-3.5 right-0 h-px" style="background:var(--jdi-border);"></div>` : ''}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // WEB OFFICE PANEL (Master-Detail Command Workspace)
+    // =========================================================================
+    function renderWeb() {
+      const themeClass = state.theme === 'dark' ? 'jdi-theme-dark' : 'jdi-theme-light';
+      const showTeamTab = state.role !== 'WORKER';
+
+      if (state.authScreen) {
+        return `
+          <div class="device-web ${themeClass}">
+            ${renderAuthScreen(true)}
+            ${renderDeviceToast(false)}
+          </div>
+        `;
+      }
+
+      const sidebarItems = [
+        { id: 'projects', label: 'Projekty', icon: 'folder', count: state.projects.filter(p => isVisibleToMe(p) && p.status !== 'CLOSED').length },
+        { id: 'pool', label: 'Wolna pula', icon: 'inbox', count: state.projects.filter(isInPool).length },
+        { id: 'notifications', label: 'Powiadomienia', icon: 'bell', count: unreadCount(), accent: true },
+        ...(showTeamTab ? [{ id: 'team', label: 'Zespół', icon: 'users', count: state.users.filter(u => u.isActive).length }] : []),
+        { id: 'profile', label: 'Mój profil', icon: 'user' }
+      ];
+
+      let workspaceHtml = '';
+      if (state.tab === 'projects' || state.tab === 'pool') {
+        const activeView = state.tab === 'pool' ? 'POOL' : state.projectFilter;
+        const list = getFilteredProjects(activeView);
+        const selected = list.find(p => p.id === state.selectedProjectId) || list[0] || state.projects.find(isVisibleToMe);
+
+        const filterTabs = [
+          { id: 'ACTIVE', label: 'Aktywne' },
+          { id: 'POOL', label: 'Wolna pula' },
+          { id: 'COMPLETED', label: 'Do odbioru' },
+          { id: 'CLOSED', label: 'Zamknięte' }
+        ];
+
+        workspaceHtml = `
+          <!-- Top Workspace Bar -->
+          <div class="h-14 px-5 border-b flex items-center justify-between gap-3 shrink-0" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            <div class="flex items-center gap-3 min-w-0">
+              <h1 class="font-bold text-base shrink-0">${state.tab === 'pool' ? 'Wolna pula (POOL)' : 'Projekty'}</h1>
+              ${state.tab === 'projects' ? `
+                <div class="flex items-center gap-1">
+                  ${filterTabs.map(f => {
+                    const act = state.projectFilter === f.id;
+                    return `<button onclick="state.projectFilter='${f.id}';render()" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer" style="${act ? 'background:var(--jdi-primary-container);color:var(--jdi-on-primary-container);' : 'color:var(--jdi-ink-2);'}">${f.label}</button>`;
+                  }).join('')}
+                </div>
+              ` : ''}
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg border w-56" style="background:var(--jdi-bg);border-color:var(--jdi-border);">
+                ${icon('search', 14)}
+                <input id="jdi-search-input" type="text" value="${esc(state.searchQuery)}" oninput="updateSearch(this.value, this)" placeholder="Szukaj projektu lub adresu..." class="flex-1 text-xs bg-transparent outline-none" style="color:var(--jdi-ink);" />
+              </div>
+              ${state.role !== 'WORKER' ? `
+                <button onclick="openModal('create-project')" class="jdi-btn-press px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">
+                  ${icon('plus', 14)}<span>Nowy projekt</span>
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          <!-- Master-Detail Split Grid -->
+          <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
+            <!-- Left Pane: Project Table / List -->
+            <div class="lg:col-span-6 xl:col-span-7 border-r overflow-y-auto jdi-scroll p-4 space-y-2" style="border-color:var(--jdi-border);background:var(--jdi-bg);">
+              ${list.length === 0 ? `
+                <div class="rounded-xl border p-8 text-center" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+                  <div class="text-sm font-semibold">Brak projektów dla wybranego widoku</div>
+                  <div class="text-xs mt-1" style="color:var(--jdi-ink-3);">Zmień filtr zakładek lub utwórz nowy projekt.</div>
+                </div>
+              ` : list.map(p => {
+                const isSel = selected && selected.id === p.id;
+                const openMr = p.materials.filter(m => m.status !== 'RESOLVED').length;
+                const sup = userById(p.supervisorId);
+                return `
+                  <div onclick="state.selectedProjectId='${p.id}';render()" class="rounded-xl border p-3.5 cursor-pointer transition-all" style="background:var(--jdi-surface);border-color:${isSel ? 'var(--jdi-primary)' : 'var(--jdi-border)'};box-shadow:${isSel ? '0 0 0 1px var(--jdi-primary)' : 'none'};">
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2 flex-wrap mb-1">
+                          ${statusPill(p.status, true)}
+                          ${isInPool(p) ? `<span class="text-[11px] font-semibold px-1.5 py-0.5 rounded border" style="color:var(--jdi-secondary);background:var(--jdi-secondary-container);border-color:var(--st-planned-bd);">POOL</span>` : ''}
+                          ${openMr > 0 ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded border tnum" style="color:var(--mr-open-fg);background:var(--mr-open-bg);border-color:var(--mr-open-bd);">${icon('box', 11)}${openMr} brak${openMr === 1 ? '' : 'i'}</span>` : ''}
+                        </div>
+                        <div class="font-semibold text-[14px] leading-snug">${esc(p.title)}</div>
+                        <div class="text-xs mt-0.5 flex items-center gap-3 flex-wrap" style="color:var(--jdi-ink-2);">
+                          <span class="inline-flex items-center gap-1">${icon('pin', 12)}${esc(p.address)}</span>
+                          <span>Opiekun: ${esc(sup.fullName)}</span>
+                        </div>
+                      </div>
+                      <div class="text-right shrink-0 space-y-1">
+                        <div class="text-[11px] tnum" style="color:var(--jdi-ink-3);">${esc(p.plannedEndDate)}</div>
+                        <div class="text-[11px] font-medium tnum" style="color:var(--jdi-ink-2);">Ekipa: ${p.stage.assignments.length} os.</div>
+                        ${isInPool(p) ? `<button onclick="event.stopPropagation();claimProject('${p.id}')" class="mt-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">Pobierz</button>` : ''}
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Right Pane: Live Project Inspector -->
+            <div class="lg:col-span-6 xl:col-span-5 overflow-y-auto jdi-scroll p-4" style="background:var(--jdi-surface-low);">
+              ${selected ? renderProjectDetailBody(selected, false) : `<div class="p-8 text-center text-xs" style="color:var(--jdi-ink-3);">Wybierz projekt z listy po lewej.</div>`}
+            </div>
+          </div>
+        `;
+      } else if (state.tab === 'notifications') {
+        workspaceHtml = `
+          <div class="h-14 px-5 border-b flex items-center justify-between shrink-0" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            <h1 class="font-bold text-base">Powiadomienia</h1>
+          </div>
+          <div class="flex-1 overflow-y-auto jdi-scroll p-5"><div class="max-w-2xl">${renderNotificationsContent(false)}</div></div>
+        `;
+      } else if (state.tab === 'team') {
+        workspaceHtml = `
+          <div class="h-14 px-5 border-b flex items-center justify-between shrink-0" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            <h1 class="font-bold text-base">Zarządzanie zespołem</h1>
+          </div>
+          <div class="flex-1 overflow-y-auto jdi-scroll p-5"><div class="max-w-3xl">${renderTeamContent(false)}</div></div>
+        `;
+      } else {
+        workspaceHtml = `
+          <div class="h-14 px-5 border-b flex items-center justify-between shrink-0" style="background:var(--jdi-surface);border-color:var(--jdi-border);">
+            <h1 class="font-bold text-base">Mój profil (/me)</h1>
+          </div>
+          <div class="flex-1 overflow-y-auto jdi-scroll p-5"><div class="max-w-lg">${renderProfileContent()}</div></div>
+        `;
+      }
+
+      return `
+        <div class="device-web ${themeClass}">
+          <div class="flex-1 flex min-h-0">
+            <!-- Committed Dark Basalt Office Sidebar -->
+            <aside class="w-[228px] shrink-0 flex flex-col justify-between p-3" style="background:var(--jdi-sidebar);color:var(--jdi-sidebar-ink);">
+              <div class="space-y-4">
+                <div class="px-2 py-1 flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background:#C8530A;color:#FFFFFF;">${icon('helmet', 17)}</div>
+                  <div class="min-w-0">
+                    <div class="font-bold text-sm leading-tight">JustDoneIt</div>
+                    <div class="text-[11px]" style="color:var(--jdi-sidebar-muted);">Panel biurowy · Web</div>
+                  </div>
+                </div>
+
+                <nav class="space-y-1">
+                  ${sidebarItems.map(item => {
+                    const active = state.tab === item.id;
+                    return `
+                      <button onclick="state.tab='${item.id}';render()" class="w-full px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer" style="background:${active ? 'var(--jdi-sidebar-active)' : 'transparent'};color:${active ? '#FFB380' : 'var(--jdi-sidebar-ink)'};border:1px solid ${active ? 'rgba(240,124,46,0.35)' : 'transparent'};">
+                        <span class="flex items-center gap-2.5">${icon(item.icon, 15)}<span>${item.label}</span></span>
+                        ${item.count > 0 ? `<span class="tnum text-[10px] px-1.5 py-0.5 rounded-full font-bold" style="background:${item.accent ? '#C8530A' : 'rgba(255,255,255,0.12)'};color:#FFFFFF;">${item.count}</span>` : ''}
+                      </button>
+                    `;
+                  }).join('')}
+                </nav>
+              </div>
+
+              <!-- Sidebar User Footer -->
+              <div class="pt-3 border-t space-y-2" style="border-color:rgba(255,255,255,0.1);">
+                <div class="px-2">
+                  <div class="text-xs font-semibold truncate">${esc(me().fullName)}</div>
+                  <div class="text-[11px] truncate" style="color:var(--jdi-sidebar-muted);">${roleLabel(state.role)} · ${esc(me().phone)}</div>
+                </div>
+                <button onclick="state.authScreen='login';render()" class="w-full px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-2 cursor-pointer" style="color:var(--jdi-sidebar-muted);background:rgba(255,255,255,0.05);">
+                  ${icon('logout', 14)}<span>Wyloguj</span>
+                </button>
+              </div>
+            </aside>
+
+            <!-- Main Office Area -->
+            <div class="flex-1 flex flex-col min-w-0 min-h-0">
+              ${workspaceHtml}
+            </div>
+          </div>
+          ${renderDeviceToast(false)}
+          ${renderDeviceModal(false)}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // MODALS / BOTTOM SHEETS & TOASTS (Adaptive per platform)
+    // =========================================================================
+    function openModal(type, projectId = null, extraId = null) {
+      state.modal = { type, projectId, extraId };
+      render();
+    }
+
+    function renderDeviceToast(isIos) {
+      if (!state.toast) return '';
+      const bg = state.toast.variant === 'error' ? 'var(--jdi-error)' : state.toast.variant === 'success' ? '#166534' : '#1B1E23';
+      return `
+        <div class="absolute ${isIos ? 'top-12' : 'bottom-20'} left-3 right-3 z-30 px-3.5 py-2.5 rounded-xl text-xs font-medium text-white shadow-xl flex items-center justify-between gap-2" style="background:${bg};">
+          <span class="leading-snug">${esc(state.toast.message)}</span>
+          <button onclick="state.toast=null;render()" class="p-1 opacity-80 hover:opacity-100 cursor-pointer">${icon('close', 14)}</button>
+        </div>
+      `;
+    }
+
+    function renderDeviceModal(isIos) {
+      if (!state.modal) return '';
+      const m = state.modal;
+      let inner = '';
+
+      if (m.type === 'close-project') {
+        const p = state.projects.find(x => x.id === m.projectId);
+        inner = `
+          <div class="space-y-3">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background:var(--jdi-error-container);color:var(--jdi-error);">${icon('lock', 18)}</div>
+              <div>
+                <div class="font-bold text-sm">Zamknij projekt definitywnie</div>
+                <div class="text-xs" style="color:var(--jdi-ink-2);">${esc(p.title)}</div>
+              </div>
+            </div>
+            <div class="p-2.5 rounded-xl border text-xs leading-relaxed" style="background:var(--jdi-error-container);border-color:var(--st-delayed-bd);color:var(--jdi-on-error-container);">
+              <strong>Operacja nieodwracalna:</strong> po ustawieniu <code>CLOSED</code> wszystkie edycje, przypisania, braki, załączniki i komentarze zostaną zablokowane (<code>409 Conflict</code>).
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Powód zamknięcia (wymagany)*</label>
+              <textarea id="inp-closure-reason" rows="3" placeholder="np. Odbiór końcowy bez usterek podpisany przez inwestora." class="w-full text-xs p-2.5 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);"></textarea>
+            </div>
+            <div class="flex gap-2 pt-1">
+              <button onclick="state.modal=null;render()" class="flex-1 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer" style="border-color:var(--jdi-border);">Anuluj</button>
+              <button onclick="closeProjectSubmit('${p.id}', document.getElementById('inp-closure-reason').value)" class="flex-1 py-2.5 rounded-xl text-xs font-semibold cursor-pointer" style="background:var(--jdi-error);color:var(--jdi-on-error);">Zamknij (CLOSED)</button>
+            </div>
+          </div>
+        `;
+      } else if (m.type === 'complete-stage') {
+        const p = state.projects.find(x => x.id === m.projectId);
+        inner = `
+          <div class="space-y-3">
+            <div class="font-bold text-sm">Zakończ etap do odbioru</div>
+            <div class="text-xs" style="color:var(--jdi-ink-2);">Opisz wykonane prace dla brygadzisty (${esc(p.title)}).</div>
+            <textarea id="inp-complete-summary" rows="3" placeholder="np. Płytki ułożone i zafugowane, silikon sanitarny położony." class="w-full text-xs p-2.5 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);"></textarea>
+            <div class="flex gap-2">
+              <button onclick="state.modal=null;render()" class="flex-1 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer" style="border-color:var(--jdi-border);">Anuluj</button>
+              <button onclick="completeStageSubmit('${p.id}', document.getElementById('inp-complete-summary').value)" class="flex-1 py-2.5 rounded-xl text-xs font-semibold cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">Zatwierdź zakończenie</button>
+            </div>
+          </div>
+        `;
+      } else if (m.type === 'add-material') {
+        const p = state.projects.find(x => x.id === m.projectId);
+        inner = `
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="font-bold text-sm">Zgłoś brak materiałowy</div>
+              ${state.offline ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded" style="background:var(--jdi-error-container);color:var(--jdi-error);">OFFLINE</span>` : ''}
+            </div>
+            ${state.materialDraft.error ? `
+              <div class="p-2.5 rounded-xl border text-xs space-y-2" style="background:var(--jdi-error-container);border-color:var(--st-delayed-bd);color:var(--jdi-on-error-container);">
+                <div>${esc(state.materialDraft.error)}</div>
+                <button onclick="submitMaterial('${p.id}', true)" class="px-3 py-1.5 rounded-lg font-semibold cursor-pointer" style="background:var(--jdi-error);color:var(--jdi-on-error);">Ponów wysyłkę (ten sam klucz)</button>
+              </div>
+            ` : ''}
+            <div class="space-y-2.5 text-xs">
+              <div>
+                <label class="block font-semibold mb-1">Nazwa materiału*</label>
+                <input type="text" value="${esc(state.materialDraft.itemName)}" oninput="state.materialDraft.itemName=this.value" placeholder="np. Worki na gruz 120L grube" class="w-full px-3 py-2.5 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);" />
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Ilość / uwagi</label>
+                <input type="text" value="${esc(state.materialDraft.quantityNote)}" oninput="state.materialDraft.quantityNote=this.value" placeholder="np. 2 rolki, potrzebne na jutro rano" class="w-full px-3 py-2.5 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);" />
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="state.modal=null;render()" class="flex-1 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer" style="border-color:var(--jdi-border);">Anuluj</button>
+              <button onclick="submitMaterial('${p.id}')" class="flex-1 py-2.5 rounded-xl text-xs font-semibold cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">Wyślij zgłoszenie</button>
+            </div>
+          </div>
+        `;
+      } else if (m.type === 'create-project') {
+        const supervisors = state.users.filter(u => u.isActive && (u.role === 'ADMIN' || u.role === 'SUPERVISOR'));
+        inner = `
+          <div class="space-y-3">
+            <div class="font-bold text-sm">Nowy projekt (+ główny etap)</div>
+            <div class="space-y-2 text-xs">
+              <div>
+                <label class="block font-semibold mb-1">Nazwa projektu*</label>
+                <input id="inp-p-title" type="text" placeholder="np. Remont kuchni — gres i hydraulika" class="w-full px-3 py-2 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);" />
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Adres budowy*</label>
+                <input id="inp-p-addr" type="text" placeholder="np. ul. Grzybowska 30, Warszawa" class="w-full px-3 py-2 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);" />
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Opis zakresu</label>
+                <textarea id="inp-p-desc" rows="2" placeholder="Krótki opis prac..." class="w-full px-3 py-2 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);"></textarea>
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Opiekun (supervisorId — wymagany)</label>
+                <select id="inp-p-sup" ${state.role === 'SUPERVISOR' ? 'disabled' : ''} class="w-full px-3 py-2 rounded-xl border" style="background:var(--jdi-surface);border-color:var(--jdi-outline);color:var(--jdi-ink);">
+                  ${supervisors.map(s => `<option value="${s.id}" ${s.id === me().id ? 'selected' : ''}>${esc(s.fullName)} (${roleLabel(s.role)})</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="state.modal=null;render()" class="flex-1 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer" style="border-color:var(--jdi-border);">Anuluj</button>
+              <button onclick="createProjectSubmit(document.getElementById('inp-p-title').value, document.getElementById('inp-p-addr').value, document.getElementById('inp-p-desc').value, document.getElementById('inp-p-sup').value)" class="flex-1 py-2.5 rounded-xl text-xs font-semibold cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">Utwórz projekt</button>
+            </div>
+          </div>
+        `;
+      } else if (m.type === 'assign-worker') {
+        const p = state.projects.find(x => x.id === m.projectId);
+        const candidates = state.users.filter(u => u.isActive && !p.stage.assignments.some(a => a.userId === u.id));
+        inner = `
+          <div class="space-y-3">
+            <div class="font-bold text-sm">Przypisz pracownika do etapu</div>
+            ${candidates.length === 0
+              ? `<div class="text-xs" style="color:var(--jdi-ink-2);">Wszyscy aktywni pracownicy są już przypisani.</div>`
+              : `<div class="space-y-1.5 max-h-56 overflow-y-auto">${candidates.map(u => `
+                  <button onclick="assignWorker('${p.id}', '${u.id}')" class="w-full p-2.5 rounded-xl border text-left flex items-center justify-between cursor-pointer" style="border-color:var(--jdi-border);background:var(--jdi-surface-low);">
+                    <div>
+                      <div class="text-xs font-semibold">${esc(u.fullName)}</div>
+                      <div class="text-[11px]" style="color:var(--jdi-ink-3);">${esc(u.specialization)}</div>
+                    </div>
+                    <span class="text-xs font-semibold" style="color:var(--jdi-primary);">Przypisz</span>
+                  </button>
+                `).join('')}</div>`
+            }
+            <button onclick="state.modal=null;render()" class="w-full py-2 rounded-xl border text-xs font-semibold cursor-pointer" style="border-color:var(--jdi-border);">Zamknij</button>
+          </div>
+        `;
+      } else if (m.type === 'create-user') {
+        inner = `
+          <div class="space-y-3">
+            <div class="font-bold text-sm">Dodaj pracownika</div>
+            <div class="space-y-2 text-xs">
+              <input id="inp-u-name" type="text" placeholder="Imię i nazwisko*" class="w-full px-3 py-2 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);" />
+              <input id="inp-u-phone" type="tel" placeholder="Telefon np. +48 500 600 700*" class="tnum w-full px-3 py-2 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);" />
+              <input id="inp-u-spec" type="text" placeholder="Specjalizacja (np. Hydraulik)" class="w-full px-3 py-2 rounded-xl border bg-transparent" style="border-color:var(--jdi-outline);color:var(--jdi-ink);" />
+              <select id="inp-u-role" class="w-full px-3 py-2 rounded-xl border" style="background:var(--jdi-surface);border-color:var(--jdi-outline);color:var(--jdi-ink);">
+                <option value="WORKER">Pracownik (WORKER)</option>
+                <option value="SUPERVISOR">Brygadzista (SUPERVISOR)</option>
+                <option value="ADMIN">Admin (ADMIN)</option>
+              </select>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="state.modal=null;render()" class="flex-1 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer" style="border-color:var(--jdi-border);">Anuluj</button>
+              <button onclick="createUserSubmit(document.getElementById('inp-u-name').value, document.getElementById('inp-u-phone').value, document.getElementById('inp-u-spec').value, document.getElementById('inp-u-role').value)" class="flex-1 py-2.5 rounded-xl text-xs font-semibold cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">Utwórz konto</button>
+            </div>
+          </div>
+        `;
+      } else if (m.type === 'temp-password') {
+        inner = `
+          <div class="space-y-3">
+            <div class="flex items-center gap-2">
+              <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background:var(--jdi-primary-container);color:var(--jdi-on-primary-container);">${icon('key', 18)}</div>
+              <div>
+                <div class="font-bold text-sm">Jednorazowe hasło tymczasowe</div>
+                <div class="text-xs" style="color:var(--jdi-ink-2);">${esc(m.userName)} (${esc(m.phone)})</div>
+              </div>
+            </div>
+            <div class="p-3 rounded-xl border text-center font-mono text-base font-bold tracking-wide select-all" style="background:var(--jdi-surface-low);border-color:var(--jdi-outline);">${esc(m.tempPass)}</div>
+            <div class="text-[11px] leading-relaxed" style="color:var(--jdi-ink-2);">${esc(m.reason)} Przekaż je pracownikowi — nie będzie wyświetlone ponownie.</div>
+            <button onclick="navigator.clipboard?.writeText('${esc(m.tempPass)}');state.modal=null;showToast('Skopiowano hasło tymczasowe do schowka.','success');render()" class="w-full py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">${icon('copy', 14)}<span>Kopiuj i zamknij</span></button>
+          </div>
+        `;
+      } else if (m.type === 'preview-attachment') {
+        const p = state.projects.find(x => x.id === m.projectId);
+        const a = p?.attachments.find(x => x.id === m.extraId);
+        if (a) {
+          inner = `
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-bold text-sm truncate">${esc(a.fileName)}</div>
+                <span class="text-xs tnum shrink-0" style="color:var(--jdi-ink-3);">${esc(a.size)}</span>
+              </div>
+              <div class="h-44 rounded-xl border flex flex-col items-center justify-center p-4 text-center" style="background:${a.type === 'PLAN_PDF' ? 'var(--jdi-secondary-container)' : (a.previewColor || '#4A5568')};border-color:var(--jdi-border);color:${a.type === 'PLAN_PDF' ? 'var(--jdi-on-secondary-container)' : '#FFFFFF'};">
+                ${icon(a.type === 'PLAN_PDF' ? 'pdf' : 'camera', 34)}
+                <div class="text-xs font-semibold mt-2">${a.type === 'PLAN_PDF' ? 'Podgląd planu PDF (/content · sandbox CSP)' : (a.caption || 'Podgląd zdjęcia z budowy')}</div>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="state.modal=null;render()" class="flex-1 py-2.5 rounded-xl border text-xs font-semibold cursor-pointer" style="border-color:var(--jdi-border);">Zamknij</button>
+                <button onclick="downloadAttachment('${p.id}', '${a.id}')" class="flex-1 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer" style="background:var(--jdi-primary);color:var(--jdi-on-primary);">${icon('download', 14)}<span>Pobierz</span></button>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      const isBottomSheet = state.platform !== 'web';
+      return `
+        <div class="absolute inset-0 z-40 bg-black/50 flex ${isBottomSheet ? 'items-end' : 'items-center justify-center p-4'}" onclick="if(event.target===this){state.modal=null;render()}">
+          <div class="w-full ${isBottomSheet ? 'rounded-t-2xl p-4 pb-6' : 'max-w-[440px] rounded-2xl p-5'} border shadow-2xl" style="background:var(--jdi-surface);border-color:var(--jdi-border);color:var(--jdi-ink);">
+            ${isBottomSheet ? `<div class="w-10 h-1 rounded-full mx-auto mb-3 opacity-30" style="background:var(--jdi-ink);"></div>` : ''}
+            ${inner}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // STUDIO CHROME RENDERING
+    // =========================================================================
+    function renderControls() {
+      const platforms = [
+        { id: 'android', label: 'Android M3', icon: 'smartphone' },
+        { id: 'ios', label: 'iOS HIG', icon: 'smartphone' },
+        { id: 'web', label: 'Web Biuro', icon: 'monitor' }
+      ];
+      document.getElementById('ctrl-platform').innerHTML = platforms.map(p => `
+        <button onclick="state.platform='${p.id}';render()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors cursor-pointer ${state.platform === p.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">
+          ${icon(p.icon, 13)}<span>${p.label}</span>
+        </button>
+      `).join('');
+
+      const roles = [
+        { id: 'ADMIN', label: 'ADMIN' },
+        { id: 'SUPERVISOR', label: 'SUPERVISOR' },
+        { id: 'WORKER', label: 'WORKER' }
+      ];
+      document.getElementById('ctrl-role').innerHTML = roles.map(r => `
+        <button onclick="state.role='${r.id}';if(state.role==='WORKER'&&state.tab==='team')state.tab='projects';render()" class="px-2.5 py-1 rounded-md transition-colors cursor-pointer ${state.role === r.id ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">${r.label}</button>
+      `).join('');
+
+      const btnTheme = document.getElementById('btn-theme');
+      btnTheme.innerHTML = `${icon(state.theme === 'light' ? 'sun' : 'moon', 13)}<span>${state.theme === 'light' ? 'Jasny (Budowa)' : 'Ciemny (Noc)'}</span>`;
+      btnTheme.onclick = () => { state.theme = state.theme === 'light' ? 'dark' : 'light'; render(); };
+
+      const btnOffline = document.getElementById('btn-offline');
+      btnOffline.className = `inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${state.offline ? 'border-red-500/60 bg-red-500/15 text-red-500' : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+      btnOffline.innerHTML = `${icon('wifiOff', 13)}<span>${state.offline ? 'Brak zasięgu: WŁ.' : 'Symuluj brak zasięgu'}</span>`;
+      btnOffline.onclick = () => { state.offline = !state.offline; render(); };
+
+      const btnAuth = document.getElementById('btn-auth-toggle');
+      btnAuth.innerHTML = `${icon('key', 13)}<span>${state.authScreen ? 'Wróć do aplikacji' : 'Ekran Logowania'}</span>`;
+      btnAuth.onclick = () => { state.authScreen = state.authScreen ? null : 'login'; render(); };
+
+      // Hint strip
+      const hints = {
+        android: 'Android (Material 3): Top App Bar + Filter Chips + pojedynczy Extended FAB + Bottom Navigation Bar z pigułką. Kliknij dowolną budowę, aby przetestować Pas Cyklu, Braki, Pliki i CLOSED.',
+        ios: 'iOS (Compose Multiplatform HIG): Large Title + przycisk „+” w prawym górnym rogu (bez FAB) + Segmented Control + Inset Grouped Lists + Tab Bar bez pigułki.',
+        web: 'Web (Panel biurowy): Stały bazaltowy Sidebar + układ Master-Detail (lista po lewej, żywy inspektor z zakładkami po prawej) oraz pełne zarządzanie zespołem.'
+      };
+      document.getElementById('hint-strip').innerHTML = `
+        <span><strong class="text-[var(--foreground)]">Aktywny widok:</strong> ${hints[state.platform]}</span>
+        <span class="tnum shrink-0">Zalogowany: <strong class="text-[var(--foreground)]">${esc(me().fullName)}</strong> (${state.role})</span>
+      `;
+
+      // Compose Multiplatform Mapping Notes
+      const mapping = {
+        android: [
+          ['Nawigacja', 'Scaffold + NavigationBar + NavigationBarItem (Material 3) + ExtendedFloatingActionButton'],
+          ['Filtry i listy', 'LazyRow { FilterChip(...) } + LazyColumn { OutlinedCard / Surface(border = BorderStroke(1.dp, outlineVariant)) }'],
+          ['Arkusze i błędy', 'ModalBottomSheet + AlertDialog (dla CLOSED) + SnackbarHost (dla Retry / 409)']
+        ],
+        ios: [
+          ['Nawigacja (100% Compose)', 'Własny lekki TopBar (Large Title w LazyColumn + przycisk „+” u góry) + TabBar z Row wewnątrz Surface + navigationBarsPadding()'],
+          ['Filtry i listy', 'SegmentedControl (Row + Surface z RoundedCornerShape(9.dp)) + InsetGroupedList (Surface + HorizontalDivider(Modifier.padding(start = 16.dp)))'],
+          ['Arkusze', 'ModalBottomSheet z paskiem Anuluj/Zapisz + respektowanie safeDrawingPadding()']
+        ],
+        web: [
+          ['Układ adaptacyjny', 'BoxWithConstraints / WindowSizeClass -> Row { PermanentSidebar(228.dp) + MasterDetailSplit(weight(0.55f) / weight(0.45f)) }'],
+          ['Komponenty', 'PrimaryTabRow, OutlinedTextField, LazyColumn, Dialog(440.dp) — wszystko z commonMain bez HTML-specific kodu'],
+          ['Wspólne tokeny', 'JustDoneItTheme(darkTheme, platformStyle) z MaterialTheme.colorScheme + LocalExtendedColors']
+        ]
+      };
+      document.getElementById('compose-notes').innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <div class="text-xs font-semibold">Mapowanie na Compose Multiplatform (commonMain) — ${platforms.find(p => p.id === state.platform).label}</div>
+          <span class="text-[11px] text-[var(--muted-foreground)]">Pełna specyfikacja tokenów w DESIGN.md</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+          ${mapping[state.platform].map(([k, v]) => `
+            <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+              <div class="font-semibold mb-0.5">${k}</div>
+              <div class="text-[var(--muted-foreground)] leading-relaxed">${v}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function updatePwChecklist(val) {
+      const el = document.getElementById('pw-checklist');
+      if (!el) return;
+      const bytes = new TextEncoder().encode(val).length;
+      const okLen = val.length >= 10;
+      const okBytes = bytes <= 72;
+      const okDiff = val !== 'Jdi-4821-Temp';
+      el.innerHTML = `
+        <div class="flex items-center gap-1.5" style="color:${okLen ? 'var(--st-completed-fg)' : 'var(--jdi-error)'};">${icon(okLen ? 'check' : 'close', 13)} Minimum 10 znaków (${val.length} / 10)</div>
+        <div class="flex items-center gap-1.5" style="color:${okBytes ? 'var(--st-completed-fg)' : 'var(--jdi-error)'};">${icon(okBytes ? 'check' : 'close', 13)} Limit BCrypt: ≤ 72 bajtów UTF-8 (${bytes} B)</div>
+        <div class="flex items-center gap-1.5" style="color:${okDiff ? 'var(--st-completed-fg)' : 'var(--jdi-error)'};">${icon(okDiff ? 'check' : 'close', 13)} Różne od obecnego hasła</div>
+      `;
+    }
+
+    function render() {
+      renderControls();
+      const host = document.getElementById('stage-host');
+      if (state.platform === 'android') host.innerHTML = renderAndroid();
+      else if (state.platform === 'ios') host.innerHTML = renderIos();
+      else host.innerHTML = renderWeb();
+    }
+
+    // Initial render
+    render();
+  </script>
+</body>
+</html>

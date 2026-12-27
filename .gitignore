@@ -25,13 +25,13 @@ backend/target/
 .vscode/
 .DS_Store
 
-# KMP / Android / iOS / Web
-shared/build/
-androidApp/build/
-androidApp/local.properties
+# KMP / Android / iOS / Web (clients/)
+clients/.gradle/
+clients/.kotlin/
+clients/build/
+clients/**/build/
+clients/local.properties
 local.properties
-iosApp/build/
-iosApp/Pods/
-webApp/build/
-kotlin-js-store/
+clients/iosApp/Pods/
+clients/iosApp/iosApp.xcodeproj/xcuserdata/
 xcuserdata/

@@ -2,25 +2,25 @@
 
 > **Dla nowej instancji agenta (po resecie kontekstu):**
 > 1. Przeczytaj ten plik, [AGENTS.md](AGENTS.md) oraz skill `.agents/skills/justdoneit-kmp-mentor/SKILL.md`.
-> 2. **NIGDY** nie edytuj plików w `shared/`, `androidApp/`, `iosApp/`, `webApp/` ani rootowego Gradle KMP — cały kod KMP pisze użytkownik.
+> 2. **Domyślnie strict hands-off w `clients/`** — nie edytuj plików w `clients/` bez wyraźnego polecenia użytkownika (gdy użytkownik wprost deleguje krok agentowi, zrealizuj go, zweryfikuj testami i krótko opisz zmiany).
 > 3. Znajdź pierwszy niezaznaczony `[ ]` mikrokrok poniżej i poprowadź użytkownika (mini-lekcja Android -> KMP, konkretne zadanie, mały przykład, review `git diff` w konsoli, 1 pytanie kontrolne).
 
 **Status ogólny:**
 - Backend MVP (`BE-01`–`BE-10`, Sprinty 1–3): **GOTOWY** (33 endpointy `/api/v1`, 100/100 testów, hardening security).
-- Aktualny cel: **Sprint 4 -> `KMP-01` -> Mikrokrok 1.1**.
+- Aktualny cel: **Sprint 4 -> `KMP-02` -> Mikrokrok 2.1** (`KMP-01` ukończone).
 
 ---
 
-## Sprint 4 — KMP (`shared/`): Fundament, sieć, auth i stany domenowe
+## Sprint 4 — KMP (`clients/shared/`): Fundament, sieć, auth i stany domenowe
 
 ### `KMP-01`: Szkielet KMP (`shared`), Ktor, `kotlinx.serialization` i `expect`/`actual`
 *Branch docelowy:* `kmp-01_shared_skeleton_ktor_serialization`
-- [ ] **1.1. Root Gradle dla KMP (`settings.gradle.kts`, `build.gradle.kts`, `gradle/libs.versions.toml`)** — konfiguracja oddzielnego projektu Gradle w root (niezależnego od `backend/`) z modułem `:shared` i targetami `androidTarget`, `iosArm64`/`iosSimulatorArm64`, `wasmJs`.
-- [ ] **1.2. Konfiguracja `shared/build.gradle.kts` i source sety** — zrozumienie hierarchii `commonMain`, `androidMain`, `iosMain`, `wasmJsMain`, `commonTest` + dodanie Ktor, `kotlinx.serialization`, `kotlinx-coroutines`, Koin.
-- [ ] **1.3. Wspólne modele i enumy (`commonMain/.../model/`)** — `@Serializable` DTO i enumy zgodne z `/api/v1` (m.in. `UserRole`, `UserProfile`, `AuthTokens`, `ProjectStatus`, `StageStatus`, `PageResponse<T>`) bez `java.util.UUID` / `java.time.Instant`.
-- [ ] **1.4. `ProblemDetail` i mapowanie błędów RFC 9457 (`commonMain/.../network/`)** — parsowanie `code`, `detail`, `fieldErrors` oraz typowany wynik `ApiResult<T>` (`Success` / `Failure`).
-- [ ] **1.5. Pierwszy `expect`/`actual`: `TokenStorage` + konfiguracja klienta Ktor (`HttpClient`)** — interfejs magazynu tokenów, fabryka silnika Ktor per platforma (`OkHttp`/`Darwin`/`Js`) i pluginy `ContentNegotiation` + `DefaultRequest`.
-- [ ] **1.6. Testy w `commonTest`** — testy jednostkowe serializacji modeli, mapowania `ProblemDetail` i mockowanego `HttpClient` (`ktor-client-mock`).
+- [x] **1.1. Projekt Gradle dla KMP w `clients/` (`clients/settings.gradle.kts`, `clients/build.gradle.kts`, `clients/gradle/libs.versions.toml`)** — konfiguracja oddzielnego projektu Gradle w `clients/` (równoległego do `backend/`) z modułem `:shared` i targetami Android (`com.android.kotlin.multiplatform.library`), `iosArm64`/`iosSimulatorArm64`, `wasmJs` + `js`.
+- [x] **1.2. Konfiguracja `clients/shared/build.gradle.kts` i source sety** — zrozumienie hierarchii `commonMain`, `androidMain`, `iosMain`, `jsMain`, `wasmJsMain`, `commonTest` + dodanie Ktor, `kotlinx.serialization`, `kotlinx-coroutines`, Koin.
+- [x] **1.3. Wspólne modele i enumy (`commonMain/.../model/`)** — `@Serializable` DTO i enumy zgodne z `/api/v1` (m.in. `UserRole`, `UserProfile`, `AuthTokens`, `AuthSessionResponse`, `ProjectStatus`, `StageStatus`, `PageResponse<T>`) bez `java.util.UUID` / `java.time.Instant`.
+- [x] **1.4. `ProblemDetail` i mapowanie błędów RFC 9457 (`commonMain/.../network/`)** — parsowanie `code`, `detail`, `fieldErrors`, `Retry-After` oraz typowany wynik `ApiResult<T>` (`Success` / `Failure`).
+- [x] **1.5. Pierwszy `expect`/`actual`: `TokenStorage` + konfiguracja klienta Ktor (`HttpClient`)** — interfejs magazynu tokenów, fabryka silnika Ktor per platforma (`OkHttp`/`Darwin`/`Js`) i pluginy `ContentNegotiation`, `HttpTimeout` + `DefaultRequest`.
+- [x] **1.6. Testy w `commonTest`** — testy jednostkowe serializacji modeli, mapowania `ProblemDetail`, `TokenStorage` i mockowanego `HttpClient` (`ktor-client-mock`).
 
 ### `KMP-02`: Wspólna obsługa sesji, rotacji `refreshToken`, logowania i zmiany hasła
 *Branch docelowy:* `kmp-02_auth_session_and_token_refresh`
@@ -40,12 +40,12 @@
 
 ---
 
-## Sprint 5 — KMP Android (`androidApp/`, Compose Multiplatform)
+## Sprint 5 — KMP Android (`clients/androidApp/`, Compose Multiplatform)
 
 ### `AND-01`: Integracja `shared`, `AndroidTokenStorage` i logowanie / zmiana hasła
 *Branch docelowy:* `and-01_android_app_auth_and_storage`
-- [ ] **4.1. Szkielet `androidApp/` + podłączenie `:shared` i Koin** — `MainActivity`, konfiguracja Gradle (AGP 9.5.0, Compose Multiplatform), `baseUrl` do lokalnego backendu (`10.0.2.2:8080`).
-- [ ] **4.2. `AndroidTokenStorage` (Keystore / bezpieczny magazyn)** — implementacja bezpiecznego zapisu `accessToken`/`refreshToken` na Androidzie.
+- [ ] **4.1. Szkielet `androidApp/` + podłączenie `:shared` i Koin** — `MainActivity`, konfiguracja Gradle (wersje z `clients/gradle/libs.versions.toml`, Compose Multiplatform), `baseUrl` do lokalnego backendu (`10.0.2.2:8080`), oraz posprzątanie plików startowych z wizarda (`Greeting.kt`, `GreetingUtil.kt`, `Platform.kt`).
+- [ ] **4.2. `AndroidTokenStorage` (`DataStore` + Android Keystore / Tink)** — implementacja bezpiecznego zapisu `accessToken`/`refreshToken` na Androidzie (zastępująca domyślny `InMemoryTokenStorage` w `androidMain`).
 - [ ] **4.3. Ekrany: Login, Wymuszona zmiana hasła (`mustChangePassword`) i Profil (`/me`)** — nawigacja oparta o `SessionState` z `shared`.
 
 ### `AND-02`: Lista projektów (`ACTIVE`/`POOL`/`COMPLETED`), `claim`, powiadomienia i tworzenie projektu
@@ -62,7 +62,7 @@
 
 ---
 
-## Sprint 6 — KMP iOS (`iosApp/`, Compose Multiplatform + natywny `Keychain`)
+## Sprint 6 — KMP iOS (`clients/iosApp/`, Compose Multiplatform + natywny `Keychain`)
 
 ### `IOS-01`: Konfiguracja targetu iOS, `KeychainTokenStore` i logowanie
 *Branch docelowy:* `ios-01_ios_target_keychain_and_auth`
@@ -82,7 +82,7 @@
 
 ---
 
-## Sprint 7 — KMP Web (`webApp/`, `wasmJs` + Compose Multiplatform)
+## Sprint 7 — KMP Web (`clients/webApp/`, `wasmJs` + `js` + Compose Multiplatform)
 
 ### `WEB-01`: Konfiguracja targetu `wasmJs`, bezpieczna sesja w przeglądarce i logowanie
 *Branch docelowy:* `web-01_web_wasmjs_auth_and_session`

@@ -40,7 +40,7 @@ Before starting any task (`BE-XX`, `KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`):
    - List **`COULD`** findings concisely for the user to decide together.
 
 3. **Verify & Log:**
-   - Run the full relevant test suite (`./gradlew check` in `backend/`, and KMP `commonTest`/targets once Sprint 4 starts).
+   - Run the full relevant test suite (`./gradlew check` in `backend/`, and for KMP tasks run from `clients/`: `./gradlew :shared:compileCommonMainKotlinMetadata :shared:testAndroidHostTest` plus relevant target tests like `:shared:iosSimulatorArm64Test` / `:shared:wasmJsTest`).
    - Append a brief entry to `AGENTS_LOG.md`.
 
 ---
@@ -52,7 +52,7 @@ Before starting any task (`BE-XX`, `KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`):
      - Offensive OWASP API Security Top 10 audit across the entire repository (auth, JWT/sessions, rate limiting, BOLA/BFLA, injection, file uploads/magic bytes, CORS, HTTP security headers, Docker/CI/secrets/PII in logs).
      - Categorizes findings as `CRITICAL/HIGH (MUST)` / `MEDIUM (SHOULD)` / `LOW/HARDENING (COULD)` with attack scenario and concrete fix.
    - **Role 2 — `Modularization & DAG Architect`:**
-     - Audits package/module dependency graph across the codebase (`config -> auth -> user -> shared`, plus `project`, `materialrequest`, `attachment`, `comment`, `notification`, and KMP `shared/` vs platform apps).
+     - Audits package/module dependency graph across the codebase (`config -> auth -> user -> shared`, plus `project`, `materialrequest`, `attachment`, `comment`, `notification`, and KMP `clients/shared/` vs platform apps).
      - Flags cyclic dependencies, misplaced classes, fat packages, and premature overengineering.
      - Recommends concrete, low-friction structural improvements.
    - **Role 3 — `API Contract & KMP-Readiness Reviewer`:**

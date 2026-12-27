@@ -12,11 +12,11 @@ description: >-
 Use this skill for **every** KMP task (`KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`) in Sprints 4–7.
 
 ## Hard Guardrails (NEVER Violate)
-1. **Strict hands-off on KMP files:** NEVER create, edit, or delete files inside `shared/`, `androidApp/`, `iosApp/`, `webApp/`, or root KMP Gradle files (`settings.gradle.kts`, `build.gradle.kts`, `gradle/libs.versions.toml`, `gradle.properties`).
-2. **Never commit KMP code for the user:** The user creates feature branches (`kmp-01_...`, `and-01_...`), writes all KMP code, and runs `git commit` / `git push` themselves.
-3. **Read-only commands only in KMP:** You MAY read files, run `git status`, `git diff`, and run `./gradlew` build/test verification commands when asked to review.
+1. **Strict hands-off on KMP code (default):** NEVER create, edit, or delete files inside `clients/` (`clients/shared/`, `clients/androidApp/`, `clients/iosApp/`, `clients/webApp/`, `clients/settings.gradle.kts`, `clients/build.gradle.kts`, `clients/gradle/libs.versions.toml`, `clients/gradle.properties`) unless the user explicitly delegates a specific step to you in the current turn.
+2. **Never commit KMP code for the user:** The user creates feature branches (`kmp-01_...`, `and-01_...`) and runs `git commit` / `git push` themselves.
+3. **Read-only commands only in KMP:** You MAY read files, run `git status`, `git diff`, and run `./gradlew` build/test verification commands inside `clients/` when asked to review.
 4. **No full-file copy-paste dumps:** Show short, focused examples or structural skeletons (5–20 lines) to teach the pattern — let the user write the real implementation.
-5. **You MAY edit tracking docs:** Updating `KMP_PROGRESS.md` (marking `[x]`) and appending to `AGENTS_LOG.md` is allowed and expected.
+5. **You MAY edit tracking & design docs outside `clients/`:** Updating `KMP_PROGRESS.md` (marking `[x]`), appending to `AGENTS_LOG.md`, and authoring standalone design/spec documents outside `clients/` (e.g., `DESIGN.md`) is allowed and expected.
 
 ## Session Start (Especially After Context Reset)
 1. Read `KMP_PROGRESS.md` to locate the exact current sprint, ticket (`KMP-01`, etc.), and first unchecked `[ ]` micro-step.
@@ -32,7 +32,7 @@ For each micro-step (1 concept / 1–2 files at a time):
 2. **Most Android -> KMP:** Krótkie porównanie do znanego wzorca z Androida (np. Retrofit -> Ktor, Gson/Moshi -> `kotlinx.serialization`, `java.time.Instant` -> `kotlin.time.Instant`/`kotlinx.datetime`, `EncryptedSharedPreferences` -> `expect`/`actual` + `Keychain`, Hilt/Koin Android -> Koin w `commonMain`, Jetpack Compose -> Compose Multiplatform).
 3. **Twoje zadanie (1–2 pliki):** Konkretna lista co utworzyć/napisać, dokładne nazwy pakietów/pól zgodne z kontraktem backendu (`/api/v1` w `just_done_it_plan_architektura.md` i DTO w `backend/`).
 4. **Krótki przykład wzorca:** 5–15 linii pokazujących składnię KMP (nie gotowiec całego zadania).
-5. **Jak sprawdzić:** Komenda, którą użytkownik może uruchomić (np. `./gradlew :shared:compileKotlinMetadata` lub `./gradlew :shared:jvmTest`), a następnie napisać **`sprawdź`**.
+5. **Jak sprawdzić:** Komenda uruchamiana w katalogu `clients/` (np. `./gradlew :shared:compileCommonMainKotlinMetadata`, `./gradlew :shared:testAndroidHostTest`, `./gradlew :shared:wasmJsTest`, `./gradlew :shared:iosSimulatorArm64Test`), a następnie napisać **`sprawdź`**.
 
 ### B. Review When User Says "sprawdź" (or asks for feedback)
 1. Run `git status --short` and `git diff` (plus read any new untracked files in KMP directories).

@@ -46,7 +46,7 @@ System opiera się na:
 - **Braki materiałowe (`MaterialRequest`):** oddzielone od komentarzy (`ProjectComment`), aby nie ginęły w długich wątkach. Przy utworzeniu kopiują `targetSupervisorId = project.supervisorId` w chwili zgłoszenia; po ewentualnej zmianie supervisora projektu otwarte zgłoszenia (`OPEN`, `PREPARED`) pozostają widoczne dla bieżącego supervisora projektu.
 - **Powiadomienia w MVP:** generowane wyłącznie dla zdarzeń `MATERIAL_REQUEST_CREATED`, `MATERIAL_REQUEST_STATUS_CHANGED`, `STAGE_ASSIGNED`, `PROJECT_CLOSED` oraz `SUPERVISOR_CHANGED`. **Komentarze (`ProjectComment`) oraz zmiana na `DELAYED` świadomie nie generują powiadomień w MVP.**
 - **Praca w terenie i słaby zasięg:** w MVP nie budujemy silnika offline-first z lokalną bazą i synchronizacją konfliktów. Klienci zachowują dane formularza/zdjęcia przy błędzie sieci i oferują przycisk `Retry`, a dla `POST /material-requests` oraz `POST /comments` backend wspiera opcjonalny nagłówek `Idempotency-Key`.
-- **Świadoma nauka z KMP (bez „vibecodowania”):** każde zadanie KMP ma wyraźny cel edukacyjny (np. granice `commonMain` vs `expect`/`actual`, `kotlinx.serialization`, obsługa błędów i odświeżania tokenów w Ktorze, współdzielony stan `StateFlow`, integracja z iOS oraz target webowy). Agent przygotowuje szkielet i testy, a Ty weryfikujesz decyzje architektoniczne i kluczowe miejsca w kodzie.
+- **Świadoma nauka z KMP (bez „vibecodowania”):** każde zadanie KMP ma wyraźny cel edukacyjny (np. granice `commonMain` vs `expect`/`actual`, `kotlinx.serialization`, obsługa błędów i odświeżania tokenów w Ktorze, współdzielony stan `StateFlow`, integracja z iOS oraz target webowy). Domyślnie obowiązuje tryb mentora (strict hands-off w `clients/` — zasady w `AGENTS.md`, `KMP_PROGRESS.md` i `.agents/skills/justdoneit-kmp-mentor/SKILL.md`), z możliwością delegowania wybranych kroków agentowi na wyraźne życzenie użytkownika.
 - **Poza zakresem MVP:** powiadomienia push (FCM/APNs), pełny tryb offline z lokalną bazą i synchronizacją konfliktów, wiele równoległych/sekwencyjnych etapów w UI, generowanie miniatur obrazów po stronie serwera, eksport raportów PDF, zewnętrzny magazyn obiektowy S3.
 
 ---
@@ -62,6 +62,9 @@ System opiera się na:
 - `passwordHash` (String — wyłącznie po stronie serwera, nigdy w DTO)
 - `mustChangePassword` (Boolean — domyślnie `false`; ustawiane na `true` przy resecie hasła przez admina)
 - `isActive` (Boolean)
+- `tokenVersion` (Long — inkrementowane przy zmianie/resecie hasła, dezaktywacji lub degradacji roli; natychmiastowo unieważnia wcześniejsze JWT przez claim `tv`)
+- `createdAt` (Instant)
+- `updatedAt` (Instant)
 
 ### `RefreshToken`
 - `id` (UUID)
@@ -181,19 +184,19 @@ System opiera się na:
 
 ### 4.1. Hasła, tokeny i nagłówki bezpieczeństwa
 - **Hasła i telefony:** hasła min. 10 znaków, haszowane przez `BCrypt` lub `Argon2id` (`PasswordEncoder`). Numery telefonów normalizowane po stronie serwera przez `libphonenumber` (region `PL`, E.164).
-- **Reset hasła przez admina:** `POST /api/v1/users/{userId}/reset-password` generuje bezpieczne losowe hasło tymczasowe (zwracane jednorazowo w odpowiedzi dla admina), ustawia `mustChangePassword = true` oraz unieważnia wszystkie aktywne `RefreshToken` użytkownika. Przy logowaniu z `mustChangePassword = true` klient kieruje użytkownika do `POST /api/v1/auth/change-password`.
+- **Reset i zmiana hasła:** `POST /api/v1/users/{userId}/reset-password` generuje bezpieczne losowe hasło tymczasowe (zwracane jednorazowo w odpowiedzi dla admina), ustawia `mustChangePassword = true`, inkrementuje `tokenVersion` oraz unieważnia wszystkie aktywne `RefreshToken` użytkownika. Przy logowaniu z `mustChangePassword = true` klient kieruje użytkownika do `POST /api/v1/auth/change-password`, które unieważnia pozostałe sesje i zwraca `200 OK` ze świeżą parą tokenów `TokenPairResponse`.
 - **Format `accessToken` i `refreshToken`:**
-  - `accessToken`: podpisany **JWT (`HS256` lub `RS256`)** z czasem życia **15 minut** (`sub = userId`, `role`, `iat`, `exp`). Filtr autoryzacji sprawdza stan aktywności użytkownika (`isActive` w lekkim cache z krótkim TTL np. 30 s, inwalidowanym natychmiast przy dezaktywacji konta), dzięki czemu dezaktywacja pracownika odcina dostęp niemal natychmiast.
+  - `accessToken`: podpisany **JWT (`HS256` lub `RS256`)** z czasem życia **15 minut** (`sub = userId`, `role`, `tv = tokenVersion`, `iat`, `exp`). Filtr autoryzacji sprawdza stan aktywności użytkownika i `tokenVersion` (w lekkim cache Caffeine z krótkim TTL 30 s, inwalidowanym natychmiast po `COMMIT` przy zmianie stanu konta), dzięki czemu dezaktywacja, zmiana hasła lub degradacja roli odcina dostęp natychmiast.
   - `refreshToken`: losowy kryptograficznie token nieprzezroczysty (256-bit), zapisywany jako hash SHA-256 w tabeli `refresh_tokens` z **TTL 30 dni** i rotacją przy każdym `POST /api/v1/auth/refresh`. Ponowne użycie unieważnionego tokena z tej samej rodziny (`familyId`) unieważnia całą rodzinę.
-- **Rate limiting:** **max 5 nieudanych prób logowania na 15 minut** na parę `IP + znormalizowany telefon` (`429 Too Many Requests`). Mechanizm w pamięci (Bucket4j / Caffeine) przy założeniu **pojedynczej instancji backendu w MVP**. Neutralny błąd `401` przy złych danych.
-- **HTTPS, CORS i nagłówki bezpieczeństwa:** produkcyjnie wymuszony HTTPS; konfiguracja CORS z białą listą domen klienta Web (bez `*` przy poświadczeniach); w Spring Security włączone nagłówki `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` oraz `Strict-Transport-Security`.
-- **Przechowywanie tokenów na klientach KMP:** Android — `EncryptedSharedPreferences` / Keystore; iOS — `Keychain` (przez warstwę natywną / `actual`); Web — bezpieczne mechanizmy sesji bez trzymania wrażliwych tokenów w `localStorage`.
+- **Rate limiting:** 3-warstwowy limiter w pamięci (Caffeine, pojedyncza instancja MVP) na `/auth/login` (**5 prób / 15 min** per `IP + znormalizowany telefon`, **25 / 15 min** per `IP`, **15 / 15 min** per `telefon`) oraz throttling `/auth/change-password` (5/15 min per `userId`) i `/auth/refresh`, `/auth/logout` (60/min per `IP`), zwracający `429 Too Many Requests` z `Retry-After`. Neutralny błąd `401` przy złych danych.
+- **HTTPS, CORS i nagłówki bezpieczeństwa:** produkcyjnie wymuszony HTTPS; konfiguracja CORS z białą listą domen klienta Web (bez `*` przy poświadczeniach); w Spring Security włączone nagłówki `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Strict-Transport-Security`, `Referrer-Policy: no-referrer`, `Permissions-Policy` oraz bazowe `CSP`.
+- **Przechowywanie tokenów na klientach KMP:** Android — `DataStore` + Android Keystore / Tink (unikamy przestarzałego `EncryptedSharedPreferences`); iOS — `Keychain` (przez warstwę natywną / `actual`); Web — bezpieczne mechanizmy sesji bez trzymania wrażliwych tokenów w `localStorage`.
 
 ### 4.2. Załączniki i przechowywanie plików
 - **Dozwolone typy MIME (weryfikowane po zawartości / magic bytes, nie tylko po rozszerzeniu):**
   - `application/pdf` (tylko dla `type = PLAN_PDF`, upload wyłącznie `ADMIN` i przypisany `SUPERVISOR`),
   - `image/jpeg`, `image/png`, `image/webp` (dla `SITE_PHOTO`, `STAGE_PHOTO`, `OTHER`).
-- **Limit rozmiaru:** max **15 MB** na pojedynczy plik.
+- **Limity rozmiaru i liczby:** max **15 MB** na pojedynczy plik oraz limit na projekt: max **50 plików** i **200 MB** łącznie (`409 ATTACHMENT_QUOTA_EXCEEDED`).
 - **Zapis i usuwanie:** katalog lokalny definiowany przez zmienną środowiskową `STORAGE_ROOT_PATH` (domyślnie `./storage/attachments/{projectId}/{attachmentId}`), obsługiwany przez interfejs `FileStorageService`. Wywołanie `DELETE .../attachments/{attachmentId}` (zabronione, gdy projekt jest `CLOSED`) usuwa zarówno rekord w bazie, jak i plik fizyczny z dysku.
 
 ### 4.3. Macierz uprawnień (rola × zasób / endpoint)
@@ -249,26 +252,30 @@ Pełna lista endpointów:
 
 ### Podział migracji Flyway (`backend/src/main/resources/db/migration/`)
 - `V1__init_users_and_auth.sql` — tabele `users`, `refresh_tokens` oraz `idempotency_records`.
-- `V2__init_projects_stages_assignments.sql` — tabele `projects`, `project_status_history`, `stages` oraz `stage_assignments` (z unikalnym indeksem `(stage_id, user_id)`).
-- `V3__init_materials_attachments_comments_notifications.sql` — tabele `material_requests`, `attachments`, `project_comments` oraz `notifications`.
+- `V2__init_projects_stages_assignments.sql` — tabele `projects`, `project_status_history`, `stages`, `stage_tools` oraz `stage_assignments` (z unikalnym indeksem `(stage_id, user_id)`).
+- `V3__add_users_token_version.sql` — kolumna `users.token_version` do natychmiastowej inwalidacji JWT.
+- `V4__init_materials_attachments_comments_notifications.sql` — tabele `material_requests`, `attachments`, `project_comments` oraz `notifications`.
 
-### Szkic katalogów (Backend + KMP `shared` + Android + iOS + Web)
+### Szkic katalogów (Backend + KMP `clients/`)
 - **Backend (`backend/src/main/`):**
-  - `resources/db/migration/V1..V3__*.sql`
-  - `kotlin/pl/justdoneit/config/` (`SecurityConfig.kt`, `RateLimitConfig.kt`, `StorageProperties.kt`, `OpenApiConfig.kt`)
-  - `kotlin/pl/justdoneit/auth/`, `user/`, `project/`, `materialrequest/`, `attachment/`, `comment/`, `notification/`, `shared/`
-- **Wspólny moduł KMP (`shared/src/`):**
-  - `commonMain/kotlin/pl/justdoneit/shared/model/` (modele, enumy, stany UI)
-  - `commonMain/kotlin/pl/justdoneit/shared/network/` (Ktor client, serializacja, obsługa RFC 9457, rotacja tokenów, `Idempotency-Key`)
-  - `commonMain/kotlin/pl/justdoneit/shared/domain/` (reguły widoczności/przejść, logika aplikacji / ViewModele oparte o `StateFlow`)
-  - `commonMain/kotlin/pl/justdoneit/shared/security/` (interfejs bezpiecznego magazynu tokenów)
-  - `androidMain/`, `iosMain/`, `wasmJsMain/` (implementacje `expect`/`actual` dla platform)
-- **Android (`androidApp/src/main/java/pl/justdoneit/android/`):**
-  - `MainActivity.kt`, `navigation/`, `ui/screens/`, `ui/components/`, `security/AndroidTokenStorage.kt`
-- **iOS (`iosApp/JustDoneIt/`):**
-  - `App/`, `UI/` (Compose Multiplatform / SwiftUI), `Security/KeychainTokenStore.swift`
-- **Web (`webApp/src/wasmJsMain/`):**
-  - punkt wejścia przeglądarkowy (`wasmJs`), widoki panelu biurowego / projektów, obsługa sesji w przeglądarce
+  - `resources/db/migration/V1..V4__*.sql`
+  - `kotlin/pl/justdoneit/config/` (`SecurityConfig.kt`, `CorsProperties.kt`, `JsonBodySizeLimitFilter.kt`, `OpenApiConfig.kt`, `SchedulingConfig.kt`, `TimeConfig.kt`)
+  - `kotlin/pl/justdoneit/auth/` (m.in. `LoginRateLimiter.kt`, `JwtService.kt`, `AuthService.kt`), `user/`, `project/`, `materialrequest/`, `attachment/` (m.in. `StorageProperties.kt`, `FileStorageService.kt`), `comment/`, `notification/`, `shared/`
+- **Klienci KMP (`clients/` — osobny projekt Gradle, wersje w `clients/gradle/libs.versions.toml`):**
+  - **Wspólny moduł (`clients/shared/src/`):**
+    - `commonMain/kotlin/pl/kamilbaziak/justdoneit/model/` (modele, enumy `@Serializable`)
+    - `commonMain/kotlin/pl/kamilbaziak/justdoneit/network/` (Ktor client, serializacja, RFC 9457 `ProblemDetail`, `ApiResult`, rotacja tokenów, `Idempotency-Key`)
+    - `commonMain/kotlin/pl/kamilbaziak/justdoneit/domain/` (reguły widoczności/przejść, logika aplikacji / ViewModele oparte o `StateFlow`)
+    - `commonMain/kotlin/pl/kamilbaziak/justdoneit/security/` (interfejs bezpiecznego magazynu tokenów `TokenStorage`)
+    - `commonMain/kotlin/pl/kamilbaziak/justdoneit/` (współdzielone UI w Compose Multiplatform: `App.kt`, ekrany, komponenty)
+    - `androidMain/`, `iosMain/`, `jsMain/`, `wasmJsMain/` (minimalne implementacje `expect`/`actual` per platforma)
+    - `commonTest/` (testy jednostkowe modeli, mapowania błędów, auth i stanów)
+  - **Android (`clients/androidApp/src/main/kotlin/pl/kamilbaziak/justdoneit/`):**
+    - `MainActivity.kt` i lekka powłoka aplikacji Android (współdzielone UI żyje w `clients/shared`)
+  - **iOS (`clients/iosApp/`):**
+    - `iosApp/iOSApp.swift`, `ContentView.swift` (hostuje `MainViewController` z `:shared`), natywny bridge `Keychain`
+  - **Web (`clients/webApp/src/webMain/`):**
+    - punkt wejścia przeglądarkowy (`wasmJs` + `js`), zasoby `index.html` / `styles.css`, konfiguracja sesji w przeglądarce
 
 ---
 
@@ -321,8 +328,8 @@ Pełna lista endpointów:
 ### Sprint 4 — KMP (`shared`): Fundament wieloplatformowy, sieć, auth i reguły domenowe
 > **Tryb pracy (Sprinty 4–7 — KMP Mentor / Pair-Programming):** Wszystkie zadania `KMP-XX`, `AND-XX`, `IOS-XX` i `WEB-XX` realizujemy wspólnie w trybie **nauczyciel–uczeń (strict hands-off)**: agent tłumaczy koncepty przez porównanie Android -> KMP, prowadzi w mikrokrokach i robi code review w konsoli, ale **nie edytuje kodu KMP** — cały kod pisze użytkownik. Szczegółowe rozbicie na mikrokroki i aktualny postęp znajdują się w [KMP_PROGRESS.md](KMP_PROGRESS.md), a zasady prowadzenia w `.agents/skills/justdoneit-kmp-mentor/SKILL.md`.
 
-- **`KMP-01`: Szkielet KMP (`shared` z targetami Android, iOS, Web), Ktor i `kotlinx.serialization`**
-  - *Zakres:* konfiguracja modułu `shared` (`commonMain`, `androidMain`, `iosMain`, `wasmJsMain`), wspólne modele/enumy, klient Ktor, parsowanie RFC 9457 `ProblemDetail` oraz interfejs `TokenStorage` z `expect`/`actual`. *Cel nauki:* zrozumienie granic `commonMain` vs `expect`/`actual` oraz serializacji bez refleksji.
+- **`KMP-01`: Szkielet KMP (`clients/shared` z targetami Android, iOS, Web `wasmJs` + `js`), Ktor i `kotlinx.serialization`**
+  - *Zakres:* konfiguracja modułu `clients/shared` (`commonMain`, `androidMain`, `iosMain`, `jsMain`, `wasmJsMain`), wspólne modele/enumy, klient Ktor, parsowanie RFC 9457 `ProblemDetail` oraz interfejs `TokenStorage` z `expect`/`actual`. *Cel nauki:* zrozumienie granic `commonMain` vs `expect`/`actual` oraz serializacji bez refleksji.
   - *Kryteria akceptacji:* moduł `shared` kompiluje się dla wszystkich targetów i posiada testy jednostkowe modeli oraz mapowania błędów.
 - **`KMP-02`: Wspólna obsługa sesji, rotacji `refreshToken`, logowania i zmiany hasła**
   - *Zakres:* wspólne repozytorium auth i logika odświeżania wygasłego `accessToken` (`POST /auth/refresh`) z bezpiecznym wylogowaniem przy odrzuceniu sesji, obsługa `mustChangePassword` oraz `/me`. *Cel nauki:* samodzielne przeanalizowanie wyścigu przy jednoczesnym odświeżaniu tokena przez kilka żądań.
@@ -333,7 +340,7 @@ Pełna lista endpointów:
 
 ### Sprint 5 — KMP Android (Jetpack Compose): Pełny klient terenowy i biurowy
 - **`AND-01`: Integracja `shared` z Androidem, `AndroidTokenStorage` i logowanie / zmiana hasła**
-  - *Zakres:* podłączenie `shared` do aplikacji Android (`pl.justdoneit.android`), implementacja `actual` bezpiecznego magazynu tokenów (`EncryptedSharedPreferences` / Keystore), ekrany logowania, wymuszonej zmiany hasła oraz profilu `/me`.
+  - *Zakres:* podłączenie `clients/shared` do aplikacji Android (`pl.kamilbaziak.justdoneit`), implementacja `actual` bezpiecznego magazynu tokenów (`DataStore` + Android Keystore / Tink), ekrany logowania, wymuszonej zmiany hasła oraz profilu `/me`.
   - *Kryteria akceptacji:* logowanie, automatyczne odświeżanie sesji i wymuszona zmiana hasła działają z lokalnym backendem.
 - **`AND-02`: Lista projektów (`Aktywne`, `Wolna pula`, `Ukończone`), `claim`, powiadomienia i tworzenie projektu**
   - *Zakres:* nawigacja, lista projektów z filtrami i pulą, pobieranie z puli (`claim`), powiadomienia z licznikiem nieprzeczytanych, formularz tworzenia projektu i zarządzania zespołem dla ról uprawnionych.
@@ -344,7 +351,7 @@ Pełna lista endpointów:
 
 ### Sprint 6 — KMP iOS: Integracja wspólnego kodu i natywny styk z ekosystemem Apple
 - **`IOS-01`: Konfiguracja targetu iOS w KMP, `KeychainTokenStore` i przepływ autoryzacji**
-  - *Zakres:* podłączenie `shared` do aplikacji iOS (`pl.justdoneit.ios`), implementacja bezpiecznego zapisu tokenów w `Keychain`, obsługa logowania, wymuszonej zmiany hasła i odświeżania sesji. *Cel nauki:* zrozumienie, jak Kotlin/KMP łączy się z iOS i gdzie warto użyć natywnego mechanizmu Apple (`Keychain`).
+  - *Zakres:* podłączenie `clients/shared` do aplikacji iOS (`pl.kamilbaziak.justdoneit.JustDoneIt`), implementacja bezpiecznego zapisu tokenów w `Keychain`, obsługa logowania, wymuszonej zmiany hasła i odświeżania sesji. *Cel nauki:* zrozumienie, jak Kotlin/KMP łączy się z iOS i gdzie warto użyć natywnego mechanizmu Apple (`Keychain`).
   - *Kryteria akceptacji:* działające logowanie i utrzymanie sesji na symulatorze/urządzeniu iOS.
 - **`IOS-02`: Ekrany projektów, wolnej puli (`claim`), powiadomień i szczegółów budowy**
   - *Zakres:* widoki list projektów (`Aktywne`, `Wolna pula`, `Ukończone`), szczegóły projektu i głównego etapu, przypisania, `start`/`complete`, tworzenie projektu (dla uprawnionych ról) oraz powiadomienia.
@@ -354,8 +361,8 @@ Pełna lista endpointów:
   - *Kryteria akceptacji:* pełny obieg pracy w terenie i odbioru projektu działa na iOS przeciwko wspólnemu backendowi.
 
 ### Sprint 7 — KMP Web: Panel biurowy w przeglądarce oparty o wspólny moduł KMP
-- **`WEB-01`: Konfiguracja targetu webowego KMP, bezpieczna sesja i logowanie**
-  - *Zakres:* uruchomienie targetu webowego (`wasmJs`) korzystającego ze wspólnego modułu `shared`, bezpieczna obsługa sesji w przeglądarce (bez trzymania wrażliwych tokenów w `localStorage`), ekran logowania i zmiana hasła. *Cel nauki:* zrozumienie specyfiki uruchomienia KMP w przeglądarce (CORS, cykl życia sesji, ograniczenia środowiska webowego).
+- **`WEB-01`: Konfiguracja targetu webowego KMP (`wasmJs` + `js`), bezpieczna sesja i logowanie**
+  - *Zakres:* uruchomienie targetu webowego (`wasmJs` + `js`) korzystającego ze wspólnego modułu `clients/shared`, bezpieczna obsługa sesji w przeglądarce (bez trzymania wrażliwych tokenów w `localStorage`), ekran logowania i zmiana hasła. *Cel nauki:* zrozumienie specyfiki uruchomienia KMP w przeglądarce (CORS, cykl życia sesji, ograniczenia środowiska webowego).
   - *Kryteria akceptacji:* aplikacja webowa uruchamia się w przeglądarce, loguje użytkownika i komunikuje się z `/api/v1`.
 - **`WEB-02`: Widok biurowy projektów, zarządzanie zespołem i tworzenie budów**
   - *Zakres:* lista projektów (`Aktywne`, `Wolna pula`, `Do odbioru`, `Zamknięte`), tworzenie i edycja projektów/etapów, panel zarządzania użytkownikami i resetu haseł dla `ADMIN`.

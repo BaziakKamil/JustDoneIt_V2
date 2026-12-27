@@ -146,3 +146,25 @@ Dziennik zmian i postępu. Tylko dopisywanie na końcu – wcześniejszych wpis�
 ## 2026-12-11 16:22 – KMP-SETUP – Tryb nauki / Pair-Programming dla KMP (Sprint 4–7)
 - Co: Ustalono i zapisano tryb nauki KMP (strict hands-off dla agenta w `shared/`, `androidApp/`, `iosApp/`, `webApp/` i rootowym Gradle KMP, mikrokroki 1–2 pliki, most Android -> KMP, review `git diff` w konsoli + 1 pytanie kontrolne). Utworzono skill `.agents/skills/justdoneit-kmp-mentor/SKILL.md` oraz checklistę mikrokroków `KMP_PROGRESS.md` dla `KMP-01`–`WEB-03`, zaktualizowano `AGENTS.md` i `just_done_it_plan_architektura.md`.
 - Gdzie: `AGENTS.md`, `just_done_it_plan_architektura.md`, `KMP_PROGRESS.md`, `.agents/skills/justdoneit-kmp-mentor/SKILL.md`
+
+
+## 2026-12-13 08:06 – KMP-SETUP – Decyzja architektoniczna: katalog `clients/` równolegle do `backend/`
+- Co: Ustalono z użytkownikiem symetryczną strukturę monorepo `backend/` + `clients/` (osobny projekt Gradle w `clients/` dla `shared`, `androidApp`, `iosApp`, `webApp`), aby oddzielić pliki Gradle klientów od root repo i ułatwić pracę w Android Studio. Zaktualizowano ścieżki w `AGENTS.md`, `KMP_PROGRESS.md`, `.agents/skills/justdoneit-kmp-mentor/SKILL.md` oraz `.gitignore`.
+- Gdzie: `AGENTS.md`, `KMP_PROGRESS.md`, `.agents/skills/justdoneit-kmp-mentor/SKILL.md`, `.gitignore`, `AGENTS_LOG.md`
+
+
+## 2026-12-27 11:55 – DESIGN – System wizualny `DESIGN.md` i interaktywny prototyp UI (Android M3 · iOS HIG · Web)
+- Co: Utworzono `DESIGN.md` z kierunkiem terenowo-technicznym („Dziennik Budowy”), kompletem tokenów Material 3 + domenowych (Sun-Proof Light i Basalt Dark), typografią z `tnum`, adaptacją OS w 100% budowalną w Compose Multiplatform (`commonMain`), architekturą 9 ekranów/przepływów oraz macierzą widoczności ról. Dodano wskaźnik na `DESIGN.md` w `AGENTS.md` oraz wygenerowano interaktywny prototyp HTML dla Androida, iOS i Weba.
+- Gdzie: `DESIGN.md`, `AGENTS.md`, `AGENTS_LOG.md`
+
+## 2026-12-27 11:56 – KMP-01 – Szkielet KMP (`clients/shared`), modele, Ktor, RFC 9457, `TokenStorage` i Task Review
+- Co: Wdrożono `KMP-01` w `clients/` oraz naprawiono wszystkie znaleziska z przeglądu dokumentacji i podwójnego `justdoneit-review` (Security & Edge-Case + Architecture & Clean Code):
+  - **Bezpieczeństwo & dokumentacja:** przywrócono `README.md` i `.gitignore` (zdjęto `backend/.env` ze stagingu, usunięto sprzeczne `kotlin-js-store/`), odchudzono `clients/README.md`, zsynchronizowano `AGENTS.md`, `just_done_it_plan_architektura.md`, `KMP_PROGRESS.md` oraz skille `justdoneit-kmp-mentor` i `justdoneit-review` z rzeczywistą strukturą `clients/` i `libs.versions.toml`; ustawiono `allowBackup="false"` i `usesCleartextTraffic="false"` w `clients/androidApp/src/main/AndroidManifest.xml`.
+  - **Gradle & KMP (`clients/shared`):** dodano `kotlinSerialization`, Ktor, Coroutines, Serialization i Koin, obniżono `android-minSdk` do `26`, usunięto zbędne `binaries.executable()` i duplikaty `compose.uiTooling` z `:shared`, zunifikowano `webMain` (`js` + `wasmJs`).
+  - **Kod wspólny (`pl.kamilbaziak.justdoneit`):** modele i 8 enumów `@Serializable` zgodnych 1:1 z `/api/v1` (maskowanie tokenów i PII w `toString()`), `ProblemDetailDto` + `ApiError`/`ApiResult`/`ApiErrorMapper`/`safeApiCall` (autorytatywny HTTP status, przepuszczanie `CancellationException`, nullable `fieldErrors`, non-negative `Retry-After`, `ContentConvertException`), `HttpClientFactory` + `ApiClientConfig` (walidacja `parseUrl`, domyślny HTTPS, `followRedirects = false`, `socketTimeoutMillis`, `expect fun createPlatformHttpClientEngineFactory()` z pełnym zarządzaniem cyklem życia silnika), `TokenStorage` + `InMemoryTokenStorage` (`Mutex`) + `expect`/`actual` per platforma (`androidMain`, `iosMain`, `webMain`).
+  - **Testy i weryfikacja:** 16 testów jednostkowych w `commonTest` (`ModelSerializationTest`, `ApiClientAndErrorMappingTest`, `TokenStorageTest`); usunięto 4 placeholderowe testy z wizarda; pełny build wszystkich targetów (`commonMain`, `Android`, `iosArm64`, `iosSimulatorArm64`, `js`, `wasmJs`), `:androidApp:assembleDebug` i `:webApp` przeszedł na zielono (`BUILD SUCCESSFUL`).
+- Gdzie: `.gitignore`, `README.md`, `AGENTS.md`, `KMP_PROGRESS.md`, `just_done_it_plan_architektura.md`, `.agents/skills/{justdoneit-kmp-mentor,justdoneit-review}/SKILL.md`, `clients/{README.md,build.gradle.kts,gradle/libs.versions.toml}`, `clients/androidApp/src/main/AndroidManifest.xml`, `clients/shared/build.gradle.kts`, `clients/shared/src/{commonMain,androidMain,iosMain,webMain,commonTest}/kotlin/pl/kamilbaziak/justdoneit/{model,network,security}/*`, `AGENTS_LOG.md`
+
+## 2026-12-27 11:59 – DESIGN – Zapis kopii prototypu HTML w `docs/justdoneit_design_prototype.html`
+- Co: Dodano klikalny prototyp UI (Android M3 · iOS HIG · Web Panel Biurowy) bezpośrednio do repozytorium w `docs/`, aby był dostępny także lokalnie w przeglądarce obok `DESIGN.md`.
+- Gdzie: `docs/justdoneit_design_prototype.html`, `AGENTS_LOG.md`
