@@ -5,27 +5,28 @@ Construction and renovation company management application for field and office 
 ## Architecture & Tech Stack
 
 - **Backend (`backend/`)** — source of truth, business rules, security, and REST API (`/api/v1`):
-  - Kotlin `2.5.0`, JDK `25`, Spring Boot `4.2.0`
-  - PostgreSQL `17`, Flyway, springdoc-openapi `3.2.1`, Testcontainers `2.0.5`
-  - Gradle `9.9.3` (Kotlin DSL + `gradle/libs.versions.toml`)
-- **KMP + Compose Multiplatform Clients *(planned)***:
-  - `shared/` — shared Kotlin Multiplatform module (Ktor client, `kotlinx.serialization`, Koin, `StateFlow`, `commonMain` / `expect`+`actual` / `commonTest`)
-  - `androidApp/` — Android client (Compose Multiplatform, AGP `9.5.0`)
-  - `iosApp/` — iOS client (Compose Multiplatform + native `Keychain` via `actual`)
-  - `webApp/` — Web client (`wasmJs` + Compose Multiplatform)
+  - Kotlin, JDK `25`, Spring Boot, PostgreSQL `17`, Flyway (`V1`–`V4`), springdoc-openapi, Testcontainers (exact versions in [backend/gradle/libs.versions.toml](backend/gradle/libs.versions.toml))
+  - Gradle `9.9.3` (Kotlin DSL)
+- **KMP + Compose Multiplatform Clients (`clients/`)** *(in progress — Sprint 4)*:
+  - Exact versions managed in [clients/gradle/libs.versions.toml](clients/gradle/libs.versions.toml) (Kotlin Multiplatform, AGP, Compose Multiplatform, Ktor, Koin, Gradle `9.9.3`)
+  - `clients/shared/` — shared KMP module + shared Compose Multiplatform UI (`pl.kamilbaziak.justdoneit`, Ktor client, `kotlinx.serialization`, Koin, `StateFlow`, `commonMain` / `expect`+`actual` / `commonTest`)
+  - `clients/androidApp/` — Android entry point (`pl.kamilbaziak.justdoneit`)
+  - `clients/iosApp/` — iOS entry point (`pl.kamilbaziak.justdoneit.JustDoneIt`, native `Keychain` via `actual`)
+  - `clients/webApp/` — Web entry point (`wasmJs` + `js` targets via `webMain`)
 
-> **Current status:** Backend Sprints 1–3 (`BE-01`–`BE-10`: auth, users, projects, stages, pool/assignments, workflow, material requests, attachments, comments, and notifications) are implemented and verified. KMP clients (`shared/`, `androidApp/`, `iosApp/`, `webApp/`, Sprints 4–7) are next in the backlog.
+> **Current status:** Backend Sprints 1–3 (`BE-01`–`BE-10`: auth, users, projects, stages, pool/assignments, workflow, material requests, attachments, comments, and notifications) are implemented and verified (100/100 tests). In Sprint 4, `KMP-01` (shared KMP foundation, models, Ktor client, RFC 9457 error handling, `TokenStorage` `expect`/`actual`, and `commonTest`) is complete; `KMP-02` (auth session and token refresh) is next.
 
 ## Repository Structure
 
 ```text
 .
-├── backend/       # Spring Boot (Kotlin), REST API /api/v1, Flyway migrations, integration tests
-├── shared/        # Shared KMP module (planned: models, networking, state, domain rules)
-├── androidApp/    # Android client (planned: Compose Multiplatform)
-├── iosApp/        # iOS client (planned: Compose Multiplatform + Keychain)
-├── webApp/        # Web client (planned: KMP wasmJs + Compose Multiplatform)
-└── .github/       # GitHub Actions CI workflows
+├── backend/              # Spring Boot (Kotlin), REST API /api/v1, Flyway migrations V1-V4, integration tests
+├── clients/              # Independent Gradle project for KMP + Compose Multiplatform clients
+│   ├── shared/           # Shared KMP module (models, networking, domain state, shared Compose UI)
+│   ├── androidApp/       # Android application shell
+│   ├── iosApp/           # iOS Xcode project & Swift entry point
+│   └── webApp/           # Web application shell (wasmJs + js)
+└── .github/              # GitHub Actions CI workflows
 ```
 
 ## User Roles
@@ -58,6 +59,10 @@ set -a && source .env && set +a
 Once running:
 - OpenAPI documentation (Swagger UI): `http://localhost:8080/swagger-ui.html` (controlled by `OPENAPI_ENABLED`)
 - Healthcheck: `http://localhost:8080/actuator/health`
+
+## Quick Start (KMP Clients)
+
+See [clients/README.md](clients/README.md) for Android, iOS, and Web build/test commands (`cd clients && ./gradlew :shared:testAndroidHostTest`).
 
 ## License & Copyright
 
