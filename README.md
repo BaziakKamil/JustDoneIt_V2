@@ -14,7 +14,7 @@ Construction and renovation company management application for field and office 
   - `clients/iosApp/` — iOS entry point (`pl.kamilbaziak.justdoneit.JustDoneIt`, native `Keychain` via `actual`)
   - `clients/webApp/` — Web entry point (`wasmJs` + `js` targets via `webMain`)
 
-> **Current status:** Backend (`BE-01`–`BE-11`: `username`-based auth, self-service password recovery, users with optional `email`/`phone`, projects, stages, pool/assignments, workflow, material requests, attachments, comments, and notifications) is implemented and verified. In Sprint 4, `KMP-01` (shared KMP foundation, models, Ktor client, RFC 9457 error handling, `TokenStorage` `expect`/`actual`, and `commonTest`) is complete; `KMP-02` (auth session and token refresh) is next.
+> **Current status:** Backend (`BE-01`–`BE-11`: `username`-based auth, self-service password recovery, users with optional `email`/`phone`, projects, stages, pool/assignments, workflow, material requests, attachments, comments, and notifications) is implemented and verified. In Sprint 4, `KMP-01` (shared KMP foundation, models, Ktor client, RFC 9457 error handling, `TokenStorage`) and `KMP-02` (shared auth session, `username` login & password recovery DTOs, `Mutex`-protected `refreshToken` rotation, `mustChangePassword` flow, `SessionState` `StateFlow`, and `commonTest` suite) are complete; `KMP-03` (shared domain state & `Idempotency-Key`) is next.
 
 ## Repository Structure
 

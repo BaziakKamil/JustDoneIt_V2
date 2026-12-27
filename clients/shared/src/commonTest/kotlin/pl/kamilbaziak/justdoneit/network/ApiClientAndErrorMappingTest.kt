@@ -62,7 +62,9 @@ class ApiClientAndErrorMappingTest {
                     content = """
                         {
                           "id": "u-1",
+                          "username": "j.kowalski",
                           "fullName": "Jan Kowalski",
+                          "email": "jan@justdoneit.pl",
                           "phone": "+48500100200",
                           "specialization": "Hydraulik",
                           "role": "WORKER",
