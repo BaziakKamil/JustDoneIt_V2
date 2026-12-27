@@ -26,11 +26,7 @@ Construction and renovation company management application for field and office 
 │   ├── androidApp/       # Android application shell
 │   ├── iosApp/           # iOS Xcode project & Swift entry point
 │   └── webApp/           # Web application shell (wasmJs + js)
-├── .github/              # GitHub Actions CI workflows
-├── just_done_it_plan_architektura.md  # Task plan, data model, and API contract
-├── AGENTS.md             # Engineering guidelines and repository conventions
-├── KMP_PROGRESS.md       # KMP sprint checklist and progress tracker
-└── AGENTS_LOG.md         # Append-only changelog and progress log
+└── .github/              # GitHub Actions CI workflows
 ```
 
 ## User Roles
@@ -67,13 +63,6 @@ Once running:
 ## Quick Start (KMP Clients)
 
 See [clients/README.md](clients/README.md) for Android, iOS, and Web build/test commands (`cd clients && ./gradlew :shared:testAndroidHostTest`).
-
-## Project Documentation
-
-- [just_done_it_plan_architektura.md](just_done_it_plan_architektura.md) — full architecture, data model, permission matrix, `/api/v1` contract, and sprint backlog (`BE-XX`, `KMP-XX`, `AND-XX`, `IOS-XX`, `WEB-XX`).
-- [AGENTS.md](AGENTS.md) — tech stack, code conventions, security rules, and branching workflow.
-- [KMP_PROGRESS.md](KMP_PROGRESS.md) — Sprint 4–7 micro-step tracker for KMP clients.
-- [AGENTS_LOG.md](AGENTS_LOG.md) — chronological log of implemented changes.
 
 ## License & Copyright
 
