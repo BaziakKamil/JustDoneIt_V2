@@ -1,0 +1,80 @@
+package pl.kamilbaziak.justdoneit.auth
+
+import pl.kamilbaziak.justdoneit.model.AuthSessionResponse
+import pl.kamilbaziak.justdoneit.model.AuthTokens
+import pl.kamilbaziak.justdoneit.model.ChangePasswordRequest
+import pl.kamilbaziak.justdoneit.model.ConfirmPasswordResetRequest
+import pl.kamilbaziak.justdoneit.model.ForgotPasswordRequest
+import pl.kamilbaziak.justdoneit.model.ForgotPasswordResponse
+import pl.kamilbaziak.justdoneit.model.LoginRequest
+import pl.kamilbaziak.justdoneit.model.LogoutRequest
+import pl.kamilbaziak.justdoneit.model.UserProfile
+import pl.kamilbaziak.justdoneit.network.ApiResult
+
+interface AuthRepository {
+    suspend fun currentSessionGeneration(): Long
+    suspend fun hasStoredSession(): Boolean
+    suspend fun login(username: String, password: String): ApiResult<AuthSessionResponse>
+    suspend fun forgotPassword(identifier: String): ApiResult<ForgotPasswordResponse>
+    suspend fun confirmPasswordReset(identifier: String, code: String, newPassword: String): ApiResult<Unit>
+    suspend fun changePassword(currentPassword: String, newPassword: String): ApiResult<AuthTokens>
+    suspend fun getMe(): ApiResult<UserProfile>
+    suspend fun clearLocalSession(): Pair<AuthTokens?, Long>
+    suspend fun revokeRemoteSession(refreshToken: String): ApiResult<Unit>
+}
+
+class DefaultAuthRepository(
+    private val authApi: AuthApi,
+    private val tokenRefreshCoordinator: TokenRefreshCoordinator
+) : AuthRepository {
+
+    override suspend fun currentSessionGeneration(): Long =
+        tokenRefreshCoordinator.currentGeneration()
+
+    override suspend fun hasStoredSession(): Boolean =
+        tokenRefreshCoordinator.loadTokens() != null
+
+    override suspend fun login(username: String, password: String): ApiResult<AuthSessionResponse> {
+        val result = authApi.login(LoginRequest(username = username, password = password))
+        if (result is ApiResult.Success) {
+            tokenRefreshCoordinator.startSession(result.data.toAuthTokens())
+        }
+        return result
+    }
+
+    override suspend fun forgotPassword(identifier: String): ApiResult<ForgotPasswordResponse> =
+        authApi.forgotPassword(ForgotPasswordRequest(identifier = identifier))
+
+    override suspend fun confirmPasswordReset(
+        identifier: String,
+        code: String,
+        newPassword: String
+    ): ApiResult<Unit> = authApi.confirmPasswordReset(
+        ConfirmPasswordResetRequest(
+            identifier = identifier,
+            code = code,
+            newPassword = newPassword
+        )
+    )
+
+    override suspend fun changePassword(currentPassword: String, newPassword: String): ApiResult<AuthTokens> {
+        val result = authApi.changePassword(
+            ChangePasswordRequest(
+                currentPassword = currentPassword,
+                newPassword = newPassword
+            )
+        )
+        if (result is ApiResult.Success) {
+            tokenRefreshCoordinator.rotateSessionTokens(result.data)
+        }
+        return result
+    }
+
+    override suspend fun getMe(): ApiResult<UserProfile> = authApi.getMe()
+
+    override suspend fun clearLocalSession(): Pair<AuthTokens?, Long> =
+        tokenRefreshCoordinator.clearTokens()
+
+    override suspend fun revokeRemoteSession(refreshToken: String): ApiResult<Unit> =
+        authApi.logout(LogoutRequest(refreshToken = refreshToken))
+}

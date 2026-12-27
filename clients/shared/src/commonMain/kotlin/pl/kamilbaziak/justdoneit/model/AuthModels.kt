@@ -5,8 +5,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class UserProfile(
     val id: String,
+    val username: String,
     val fullName: String,
-    val phone: String,
+    val email: String? = null,
+    val phone: String? = null,
     val specialization: String,
     val role: UserRole,
     val mustChangePassword: Boolean,
@@ -41,4 +43,56 @@ data class AuthSessionResponse(
 
     override fun toString(): String =
         "AuthSessionResponse(accessToken=***, refreshToken=***, expiresInSeconds=$expiresInSeconds, userId=${user.id})"
+}
+
+@Serializable
+data class LoginRequest(
+    val username: String,
+    val password: String
+) {
+    override fun toString(): String = "LoginRequest(username=***, password=***)"
+}
+
+@Serializable
+data class RefreshRequest(
+    val refreshToken: String
+) {
+    override fun toString(): String = "RefreshRequest(refreshToken=***)"
+}
+
+@Serializable
+data class LogoutRequest(
+    val refreshToken: String
+) {
+    override fun toString(): String = "LogoutRequest(refreshToken=***)"
+}
+
+@Serializable
+data class ChangePasswordRequest(
+    val currentPassword: String,
+    val newPassword: String
+) {
+    override fun toString(): String = "ChangePasswordRequest(currentPassword=***, newPassword=***)"
+}
+
+@Serializable
+data class ForgotPasswordRequest(
+    val identifier: String
+) {
+    override fun toString(): String = "ForgotPasswordRequest(identifier=***)"
+}
+
+@Serializable
+data class ForgotPasswordResponse(
+    val message: String
+)
+
+@Serializable
+data class ConfirmPasswordResetRequest(
+    val identifier: String,
+    val code: String,
+    val newPassword: String
+) {
+    override fun toString(): String =
+        "ConfirmPasswordResetRequest(identifier=***, code=***, newPassword=***)"
 }
