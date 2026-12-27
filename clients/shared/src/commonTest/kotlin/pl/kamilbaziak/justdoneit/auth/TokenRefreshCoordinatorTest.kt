@@ -177,4 +177,41 @@ class TokenRefreshCoordinatorTest {
         // Rotated token MUST be persisted so RT-1 is never resent to trigger familyId revocation
         assertEquals(rotated, storage.load())
     }
+
+    @Test
+    fun rotateSessionTokensIgnoresStaleExpectedGenerationAfterLogoutOrUserSwitch() = runTest {
+        val storage = InMemoryTokenStorage()
+        val coordinator = TokenRefreshCoordinator(tokenStorage = storage)
+
+        val genA = coordinator.startSession(AuthTokens("AT-A1", "RT-A1", 900L))
+        // Logout advances generation and clears storage
+        coordinator.clearTokens()
+
+        val appliedAfterLogout = coordinator.rotateSessionTokens(
+            tokens = AuthTokens("AT-A2", "RT-A2", 900L),
+            expectedGeneration = genA
+        )
+        assertEquals(false, appliedAfterLogout)
+        assertNull(storage.load())
+
+        // User B logs in -> User A's stale changePassword rotation must not overwrite User B
+        val userBTokens = AuthTokens("AT-B1", "RT-B1", 900L)
+        val genB = coordinator.startSession(userBTokens)
+        assertEquals(
+            false,
+            coordinator.rotateSessionTokens(
+                tokens = AuthTokens("AT-A3", "RT-A3", 900L),
+                expectedGeneration = genA
+            )
+        )
+        assertEquals(userBTokens, storage.load())
+
+        // Current generation rotation succeeds
+        val userBRotated = AuthTokens("AT-B2", "RT-B2", 900L)
+        assertEquals(
+            true,
+            coordinator.rotateSessionTokens(tokens = userBRotated, expectedGeneration = genB)
+        )
+        assertEquals(userBRotated, storage.load())
+    }
 }

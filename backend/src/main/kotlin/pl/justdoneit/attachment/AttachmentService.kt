@@ -15,6 +15,7 @@ import pl.justdoneit.shared.ForbiddenException
 import pl.justdoneit.shared.PageRequestFactory
 import pl.justdoneit.shared.PageResponse
 import pl.justdoneit.shared.ResourceNotFoundException
+import pl.justdoneit.shared.UserDisplayLookup
 import pl.justdoneit.shared.toPageResponse
 import java.time.Clock
 import java.util.UUID
@@ -23,6 +24,7 @@ import java.util.UUID
 class AttachmentService(
     private val attachmentRepository: AttachmentRepository,
     private val projectAccessGuard: ProjectAccessGuard,
+    private val userDisplayLookup: UserDisplayLookup,
     private val attachmentFileValidator: AttachmentFileValidator,
     private val fileStorageService: FileStorageService,
     private val storageProperties: StorageProperties,
@@ -56,7 +58,8 @@ class AttachmentService(
         } else {
             attachmentRepository.findAllByProjectId(project.id, pageable)
         }
-        return resultPage.map { it.toResponse() }.toPageResponse()
+        val usersById = userDisplayLookup.findByIds(resultPage.content.map { it.uploadedById })
+        return resultPage.map { it.toResponse(usersById) }.toPageResponse()
     }
 
     fun uploadAttachment(
@@ -116,7 +119,8 @@ class AttachmentService(
                             createdAt = clock.instant()
                         )
                     )
-                    saved.toResponse()
+                    val usersById = userDisplayLookup.findByIds(listOf(saved.uploadedById))
+                    saved.toResponse(usersById)
                 }
             )
         } catch (ex: Exception) {

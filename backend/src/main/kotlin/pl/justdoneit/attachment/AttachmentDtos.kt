@@ -1,6 +1,7 @@
 package pl.justdoneit.attachment
 
 import org.springframework.core.io.Resource
+import pl.justdoneit.shared.UserDisplayInfo
 import java.time.Instant
 import java.util.UUID
 
@@ -13,6 +14,7 @@ data class AttachmentResponse(
     val mimeType: String,
     val fileSizeBytes: Long,
     val uploadedById: UUID,
+    val uploadedByFullName: String? = null,
     val createdAt: Instant
 )
 
@@ -23,7 +25,9 @@ data class AttachmentContent(
     val resource: Resource
 )
 
-fun AttachmentEntity.toResponse(): AttachmentResponse = AttachmentResponse(
+fun AttachmentEntity.toResponse(
+    usersById: Map<UUID, UserDisplayInfo> = emptyMap()
+): AttachmentResponse = AttachmentResponse(
     id = id,
     projectId = projectId,
     stageId = stageId,
@@ -32,5 +36,6 @@ fun AttachmentEntity.toResponse(): AttachmentResponse = AttachmentResponse(
     mimeType = mimeType,
     fileSizeBytes = fileSizeBytes,
     uploadedById = uploadedById,
+    uploadedByFullName = usersById[uploadedById]?.fullName,
     createdAt = createdAt
 )

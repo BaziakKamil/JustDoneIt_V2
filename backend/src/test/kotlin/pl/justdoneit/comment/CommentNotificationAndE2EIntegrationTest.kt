@@ -160,10 +160,23 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
         }.andExpect {
             status { isCreated() }
             jsonPath("$.status") { value(ProjectStatus.PLANNED.name) }
+            jsonPath("$.supervisorFullName") { value("Brygadzista A") }
+            jsonPath("$.createdByFullName") { value("Szef") }
         }.andReturn().response.contentAsString
 
         val project = objectMapper.readValue(createdProjectJson, ProjectDetailsResponse::class.java)
         val mainStage = project.stages.single()
+
+        // WORKER A viewing POOL card gets supervisorFullName, mainStageId, and counters without /users access
+        mockMvc.get("/api/v1/projects?view=POOL") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.content[0].supervisorFullName") { value("Brygadzista A") }
+            jsonPath("$.content[0].mainStageId") { value(mainStage.id.toString()) }
+            jsonPath("$.content[0].activeAssignmentsCount") { value(0) }
+            jsonPath("$.content[0].openMaterialRequestsCount") { value(0) }
+        }
 
         // Unassigned worker on POOL cannot read/post comments -> 403
         mockMvc.get("/api/v1/projects/${project.id}/comments") {
@@ -173,7 +186,11 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
         // 2. WORKER A claims main stage from POOL & starts work -> project moves PLANNED -> IN_PROGRESS
         mockMvc.post("/api/v1/projects/${project.id}/stages/${mainStage.id}/claim") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
-        }.andExpect { status { isOk() } }
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.userFullName") { value("Pracownik A") }
+            jsonPath("$.userSpecialization") { value("glazurnik") }
+        }
 
         mockMvc.post("/api/v1/projects/${project.id}/stages/${mainStage.id}/start") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
@@ -191,8 +208,21 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
             content = objectMapper.writeValueAsString(
                 CreateMaterialRequestRequest(itemName = "Worki na gruz", quantityNote = "15 szt.", stageId = mainStage.id)
             )
-        }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.requestedByFullName") { value("Pracownik A") }
+            jsonPath("$.targetSupervisorFullName") { value("Brygadzista A") }
+        }.andReturn().response.contentAsString
         val materialRequest = objectMapper.readValue(mrBody, MaterialRequestResponse::class.java)
+
+        // ACTIVE card now reflects activeAssignmentsCount = 1 and openMaterialRequestsCount = 1
+        mockMvc.get("/api/v1/projects?view=ACTIVE") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.content[0].activeAssignmentsCount") { value(1) }
+            jsonPath("$.content[0].openMaterialRequestsCount") { value(1) }
+        }
 
         // 4. SUPERVISOR A checks notifications (unreadCount=1), marks it read, updates material request, and posts comment
         val supNotifBody = mockMvc.get("/api/v1/notifications") {
@@ -222,7 +252,18 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
             header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorToken")
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(UpdateMaterialRequestStatusRequest(MaterialRequestStatus.RESOLVED))
-        }.andExpect { status { isOk() } }
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.resolvedByFullName") { value("Brygadzista A") }
+        }
+
+        // After resolving, openMaterialRequestsCount drops back to 0
+        mockMvc.get("/api/v1/projects?view=ACTIVE") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.content[0].openMaterialRequestsCount") { value(0) }
+        }
 
         val commentBody = mockMvc.post("/api/v1/projects/${project.id}/comments") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorToken")
@@ -232,6 +273,7 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
         }.andExpect {
             status { isCreated() }
             jsonPath("$.content") { value("Worki dowiezione na klatke") }
+            jsonPath("$.authorFullName") { value("Brygadzista A") }
         }.andReturn().response.contentAsString
         val comment = objectMapper.readValue(commentBody, ProjectCommentResponse::class.java)
 
@@ -286,7 +328,10 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
             param("type", AttachmentType.STAGE_PHOTO.name)
             param("stageId", mainStage.id.toString())
             header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
-        }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.uploadedByFullName") { value("Pracownik A") }
+        }.andReturn().response.contentAsString
         val photo = objectMapper.readValue(photoBody, AttachmentResponse::class.java)
 
         mockMvc.post("/api/v1/projects/${project.id}/stages/${mainStage.id}/complete") {
@@ -306,6 +351,7 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
         }.andExpect {
             status { isOk() }
             jsonPath("$.status") { value(ProjectStatus.CLOSED.name) }
+            jsonPath("$.closedByFullName") { value("Brygadzista A") }
         }
 
         mockMvc.post("/api/v1/projects/${project.id}/comments") {

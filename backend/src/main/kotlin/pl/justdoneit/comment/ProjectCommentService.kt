@@ -11,6 +11,7 @@ import pl.justdoneit.shared.IdempotentExecutionResult
 import pl.justdoneit.shared.InputValidation
 import pl.justdoneit.shared.PageRequestFactory
 import pl.justdoneit.shared.PageResponse
+import pl.justdoneit.shared.UserDisplayLookup
 import pl.justdoneit.shared.ValidationException
 import pl.justdoneit.shared.toPageResponse
 import java.time.Clock
@@ -20,6 +21,7 @@ import java.util.UUID
 class ProjectCommentService(
     private val projectCommentRepository: ProjectCommentRepository,
     private val projectAccessGuard: ProjectAccessGuard,
+    private val userDisplayLookup: UserDisplayLookup,
     private val idempotencyService: IdempotencyService,
     private val clock: Clock
 ) {
@@ -41,8 +43,10 @@ class ProjectCommentService(
             defaultSort = DEFAULT_SORT,
             allowedSortFields = ALLOWED_SORT_FIELDS
         )
-        return projectCommentRepository.findAllByProjectId(project.id, pageable)
-            .map { it.toResponse() }
+        val commentsPage = projectCommentRepository.findAllByProjectId(project.id, pageable)
+        val usersById = userDisplayLookup.findByIds(commentsPage.content.map { it.authorId })
+        return commentsPage
+            .map { it.toResponse(usersById) }
             .toPageResponse()
     }
 
@@ -84,7 +88,8 @@ class ProjectCommentService(
                     createdAt = clock.instant()
                 )
             )
-            saved.toResponse()
+            val usersById = userDisplayLookup.findByIds(listOf(saved.authorId))
+            saved.toResponse(usersById)
         }
     }
 

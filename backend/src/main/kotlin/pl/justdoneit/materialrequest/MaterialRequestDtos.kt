@@ -3,6 +3,7 @@ package pl.justdoneit.materialrequest
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
+import pl.justdoneit.shared.UserDisplayInfo
 import java.time.Instant
 import java.util.UUID
 
@@ -28,25 +29,33 @@ data class MaterialRequestResponse(
     val projectId: UUID,
     val stageId: UUID?,
     val requestedById: UUID,
+    val requestedByFullName: String? = null,
     val targetSupervisorId: UUID,
+    val targetSupervisorFullName: String? = null,
     val itemName: String,
     val quantityNote: String?,
     val status: MaterialRequestStatus,
     val createdAt: Instant,
     val resolvedAt: Instant?,
-    val resolvedById: UUID?
+    val resolvedById: UUID?,
+    val resolvedByFullName: String? = null
 )
 
-fun MaterialRequestEntity.toResponse(): MaterialRequestResponse = MaterialRequestResponse(
+fun MaterialRequestEntity.toResponse(
+    usersById: Map<UUID, UserDisplayInfo> = emptyMap()
+): MaterialRequestResponse = MaterialRequestResponse(
     id = id,
     projectId = projectId,
     stageId = stageId,
     requestedById = requestedById,
+    requestedByFullName = usersById[requestedById]?.fullName,
     targetSupervisorId = targetSupervisorId,
+    targetSupervisorFullName = usersById[targetSupervisorId]?.fullName,
     itemName = itemName,
     quantityNote = quantityNote,
     status = status,
     createdAt = createdAt,
     resolvedAt = resolvedAt,
-    resolvedById = resolvedById
+    resolvedById = resolvedById,
+    resolvedByFullName = resolvedById?.let { usersById[it]?.fullName }
 )

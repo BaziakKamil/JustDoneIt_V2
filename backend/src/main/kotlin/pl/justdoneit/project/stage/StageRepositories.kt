@@ -18,6 +18,16 @@ interface StageRepository : JpaRepository<StageEntity, UUID> {
     fun existsByIdAndProjectId(id: UUID, projectId: UUID): Boolean
 
     fun existsByProjectIdAndStatusNot(projectId: UUID, status: StageStatus): Boolean
+
+    @Query(
+        """
+        SELECT s.projectId, s.id
+        FROM StageEntity s
+        WHERE s.projectId IN :projectIds
+        ORDER BY s.projectId ASC, s.sortOrder ASC, s.id ASC
+        """
+    )
+    fun findStageIdsByProjectIdInOrdered(projectIds: Collection<UUID>): List<Array<Any>>
 }
 
 interface StageAssignmentRepository : JpaRepository<StageAssignmentEntity, UUID> {
@@ -58,4 +68,16 @@ interface StageAssignmentRepository : JpaRepository<StageAssignmentEntity, UUID>
         """
     )
     fun existsAnyActiveAssignmentInOtherStages(projectId: UUID, excludedStageId: UUID): Boolean
+
+    @Query(
+        """
+        SELECT s.projectId, COUNT(a)
+        FROM StageAssignmentEntity a
+        JOIN StageEntity s ON a.stageId = s.id
+        WHERE s.projectId IN :projectIds
+          AND a.finishedAt IS NULL
+        GROUP BY s.projectId
+        """
+    )
+    fun countActiveAssignmentsByProjectIds(projectIds: Collection<UUID>): List<Array<Any>>
 }

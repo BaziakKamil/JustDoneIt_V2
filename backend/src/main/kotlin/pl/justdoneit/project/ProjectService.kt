@@ -14,8 +14,10 @@ import pl.justdoneit.shared.ForbiddenException
 import pl.justdoneit.shared.InputValidation
 import pl.justdoneit.shared.PageRequestFactory
 import pl.justdoneit.shared.PageResponse
+import pl.justdoneit.shared.ProjectOpenMaterialRequestCounter
 import pl.justdoneit.shared.ResourceNotFoundException
 import pl.justdoneit.shared.SqlLikeUtils
+import pl.justdoneit.shared.UserDisplayLookup
 import pl.justdoneit.shared.UserRole
 import pl.justdoneit.shared.ValidationException
 import pl.justdoneit.shared.toPageResponse
@@ -33,6 +35,8 @@ class ProjectService(
     private val userRepository: UserRepository,
     private val projectAccessGuard: ProjectAccessGuard,
     private val projectDetailsAssembler: ProjectDetailsAssembler,
+    private val userDisplayLookup: UserDisplayLookup,
+    private val projectOpenMaterialRequestCounter: ProjectOpenMaterialRequestCounter,
     private val notificationPublisher: NotificationPublisher,
     private val clock: Clock
 ) {
@@ -63,7 +67,7 @@ class ProjectService(
         val hasSearch = trimmedSearch.isNotEmpty()
         val searchPattern = if (hasSearch) SqlLikeUtils.containsPattern(trimmedSearch) else ""
 
-        return projectRepository.searchVisibleProjects(
+        val projectsPage = projectRepository.searchVisibleProjects(
             isAdmin = actor.role == UserRole.ADMIN,
             isSupervisor = actor.role == UserRole.SUPERVISOR,
             actorId = actor.userId,
@@ -75,7 +79,42 @@ class ProjectService(
             hasSearch = hasSearch,
             searchPattern = searchPattern,
             pageable = pageable
-        ).map { it.toSummaryResponse() }.toPageResponse()
+        )
+
+        val projectIds = projectsPage.content.map { it.id }
+        if (projectIds.isEmpty()) {
+            return projectsPage.map { it.toSummaryResponse() }.toPageResponse()
+        }
+
+        val supervisorsById = userDisplayLookup.findByIds(projectsPage.content.map { it.supervisorId })
+        val mainStageIdByProjectId = mutableMapOf<UUID, UUID>()
+        stageRepository.findStageIdsByProjectIdInOrdered(projectIds).forEach { row ->
+            val pId = row[0] as UUID
+            val sId = row[1] as UUID
+            mainStageIdByProjectId.putIfAbsent(pId, sId)
+        }
+        val activeAssignmentsByProjectId = stageAssignmentRepository
+            .countActiveAssignmentsByProjectIds(projectIds)
+            .associate { row -> (row[0] as UUID) to (row[1] as Number).toInt() }
+        val openMaterialCountsByProjectId =
+            projectOpenMaterialRequestCounter.countOpenByProjectIds(projectIds)
+
+        return projectsPage.map { project ->
+            val activeCount = activeAssignmentsByProjectId[project.id] ?: 0
+            val isManagerOrAssigned = actor.role == UserRole.ADMIN ||
+                (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId) ||
+                activeCount > 0
+            project.toSummaryResponse(
+                supervisorFullName = supervisorsById[project.supervisorId]?.fullName,
+                mainStageId = mainStageIdByProjectId[project.id],
+                activeAssignmentsCount = activeCount,
+                openMaterialRequestsCount = if (isManagerOrAssigned) {
+                    openMaterialCountsByProjectId[project.id] ?: 0
+                } else {
+                    0
+                }
+            )
+        }.toPageResponse()
     }
 
     @Transactional(readOnly = true)
@@ -132,9 +171,11 @@ class ProjectService(
             )
         )
 
+        val usersById = userDisplayLookup.findByIds(listOf(project.supervisorId, project.createdById))
         return project.toDetailsResponse(
             stages = listOf(mainStage.toResponse(emptyList())),
-            counters = ProjectCountersResponse(totalStages = 1, completedStages = 0, activeAssignmentsCount = 0)
+            counters = ProjectCountersResponse(totalStages = 1, completedStages = 0, activeAssignmentsCount = 0),
+            usersById = usersById
         )
     }
 
@@ -236,7 +277,10 @@ class ProjectService(
         }
 
         val activeAssignments = stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)
-        return stage.toResponse(activeAssignments)
+        val usersById = userDisplayLookup.findByIds(
+            activeAssignments.flatMap { listOfNotNull(it.userId, it.assignedById) }
+        )
+        return stage.toResponse(activeAssignments, usersById)
     }
 
     private fun validateCreateRequest(request: CreateProjectRequest): ValidatedCreate {

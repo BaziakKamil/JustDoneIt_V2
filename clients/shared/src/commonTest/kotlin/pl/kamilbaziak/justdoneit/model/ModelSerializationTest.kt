@@ -177,4 +177,25 @@ class ModelSerializationTest {
         assertEquals(AttachmentType.PLAN_PDF, DefaultApiJson.decodeFromString("\"PLAN_PDF\""))
         assertEquals(NotificationType.PROJECT_CLOSED, DefaultApiJson.decodeFromString("\"PROJECT_CLOSED\""))
     }
+
+    @Test
+    fun encodesExplicitClearingFlagsAndEmptyOverridesWithEncodeDefaultsFalse() {
+        assertEquals("{}", DefaultApiJson.encodeToString(UpdateUserRequest()))
+        assertEquals(
+            """{"clearEmail":true,"clearPhone":true}""",
+            DefaultApiJson.encodeToString(UpdateUserRequest(clearEmail = true, clearPhone = true))
+        )
+        assertEquals("{}", DefaultApiJson.encodeToString(UpdateProjectRequest()))
+        assertEquals(
+            """{"clearStartDate":true,"clearPlannedEndDate":true}""",
+            DefaultApiJson.encodeToString(
+                UpdateProjectRequest(clearStartDate = true, clearPlannedEndDate = true)
+            )
+        )
+        assertEquals("{}", DefaultApiJson.encodeToString(UpdateStageRequest()))
+        assertEquals(
+            """{"description":"","toolsToBring":[]}""",
+            DefaultApiJson.encodeToString(UpdateStageRequest(description = "", toolsToBring = emptyList()))
+        )
+    }
 }

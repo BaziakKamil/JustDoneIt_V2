@@ -1,0 +1,139 @@
+package pl.kamilbaziak.justdoneit.di
+
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import org.koin.core.parameter.parametersOf
+import org.koin.dsl.koinApplication
+import pl.kamilbaziak.justdoneit.auth.SessionManager
+import pl.kamilbaziak.justdoneit.auth.SessionState
+import pl.kamilbaziak.justdoneit.data.UsersRepository
+import pl.kamilbaziak.justdoneit.domain.NotificationsStateHolder
+import pl.kamilbaziak.justdoneit.domain.ProjectDetailsStateHolder
+import pl.kamilbaziak.justdoneit.domain.ProjectsListStateHolder
+import pl.kamilbaziak.justdoneit.network.ApiClientConfig
+import pl.kamilbaziak.justdoneit.network.ApiResult
+import pl.kamilbaziak.justdoneit.security.InMemoryTokenStorage
+
+class SharedKoinModulesTest {
+
+    @Test
+    fun koinGraphWiresAuthDataDomainResetsNotificationsOnLogoutAndGuardsSessionGeneration() = runTest {
+        var triggerPasswordChangeOnProjects = false
+        val engine = MockEngine { request ->
+            val path = request.url.encodedPath
+            when {
+                request.method == HttpMethod.Post && path == "/api/v1/auth/login" -> respondJson(
+                    """{"accessToken":"at-1","refreshToken":"rt-1","expiresInSeconds":900,"user":{"id":"u-sup","username":"m.kowalski","fullName":"Marek Kowalski","specialization":"Supervisor","role":"SUPERVISOR","mustChangePassword":false,"isActive":true}}"""
+                )
+                request.method == HttpMethod.Post && path == "/api/v1/auth/logout" ->
+                    respond(content = "", status = HttpStatusCode.NoContent)
+                request.method == HttpMethod.Get && path == "/api/v1/projects" -> {
+                    assertEquals("Bearer at-1", request.headers[HttpHeaders.Authorization])
+                    if (triggerPasswordChangeOnProjects) {
+                        respond(
+                            content = """{"status":403,"title":"Forbidden","code":"PASSWORD_CHANGE_REQUIRED","detail":"Must change password"}""",
+                            status = HttpStatusCode.Forbidden,
+                            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.ProblemJson.toString())
+                        )
+                    } else {
+                        respondJson(
+                            """{"content":[{"id":"p-1","title":"Office","address":"Park 4","status":"IN_PROGRESS","supervisorId":"u-sup","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}],"page":0,"size":20,"totalElements":1,"totalPages":1}"""
+                        )
+                    }
+                }
+                request.method == HttpMethod.Get && path == "/api/v1/projects/p-1" -> respondJson(
+                    """{"id":"p-1","title":"Office","address":"Park 4","description":"Office remodel","status":"IN_PROGRESS","supervisorId":"u-sup","createdById":"u-admin","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z","stages":[{"id":"s-1","projectId":"p-1","title":"Main","toolsToBring":[],"status":"IN_PROGRESS","sortOrder":1,"assignments":[]}],"counters":{"totalStages":1,"completedStages":0,"activeAssignmentsCount":0}}"""
+                )
+                request.method == HttpMethod.Get && path == "/api/v1/projects/p-1/material-requests" ->
+                    respondJson("""{"content":[],"page":0,"size":50,"totalElements":0,"totalPages":0}""")
+                request.method == HttpMethod.Get && path == "/api/v1/projects/p-1/comments" ->
+                    respondJson("""{"content":[],"page":0,"size":50,"totalElements":0,"totalPages":0}""")
+                request.method == HttpMethod.Get && path == "/api/v1/projects/p-1/attachments" ->
+                    respondJson("""{"content":[],"page":0,"size":50,"totalElements":0,"totalPages":0}""")
+                request.method == HttpMethod.Get && path == "/api/v1/notifications" ->
+                    respondJson(
+                        """{"items":[{"id":"n-1","type":"MATERIAL_REQUEST_CREATED","title":"Need paint","body":"White 10L","projectId":"p-1","isRead":false,"createdAt":"2026-01-01T00:00:00Z"}],"unreadCount":4,"page":0,"size":20,"totalElements":1,"totalPages":1}"""
+                    )
+                request.method == HttpMethod.Get && path == "/api/v1/users" ->
+                    respondJson("""{"content":[],"page":0,"size":20,"totalElements":0,"totalPages":0}""")
+                else -> error("Unexpected request: ${request.method} ${request.url}")
+            }
+        }
+
+        val koinApp = koinApplication {
+            modules(
+                sharedKmpModules(
+                    config = ApiClientConfig(baseUrl = "https://api.justdoneit.test/api/v1"),
+                    tokenStorage = InMemoryTokenStorage(),
+                    engine = engine
+                )
+            )
+        }
+        try {
+            val koin = koinApp.koin
+            val sessionManager = koin.get<SessionManager>()
+            val projectsList = koin.get<ProjectsListStateHolder>()
+            val projectsListSecond = koin.get<ProjectsListStateHolder>()
+            assertNotSame(projectsList, projectsListSecond)
+
+            val projectDetails = koin.get<ProjectDetailsStateHolder> { parametersOf("p-1") }
+            val notifications = koin.get<NotificationsStateHolder>()
+            assertSame(notifications, koin.get<NotificationsStateHolder>())
+            val usersRepository = koin.get<UsersRepository>()
+
+            assertIs<ApiResult.Success<*>>(sessionManager.login("m.kowalski", "StrongPass123!"))
+            assertIs<SessionState.Authenticated>(sessionManager.sessionState.value)
+
+            assertIs<ApiResult.Success<*>>(projectsList.refresh())
+            assertEquals(listOf("p-1"), projectsList.state.value.items.map { it.id })
+            assertTrue(projectsList.state.value.permissions.canCreateProject)
+
+            assertIs<ApiResult.Success<*>>(projectDetails.loadAll())
+            assertTrue(projectDetails.state.value.permissions.isManager)
+            assertTrue(projectDetails.state.value.permissions.canCloseProject)
+
+            assertIs<ApiResult.Success<*>>(notifications.refresh())
+            assertEquals(4L, notifications.state.value.unreadCount)
+            assertEquals(1, notifications.state.value.items.size)
+
+            assertIs<ApiResult.Success<*>>(usersRepository.listUsers())
+
+            // Logout MUST automatically wipe singleton NotificationsStateHolder to prevent cross-user leaks
+            assertIs<ApiResult.Success<Unit>>(sessionManager.logout())
+            assertEquals(0L, notifications.state.value.unreadCount)
+            assertTrue(notifications.state.value.items.isEmpty())
+
+            // Re-login: stale generation password-change signal is ignored, current generation redirects
+            val staleGen = sessionManager.currentAppliedGeneration()
+            assertIs<ApiResult.Success<*>>(sessionManager.login("m.kowalski", "StrongPass123!"))
+            sessionManager.onPasswordChangeRequired(requestGeneration = staleGen)
+            assertIs<SessionState.Authenticated>(sessionManager.sessionState.value)
+
+            triggerPasswordChangeOnProjects = true
+            assertIs<ApiResult.Failure>(projectsList.refresh())
+            assertIs<SessionState.MustChangePassword>(sessionManager.sessionState.value)
+        } finally {
+            koinApp.close()
+            engine.close()
+        }
+    }
+
+    private fun io.ktor.client.engine.mock.MockRequestHandleScope.respondJson(body: String) =
+        respond(
+            content = body,
+            status = HttpStatusCode.OK,
+            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+        )
+}

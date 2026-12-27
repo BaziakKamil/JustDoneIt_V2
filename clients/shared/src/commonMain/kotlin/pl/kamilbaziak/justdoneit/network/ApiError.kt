@@ -106,7 +106,7 @@ object ApiErrorMapper {
         return when (throwable) {
             is SerializationException,
             is ContentConvertException,
-            is NoTransformationFoundException -> ApiError.Serialization(throwable.message)
+            is NoTransformationFoundException -> ApiError.Serialization("Response deserialization failed")
             is HttpRequestTimeoutException,
             is IOException -> ApiError.Network(throwable.message)
             else -> ApiError.Unexpected(throwable.message)
