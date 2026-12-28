@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Android 13+ Material You themed icon monochrome layer -->
+    <group
+        android:translateX="22"
+        android:translateY="22">
+        <path
+            android:pathData="M15,33.5 L26.5,45 L49,20.5"
+            android:strokeColor="#000000"
+            android:strokeWidth="7.5"
+            android:strokeLineCap="square"
+            android:strokeLineJoin="miter" />
+        <path
+            android:fillColor="#000000"
+            android:pathData="M45.5,13 H50.5 A1.5,1.5 0 0,1 52,14.5 V19.5 A1.5,1.5 0 0,1 50.5,21 H45.5 A1.5,1.5 0 0,1 44,19.5 V14.5 A1.5,1.5 0 0,1 45.5,13 Z" />
+        <path
+            android:fillColor="#000000"
+            android:fillAlpha="0.45"
+            android:pathData="M15.5,50 H28.5 A1.5,1.5 0 0,1 30,51.5 A1.5,1.5 0 0,1 28.5,53 H15.5 A1.5,1.5 0 0,1 14,51.5 A1.5,1.5 0 0,1 15.5,50 Z" />
+    </group>
+</vector>

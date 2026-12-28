@@ -132,6 +132,21 @@ val sharedDomainModule: Module = module {
 }
 
 /**
+ * Convenience aggregator returning all shared KMP modules using a platform [TokenStorage],
+ * without exposing optional Ktor/Serialization default parameter types to app modules.
+ */
+fun sharedKmpModules(
+    config: ApiClientConfig,
+    tokenStorage: TokenStorage
+): List<Module> = sharedKmpModules(
+    config = config,
+    tokenStorage = tokenStorage,
+    engine = null,
+    json = DefaultApiJson,
+    idempotencyKeyGenerator = UuidIdempotencyKeyGenerator
+)
+
+/**
  * Convenience aggregator returning all shared KMP modules for Android, iOS, Web, and tests.
  */
 fun sharedKmpModules(
