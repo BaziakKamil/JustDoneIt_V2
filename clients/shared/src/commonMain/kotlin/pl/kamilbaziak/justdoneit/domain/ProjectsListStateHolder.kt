@@ -168,6 +168,7 @@ class ProjectsListStateHolder(
         var nextPage = -1
         _state.update { current ->
             if (current.isLoading || current.isLoadingMore || !current.hasMore) {
+                nextPage = -1
                 current
             } else {
                 nextPage = current.page + 1
@@ -229,6 +230,7 @@ class ProjectsListStateHolder(
         var claimed = false
         _state.update { current ->
             if (current.isCreatingProject) {
+                claimed = false
                 current
             } else {
                 claimed = true
@@ -258,7 +260,12 @@ class ProjectsListStateHolder(
             }
             is ApiResult.Failure -> {
                 result.error.handleGlobalSessionSignal(requestGeneration, onPasswordChangeRequired)
-                _state.update { it.copy(isCreatingProject = false, actionError = result.error) }
+                _state.update { current ->
+                    current.copy(
+                        isCreatingProject = false,
+                        actionError = if (sequence == loadSequence.load()) result.error else current.actionError
+                    )
+                }
                 result
             }
         }
@@ -276,6 +283,7 @@ class ProjectsListStateHolder(
         var claimed = false
         _state.update { current ->
             if (current.claimingProjectId != null) {
+                claimed = false
                 current
             } else {
                 claimed = true
@@ -291,13 +299,22 @@ class ProjectsListStateHolder(
         val result = try {
             projectsRepository.claimStage(projectId, stageId)
         } catch (e: CancellationException) {
-            _state.update { it.copy(claimingProjectId = null) }
+            _state.update { current ->
+                current.copy(
+                    claimingProjectId = if (current.claimingProjectId == projectId) null else current.claimingProjectId
+                )
+            }
             throw e
         }
 
         return when (result) {
             is ApiResult.Success -> {
-                _state.update { it.copy(claimingProjectId = null, actionError = null) }
+                _state.update { current ->
+                    current.copy(
+                        claimingProjectId = if (current.claimingProjectId == projectId) null else current.claimingProjectId,
+                        actionError = null
+                    )
+                }
                 if (sequence == loadSequence.load()) {
                     refresh()
                 }
@@ -305,11 +322,17 @@ class ProjectsListStateHolder(
             }
             is ApiResult.Failure -> {
                 result.error.handleGlobalSessionSignal(requestGeneration, onPasswordChangeRequired)
-                _state.update { it.copy(claimingProjectId = null, actionError = result.error) }
+                val sameSequence = sequence == loadSequence.load()
+                _state.update { current ->
+                    current.copy(
+                        claimingProjectId = if (current.claimingProjectId == projectId) null else current.claimingProjectId,
+                        actionError = if (sameSequence) result.error else current.actionError
+                    )
+                }
                 val isPoolRace = result.error is ApiError.Http &&
                     (result.error.code == ApiErrorCodes.STAGE_ALREADY_CLAIMED ||
                         result.error.code == ApiErrorCodes.PROJECT_NOT_IN_POOL)
-                if (isPoolRace && sequence == loadSequence.load()) {
+                if (isPoolRace && sameSequence) {
                     refresh()
                 }
                 result

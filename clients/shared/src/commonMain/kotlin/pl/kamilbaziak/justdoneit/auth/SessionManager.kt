@@ -1,6 +1,7 @@
 package pl.kamilbaziak.justdoneit.auth
 
 import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,15 +43,18 @@ class SessionManager(
     val sessionState: StateFlow<SessionState> = _sessionState.asStateFlow()
 
     private val lastAppliedGeneration = AtomicLong(0L)
-    private val sessionClearedListeners = mutableListOf<() -> Unit>()
+    private val sessionClearedListeners = AtomicReference<List<() -> Unit>>(emptyList())
 
     /**
      * Registers a callback invoked whenever the active session is cleared (logout, expiry,
      * inactive account, or account switch), allowing app-scoped caches/state holders to wipe
-     * prior user data immediately.
+     * prior user data immediately. Thread-safe across UI and Ktor background threads via CAS.
      */
     fun addOnSessionClearedListener(listener: () -> Unit) {
-        sessionClearedListeners += listener
+        while (true) {
+            val current = sessionClearedListeners.load()
+            if (sessionClearedListeners.compareAndSet(current, current + listener)) return
+        }
     }
 
     /**
@@ -203,6 +207,7 @@ class SessionManager(
         var transitioned = false
         _sessionState.update { current ->
             if (current is SessionState.Unauthenticated && current.reason == UnauthenticatedReason.SIGNED_OUT) {
+                transitioned = false
                 current
             } else {
                 transitioned = true
@@ -270,7 +275,7 @@ class SessionManager(
 
     private fun notifySessionCleared() {
         onSessionCleared()
-        sessionClearedListeners.forEach { it() }
+        sessionClearedListeners.load().forEach { it() }
     }
 
     private suspend fun isCurrentGeneration(expectedGeneration: Long): Boolean =

@@ -9,6 +9,7 @@ import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
@@ -117,37 +118,31 @@ class KtorAttachmentsApi(
     override suspend fun downloadAttachment(
         projectId: String,
         attachmentId: String
-    ): ApiResult<DownloadedAttachment> {
-        val response = try {
-            httpClient.get {
-                url {
-                    appendValidatedSegments(
-                        "projects",
-                        projectId,
-                        "attachments",
-                        attachmentId,
-                        "content"
-                    )
-                }
-                timeout { requestTimeoutMillis = TRANSFER_REQUEST_TIMEOUT_MS }
-                headers.remove(HttpHeaders.Accept)
-                accept(ContentType.Any)
+    ): ApiResult<DownloadedAttachment> = try {
+        httpClient.prepareGet {
+            url {
+                appendValidatedSegments(
+                    "projects",
+                    projectId,
+                    "attachments",
+                    attachmentId,
+                    "content"
+                )
             }
-        } catch (throwable: Throwable) {
-            return ApiResult.Failure(ApiErrorMapper.fromThrowable(throwable))
-        }
+            timeout { requestTimeoutMillis = TRANSFER_REQUEST_TIMEOUT_MS }
+            headers.remove(HttpHeaders.Accept)
+            accept(ContentType.Any)
+        }.execute { response ->
+            if (!response.status.isSuccess()) {
+                return@execute ApiResult.Failure(ApiErrorMapper.fromHttpResponse(response, json))
+            }
 
-        if (!response.status.isSuccess()) {
-            return ApiResult.Failure(ApiErrorMapper.fromHttpResponse(response, json))
-        }
+            val declaredLength = response.contentLength()
+            if (declaredLength != null && declaredLength > maxDownloadSizeBytes) {
+                response.bodyAsChannel().cancel()
+                return@execute fileTooLargeFailure()
+            }
 
-        val declaredLength = response.contentLength()
-        if (declaredLength != null && declaredLength > maxDownloadSizeBytes) {
-            response.bodyAsChannel().cancel()
-            return fileTooLargeFailure()
-        }
-
-        return try {
             val channel = response.bodyAsChannel()
             val buffer = Buffer()
             val chunk = ByteArray(DOWNLOAD_CHUNK_SIZE_BYTES)
@@ -159,7 +154,7 @@ class KtorAttachmentsApi(
                 totalBytes += read
                 if (totalBytes > maxDownloadSizeBytes) {
                     channel.cancel()
-                    return fileTooLargeFailure()
+                    return@execute fileTooLargeFailure()
                 }
                 buffer.write(chunk, 0, read)
             }
@@ -180,9 +175,9 @@ class KtorAttachmentsApi(
                     bytes = bytes
                 )
             )
-        } catch (throwable: Throwable) {
-            ApiResult.Failure(ApiErrorMapper.fromThrowable(throwable))
         }
+    } catch (throwable: Throwable) {
+        ApiResult.Failure(ApiErrorMapper.fromThrowable(throwable))
     }
 
     override suspend fun deleteAttachment(

@@ -80,4 +80,19 @@ interface StageAssignmentRepository : JpaRepository<StageAssignmentEntity, UUID>
         """
     )
     fun countActiveAssignmentsByProjectIds(projectIds: Collection<UUID>): List<Array<Any>>
+
+    @Query(
+        """
+        SELECT DISTINCT s.projectId
+        FROM StageAssignmentEntity a
+        JOIN StageEntity s ON a.stageId = s.id
+        WHERE s.projectId IN :projectIds
+          AND a.userId = :userId
+          AND a.finishedAt IS NULL
+        """
+    )
+    fun findProjectIdsWithActiveAssignmentForUser(
+        projectIds: Collection<UUID>,
+        userId: UUID
+    ): Set<UUID>
 }

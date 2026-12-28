@@ -558,6 +558,59 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
         }.andExpect { status { isUnauthorized() } }
     }
 
+    @Test
+    fun `listProjects masks openMaterialRequestsCount on POOL for unassigned worker but exposes it to supervisor and admin`() {
+        val adminToken = login(admin.username)
+        val supervisorToken = login(supervisorA.username)
+        val workerAToken = login(workerA.username)
+
+        val createdJson = mockMvc.post("/api/v1/projects") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(
+                CreateProjectRequest(
+                    title = "Pool project with supervisor material request",
+                    address = "ul. Klonowa 1",
+                    description = "Waiting for crew",
+                    supervisorId = supervisorA.id
+                )
+            )
+        }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
+        val project = objectMapper.readValue(createdJson, ProjectDetailsResponse::class.java)
+
+        // Supervisor creates an OPEN material request while project is still in POOL (0 active assignments)
+        mockMvc.post("/api/v1/projects/${project.id}/material-requests") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorToken")
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(
+                CreateMaterialRequestRequest(itemName = "Grunt", quantityNote = "2 wiadra")
+            )
+        }.andExpect { status { isCreated() } }
+
+        // Unassigned worker viewing POOL sees openMaterialRequestsCount = 0
+        mockMvc.get("/api/v1/projects?view=POOL") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $workerAToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.content[0].id") { value(project.id.toString()) }
+            jsonPath("$.content[0].openMaterialRequestsCount") { value(0) }
+        }
+
+        // Assigned supervisor and ADMIN see openMaterialRequestsCount = 1
+        mockMvc.get("/api/v1/projects?view=POOL") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.content[0].openMaterialRequestsCount") { value(1) }
+        }
+        mockMvc.get("/api/v1/projects?view=POOL") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.content[0].openMaterialRequestsCount") { value(1) }
+        }
+    }
+
     private fun login(username: String): String {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON

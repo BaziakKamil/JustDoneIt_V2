@@ -115,6 +115,7 @@ class NotificationsStateHolder(
         var nextPage = -1
         _state.update { current ->
             if (current.isLoading || current.isLoadingMore || !current.hasMore) {
+                nextPage = -1
                 current
             } else {
                 nextPage = current.page + 1

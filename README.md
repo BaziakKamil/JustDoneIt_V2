@@ -7,14 +7,14 @@ Construction and renovation company management application for field and office 
 - **Backend (`backend/`)** — source of truth, business rules, security, and REST API (`/api/v1`):
   - Kotlin, JDK `25`, Spring Boot, PostgreSQL `17`, Flyway (`V1`–`V5`), springdoc-openapi, Testcontainers (exact versions in [backend/gradle/libs.versions.toml](backend/gradle/libs.versions.toml))
   - Gradle `9.9.3` (Kotlin DSL)
-- **KMP + Compose Multiplatform Clients (`clients/`)** *(in progress — Sprint 4)*:
+- **KMP + Compose Multiplatform Clients (`clients/`)** *(Sprint 4 complete; Sprint 5 next)*:
   - Exact versions managed in [clients/gradle/libs.versions.toml](clients/gradle/libs.versions.toml) (Kotlin Multiplatform, AGP, Compose Multiplatform, Ktor, Koin, Gradle `9.9.3`)
   - `clients/shared/` — shared KMP module + shared Compose Multiplatform UI (`pl.kamilbaziak.justdoneit`, Ktor client, `kotlinx.serialization`, Koin, `StateFlow`, `commonMain` / `expect`+`actual` / `commonTest`)
   - `clients/androidApp/` — Android entry point (`pl.kamilbaziak.justdoneit`)
   - `clients/iosApp/` — iOS entry point (`pl.kamilbaziak.justdoneit.JustDoneIt`, native `Keychain` via `actual`)
   - `clients/webApp/` — Web entry point (`wasmJs` + `js` targets via `webMain`)
 
-> **Current status:** Backend (`BE-01`–`BE-11`) and Sprint 4 shared KMP foundation (`KMP-01`–`KMP-03`: models, Ktor client, RFC 9457 error handling & `ApiErrorCodes`, `TokenStorage`, auth session & `Mutex` refresh rotation, domain APIs/repositories covering 31/31 endpoints, `Idempotency-Key` retry drafts, `ProjectPermissions`, `StateFlow` state holders, Koin DI modules, and full `commonTest` suite) are implemented and verified. Sprint 5 (`AND-01`: Android Compose Multiplatform UI, `JustDoneItTheme`, and `AndroidTokenStorage`) is next.
+> **Current status:** Backend (`BE-01`–`BE-11`, 35/35 `/api/v1` endpoints, 114 integration/unit tests) and Sprint 4 shared KMP foundation (`KMP-01`–`KMP-03`: models, Ktor client, RFC 9457 error handling & `ApiErrorCodes`, `TokenStorage`, auth session & `Mutex` refresh rotation, domain APIs/repositories covering 35/35 endpoints, `Idempotency-Key` retry drafts, `ProjectPermissions`, `StateFlow` state holders, Koin DI modules, and 64 `commonTest` unit/integration tests) are implemented and verified. Sprint 5 (`AND-01`: Android Compose Multiplatform UI, `JustDoneItTheme`, and `AndroidTokenStorage`) is next.
 
 ## Repository Structure
 

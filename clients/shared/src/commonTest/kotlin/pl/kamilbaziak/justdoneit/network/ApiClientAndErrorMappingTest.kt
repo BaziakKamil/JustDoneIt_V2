@@ -295,14 +295,16 @@ class ApiClientAndErrorMappingTest {
         withMockClient(
             handler = {
                 respond(
-                    content = "{ invalid json",
+                    content = """{"accessToken":"super-secret-jwt", invalid json""",
                     status = HttpStatusCode.OK,
                     headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                 )
             }
         ) { client ->
             val failure = assertIs<ApiResult.Failure>(client.safeApiCall<UserProfile> { get("me") })
-            assertIs<ApiError.Serialization>(failure.error)
+            val serError = assertIs<ApiError.Serialization>(failure.error)
+            assertEquals("Response deserialization failed", serError.message)
+            assertEquals(false, serError.message?.contains("super-secret-jwt"))
         }
     }
 

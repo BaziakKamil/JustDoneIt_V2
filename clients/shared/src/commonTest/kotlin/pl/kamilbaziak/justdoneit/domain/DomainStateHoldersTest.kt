@@ -610,6 +610,145 @@ class DomainStateHoldersTest {
     }
 
     @Test
+    fun projectDetailsStateHolderHandlesDelayedResumeReopenMaterialsAttachmentsAndTabErrors() = runTest {
+        var currentProject = sampleProjectDetails(
+            status = ProjectStatus.PLANNED,
+            stageStatus = StageStatus.PENDING,
+            assignments = emptyList()
+        )
+        val statusTransitions = mutableListOf<ProjectStatus>()
+        var failMaterialsLoad = false
+        val matItem = MaterialRequest(
+            id = "m-1",
+            projectId = "p-1",
+            requestedById = worker.id,
+            targetSupervisorId = supervisor.id,
+            itemName = "Primer",
+            status = MaterialRequestStatus.OPEN,
+            createdAt = "2026-01-01T00:00:00Z"
+        )
+        val attItem = AttachmentItem(
+            id = "att-1",
+            projectId = "p-1",
+            type = AttachmentType.PLAN_PDF,
+            fileName = "plan.pdf",
+            mimeType = "application/pdf",
+            fileSizeBytes = 128,
+            uploadedById = supervisor.id,
+            createdAt = "2026-01-01T00:00:00Z"
+        )
+
+        val holder = ProjectDetailsStateHolder(
+            projectId = "p-1",
+            projectsRepository = FakeProjectsRepository(
+                detailsHandler = { ApiResult.Success(currentProject) },
+                changeStatusHandler = { _, req ->
+                    statusTransitions += req.status
+                    currentProject = currentProject.copy(status = req.status)
+                    ApiResult.Success(currentProject)
+                }
+            ),
+            materialsAndCommentsRepository = FakeMaterialsAndCommentsRepository(
+                listMaterialsHandler = {
+                    if (failMaterialsLoad) {
+                        ApiResult.Failure(ApiError.Network("Offline"))
+                    } else {
+                        ApiResult.Success(PageResponse(listOf(matItem), 0, 50, 1, 1))
+                    }
+                },
+                updateMaterialStatusHandler = { _, _, status ->
+                    ApiResult.Success(matItem.copy(status = status))
+                }
+            ),
+            attachmentsRepository = FakeAttachmentsRepository(
+                uploadHandler = { _, _, _, _ -> ApiResult.Success(attItem) },
+                downloadHandler = { _, _ ->
+                    ApiResult.Success(DownloadedAttachment("plan.pdf", "application/pdf", byteArrayOf(1, 2, 3)))
+                },
+                deleteHandler = { _, _ -> ApiResult.Success(Unit) }
+            ),
+            currentUserProvider = { supervisor }
+        )
+
+        // Load project (PENDING stage) -> DELAYED -> resumeFromDelayed chooses PLANNED
+        assertIs<ApiResult.Success<*>>(holder.loadAll())
+        assertIs<ApiResult.Success<*>>(holder.markDelayed("Waiting for tiles"))
+        assertEquals(ProjectStatus.DELAYED, holder.state.value.project?.status)
+        assertIs<ApiResult.Success<*>>(holder.resumeFromDelayed("Tiles arrived"))
+        assertEquals(ProjectStatus.PLANNED, holder.state.value.project?.status)
+
+        // COMPLETED -> reopenCompleted transitions to IN_PROGRESS
+        currentProject = currentProject.copy(
+            status = ProjectStatus.COMPLETED,
+            stages = currentProject.stages.map { it.copy(status = StageStatus.COMPLETED) }
+        )
+        assertIs<ApiResult.Success<*>>(holder.refreshProject())
+        assertIs<ApiResult.Success<*>>(holder.reopenCompleted("Fix grout"))
+        assertEquals(ProjectStatus.IN_PROGRESS, holder.state.value.project?.status)
+        assertEquals(listOf(ProjectStatus.DELAYED, ProjectStatus.PLANNED, ProjectStatus.IN_PROGRESS), statusTransitions)
+
+        // Material status update updates item in list
+        assertIs<ApiResult.Success<*>>(holder.updateMaterialRequestStatus("m-1", MaterialRequestStatus.PREPARED))
+        assertEquals(MaterialRequestStatus.PREPARED, holder.state.value.materialRequests.single().status)
+
+        // Upload, download, delete attachment keep list & total count accurate
+        assertIs<ApiResult.Success<*>>(
+            holder.uploadAttachment(AttachmentType.PLAN_PDF, AttachmentUploadPayload("plan.pdf", "application/pdf", byteArrayOf(1)))
+        )
+        assertEquals(1L, holder.state.value.attachmentsTotalCount)
+        assertIs<ApiResult.Success<DownloadedAttachment>>(holder.downloadAttachment("att-1"))
+        assertIs<ApiResult.Success<Unit>>(holder.deleteAttachment("att-1"))
+        assertEquals(0L, holder.state.value.attachmentsTotalCount)
+        assertTrue(holder.state.value.attachments.isEmpty())
+
+        // Tab refresh error populates materialsError without wiping loaded project
+        failMaterialsLoad = true
+        assertIs<ApiResult.Failure>(holder.refreshMaterialRequests())
+        assertIs<ApiError.Network>(holder.state.value.materialsError)
+        assertEquals("p-1", holder.state.value.project?.id)
+    }
+
+    @Test
+    fun projectsListStateHolderCreatesProjectAppliesSupervisorSortFiltersAndBlocksDoubleSubmit() = runTest {
+        val createGate = CompletableDeferred<Unit>()
+        val capturedFilters = mutableListOf<Pair<String?, String?>>()
+        val createdDetails = sampleProjectDetails(
+            status = ProjectStatus.PLANNED,
+            stageStatus = StageStatus.PENDING,
+            assignments = emptyList()
+        )
+        val fakeRepo = FakeProjectsRepository(
+            listHandler = { _, _, supervisorId, _, _ ->
+                capturedFilters += supervisorId to null
+                ApiResult.Success(PageResponse(emptyList(), 0, 20, 0, 0))
+            },
+            createHandler = {
+                createGate.await()
+                ApiResult.Success(createdDetails)
+            }
+        )
+        val holder = ProjectsListStateHolder(fakeRepo, currentUserProvider = { supervisor })
+
+        holder.setSupervisorId("  u-sup  ")
+        assertEquals("u-sup", holder.state.value.supervisorId)
+        holder.setSort("plannedEndDate,asc")
+        assertEquals("plannedEndDate,asc", holder.state.value.sort)
+        assertEquals("u-sup", capturedFilters.last().first)
+
+        val req = CreateProjectRequest("New", "Addr 1", "Desc", supervisor.id)
+        val firstJob = async { holder.createProject(req) }
+        testScheduler.runCurrent()
+        assertTrue(holder.state.value.isCreatingProject)
+
+        // Concurrent second createProject is blocked atomically
+        assertIs<ApiResult.Failure>(holder.createProject(req))
+
+        createGate.complete(Unit)
+        assertIs<ApiResult.Success<ProjectDetails>>(firstJob.await())
+        assertFalse(holder.state.value.isCreatingProject)
+    }
+
+    @Test
     fun notificationsStateHolderUpdatesUnreadCountPaginationAndIgnoresStaleMutationsAfterReset() = runTest {
         val n1 = NotificationItem(
             id = "n-1",
@@ -736,8 +875,14 @@ private class SequentialIdempotencyKeyGenerator(vararg keys: String) : Idempoten
 private class FakeProjectsRepository(
     private val listHandler: suspend (ProjectView, Boolean?, String?, String?, Int) -> ApiResult<PageResponse<ProjectSummary>> =
         { _, _, _, _, _ -> ApiResult.Success(PageResponse(emptyList(), 0, 20, 0, 0)) },
+    private val createHandler: suspend (CreateProjectRequest) -> ApiResult<ProjectDetails> = {
+        error("createHandler not configured")
+    },
     private val detailsHandler: suspend (String) -> ApiResult<ProjectDetails> = {
         ApiResult.Failure(ApiError.Http(404, ApiErrorCodes.NOT_FOUND, "Not Found", null))
+    },
+    private val changeStatusHandler: suspend (String, ChangeProjectStatusRequest) -> ApiResult<ProjectDetails> = { _, _ ->
+        error("changeStatusHandler not configured")
     },
     private val claimHandler: suspend (String, String) -> ApiResult<StageAssignment> = { _, _ ->
         error("claimHandler not configured")
@@ -763,11 +908,12 @@ private class FakeProjectsRepository(
     ) = listHandler(view, assignedToMe, supervisorId, search, page)
 
     override suspend fun createProject(request: CreateProjectRequest): ApiResult<ProjectDetails> =
-        error("not used")
+        createHandler(request)
 
     override suspend fun getProjectDetails(projectId: String) = detailsHandler(projectId)
     override suspend fun updateProject(projectId: String, request: UpdateProjectRequest) = error("not used")
-    override suspend fun changeProjectStatus(projectId: String, request: ChangeProjectStatusRequest) = error("not used")
+    override suspend fun changeProjectStatus(projectId: String, request: ChangeProjectStatusRequest) =
+        changeStatusHandler(projectId, request)
     override suspend fun closeProject(projectId: String, closureReason: String) = closeHandler(projectId, closureReason)
     override suspend fun updateStage(projectId: String, stageId: String, request: UpdateStageRequest) = error("not used")
     override suspend fun claimStage(projectId: String, stageId: String) = claimHandler(projectId, stageId)
@@ -787,6 +933,8 @@ private class FakeMaterialsAndCommentsRepository(
     },
     private val createMaterialHandler: suspend (String, String, String?, String?, String?) -> ApiResult<MaterialRequest> =
         { _, _, _, _, _ -> error("createMaterialHandler not configured") },
+    private val updateMaterialStatusHandler: suspend (String, String, MaterialRequestStatus) -> ApiResult<MaterialRequest> =
+        { _, _, _ -> error("updateMaterialStatusHandler not configured") },
     private val createCommentHandler: suspend (String, String, String?) -> ApiResult<ProjectComment> =
         { _, _, _ -> error("createCommentHandler not configured") }
 ) : MaterialsAndCommentsRepository {
@@ -810,7 +958,7 @@ private class FakeMaterialsAndCommentsRepository(
         projectId: String,
         requestId: String,
         status: MaterialRequestStatus
-    ): ApiResult<MaterialRequest> = error("not used")
+    ): ApiResult<MaterialRequest> = updateMaterialStatusHandler(projectId, requestId, status)
 
     override suspend fun listComments(
         projectId: String,
@@ -829,7 +977,13 @@ private class FakeMaterialsAndCommentsRepository(
 private class FakeAttachmentsRepository(
     private val listAttachmentsHandler: suspend () -> ApiResult<PageResponse<AttachmentItem>> = {
         ApiResult.Success(PageResponse(emptyList(), 0, 50, 0, 0))
-    }
+    },
+    private val uploadHandler: suspend (String, AttachmentType, AttachmentUploadPayload, String?) -> ApiResult<AttachmentItem> =
+        { _, _, _, _ -> error("uploadHandler not configured") },
+    private val downloadHandler: suspend (String, String) -> ApiResult<DownloadedAttachment> =
+        { _, _ -> error("downloadHandler not configured") },
+    private val deleteHandler: suspend (String, String) -> ApiResult<Unit> =
+        { _, _ -> error("deleteHandler not configured") }
 ) : AttachmentsRepository {
     override suspend fun listAttachments(
         projectId: String,
@@ -844,17 +998,17 @@ private class FakeAttachmentsRepository(
         type: AttachmentType,
         payload: AttachmentUploadPayload,
         stageId: String?
-    ): ApiResult<AttachmentItem> = error("not used")
+    ): ApiResult<AttachmentItem> = uploadHandler(projectId, type, payload, stageId)
 
     override suspend fun downloadAttachment(
         projectId: String,
         attachmentId: String
-    ): ApiResult<DownloadedAttachment> = error("not used")
+    ): ApiResult<DownloadedAttachment> = downloadHandler(projectId, attachmentId)
 
     override suspend fun deleteAttachment(
         projectId: String,
         attachmentId: String
-    ): ApiResult<Unit> = error("not used")
+    ): ApiResult<Unit> = deleteHandler(projectId, attachmentId)
 }
 
 private class FakeNotificationsRepository(

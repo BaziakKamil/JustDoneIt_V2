@@ -1,11 +1,12 @@
 package pl.kamilbaziak.justdoneit.network
 
 /**
- * Canonical RFC 9457 `ProblemDetail.code` constants matching the Spring Boot `/api/v1` backend 1:1.
- * Shared across `auth`, `data`, `domain`, and Sprint 5–7 Compose UI layers for localized error mapping.
+ * Canonical RFC 9457 `ProblemDetail.code` constants matching the Spring Boot `/api/v1` backend 1:1
+ * (40 codes across `ErrorCodes`, `AuthErrorCodes`, `UserErrorCodes`, `ProjectErrorCodes`,
+ * `MaterialRequestErrorCodes`, `AttachmentErrorCodes`, and `NotificationErrorCodes`).
  */
 object ApiErrorCodes {
-    // Shared / HTTP
+    // Shared / HTTP (ErrorCodes)
     const val UNAUTHORIZED = "UNAUTHORIZED"
     const val FORBIDDEN = "FORBIDDEN"
     const val NOT_FOUND = "NOT_FOUND"
@@ -20,48 +21,43 @@ object ApiErrorCodes {
         "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD"
     const val INTERNAL_ERROR = "INTERNAL_ERROR"
 
-    // Auth
+    // Auth (AuthErrorCodes)
     const val INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
-    const val INVALID_REFRESH_TOKEN = "INVALID_REFRESH_TOKEN"
+    const val INVALID_TOKEN = "INVALID_TOKEN"
     const val INVALID_CURRENT_PASSWORD = "INVALID_CURRENT_PASSWORD"
     const val NEW_PASSWORD_SAME_AS_CURRENT = "NEW_PASSWORD_SAME_AS_CURRENT"
     const val PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED"
     const val INVALID_RESET_CODE = "INVALID_RESET_CODE"
 
-    // Users
-    const val USER_NOT_FOUND = "USER_NOT_FOUND"
-    const val USER_INACTIVE = "USER_INACTIVE"
+    // Users (UserErrorCodes)
     const val USERNAME_ALREADY_EXISTS = "USERNAME_ALREADY_EXISTS"
     const val EMAIL_ALREADY_EXISTS = "EMAIL_ALREADY_EXISTS"
     const val PHONE_ALREADY_EXISTS = "PHONE_ALREADY_EXISTS"
     const val CANNOT_DEACTIVATE_SELF = "CANNOT_DEACTIVATE_SELF"
     const val CANNOT_CHANGE_OWN_ROLE = "CANNOT_CHANGE_OWN_ROLE"
+    const val USER_INACTIVE = "USER_INACTIVE"
 
-    // Projects & Stages
-    const val PROJECT_NOT_FOUND = "PROJECT_NOT_FOUND"
+    // Projects & Stages (ProjectErrorCodes)
     const val PROJECT_CLOSED = "PROJECT_CLOSED"
-    const val STAGE_NOT_FOUND = "STAGE_NOT_FOUND"
-    const val SUPERVISOR_INVALID = "SUPERVISOR_INVALID"
-    const val SUPERVISOR_CHANGE_FORBIDDEN = "SUPERVISOR_CHANGE_FORBIDDEN"
     const val PROJECT_NOT_IN_POOL = "PROJECT_NOT_IN_POOL"
+    const val CLOSURE_REASON_REQUIRED = "CLOSURE_REASON_REQUIRED"
+    const val INVALID_STATUS_TRANSITION = "INVALID_STATUS_TRANSITION"
+    const val INVALID_STAGE_TRANSITION = "INVALID_STAGE_TRANSITION"
+    const val SUPERVISOR_CHANGE_FORBIDDEN = "SUPERVISOR_CHANGE_FORBIDDEN"
+    const val STAGE_NOT_FOUND = "STAGE_NOT_FOUND"
     const val STAGE_ALREADY_CLAIMED = "STAGE_ALREADY_CLAIMED"
     const val STAGE_ALREADY_COMPLETED = "STAGE_ALREADY_COMPLETED"
-    const val INVALID_STAGE_TRANSITION = "INVALID_STAGE_TRANSITION"
-    const val INVALID_STATUS_TRANSITION = "INVALID_STATUS_TRANSITION"
-    const val CLOSURE_REASON_REQUIRED = "CLOSURE_REASON_REQUIRED"
-    const val ASSIGNEE_INVALID = "ASSIGNEE_INVALID"
     const val ASSIGNMENT_NOT_FOUND = "ASSIGNMENT_NOT_FOUND"
 
-    // Material Requests
+    // Material Requests (MaterialRequestErrorCodes)
     const val MATERIAL_REQUEST_NOT_FOUND = "MATERIAL_REQUEST_NOT_FOUND"
     const val INVALID_MATERIAL_REQUEST_TRANSITION = "INVALID_MATERIAL_REQUEST_TRANSITION"
 
-    // Attachments
+    // Attachments (AttachmentErrorCodes)
     const val ATTACHMENT_NOT_FOUND = "ATTACHMENT_NOT_FOUND"
     const val UNSUPPORTED_FILE_TYPE = "UNSUPPORTED_FILE_TYPE"
-    const val PLAN_PDF_UPLOAD_FORBIDDEN = "PLAN_PDF_UPLOAD_FORBIDDEN"
     const val ATTACHMENT_QUOTA_EXCEEDED = "ATTACHMENT_QUOTA_EXCEEDED"
 
-    // Notifications
+    // Notifications (NotificationErrorCodes)
     const val NOTIFICATION_NOT_FOUND = "NOTIFICATION_NOT_FOUND"
 }

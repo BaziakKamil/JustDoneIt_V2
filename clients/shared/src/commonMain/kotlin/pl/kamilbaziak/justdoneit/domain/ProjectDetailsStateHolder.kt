@@ -456,6 +456,8 @@ class ProjectDetailsStateHolder(
         _state.update { current ->
             val draft = current.materialDraft
             if (draft.isSubmitting) {
+                snapshot = null
+                idempotencyKey = ""
                 current
             } else {
                 val key = draft.pendingIdempotencyKey ?: idempotencyKeyGenerator.generate()
@@ -583,6 +585,8 @@ class ProjectDetailsStateHolder(
         _state.update { current ->
             val draft = current.commentDraft
             if (draft.isSubmitting) {
+                snapshot = null
+                idempotencyKey = ""
                 current
             } else {
                 val key = draft.pendingIdempotencyKey ?: idempotencyKeyGenerator.generate()
@@ -661,6 +665,7 @@ class ProjectDetailsStateHolder(
         var claimed = false
         _state.update { current ->
             if (current.isUploadingAttachment) {
+                claimed = false
                 current
             } else {
                 claimed = true

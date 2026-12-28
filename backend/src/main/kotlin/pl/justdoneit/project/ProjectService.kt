@@ -96,23 +96,31 @@ class ProjectService(
         val activeAssignmentsByProjectId = stageAssignmentRepository
             .countActiveAssignmentsByProjectIds(projectIds)
             .associate { row -> (row[0] as UUID) to (row[1] as Number).toInt() }
-        val openMaterialCountsByProjectId =
-            projectOpenMaterialRequestCounter.countOpenByProjectIds(projectIds)
+        val actorAssignedProjectIds = if (actor.role == UserRole.ADMIN) {
+            emptySet()
+        } else {
+            stageAssignmentRepository.findProjectIdsWithActiveAssignmentForUser(projectIds, actor.userId)
+        }
+        val eligibleMaterialCountProjectIds = projectsPage.content
+            .filter { project ->
+                actor.role == UserRole.ADMIN ||
+                    (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId) ||
+                    project.id in actorAssignedProjectIds
+            }
+            .map { it.id }
+        val openMaterialCountsByProjectId = if (eligibleMaterialCountProjectIds.isEmpty()) {
+            emptyMap()
+        } else {
+            projectOpenMaterialRequestCounter.countOpenByProjectIds(eligibleMaterialCountProjectIds)
+        }
 
         return projectsPage.map { project ->
             val activeCount = activeAssignmentsByProjectId[project.id] ?: 0
-            val isManagerOrAssigned = actor.role == UserRole.ADMIN ||
-                (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId) ||
-                activeCount > 0
             project.toSummaryResponse(
                 supervisorFullName = supervisorsById[project.supervisorId]?.fullName,
                 mainStageId = mainStageIdByProjectId[project.id],
                 activeAssignmentsCount = activeCount,
-                openMaterialRequestsCount = if (isManagerOrAssigned) {
-                    openMaterialCountsByProjectId[project.id] ?: 0
-                } else {
-                    0
-                }
+                openMaterialRequestsCount = openMaterialCountsByProjectId[project.id] ?: 0
             )
         }.toPageResponse()
     }
