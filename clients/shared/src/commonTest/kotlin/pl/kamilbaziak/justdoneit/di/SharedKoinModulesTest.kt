@@ -22,6 +22,7 @@ import pl.kamilbaziak.justdoneit.data.UsersRepository
 import pl.kamilbaziak.justdoneit.domain.NotificationsStateHolder
 import pl.kamilbaziak.justdoneit.domain.ProjectDetailsStateHolder
 import pl.kamilbaziak.justdoneit.domain.ProjectsListStateHolder
+import pl.kamilbaziak.justdoneit.domain.TeamStateHolder
 import pl.kamilbaziak.justdoneit.network.ApiClientConfig
 import pl.kamilbaziak.justdoneit.network.ApiResult
 import pl.kamilbaziak.justdoneit.security.InMemoryTokenStorage
@@ -91,6 +92,8 @@ class SharedKoinModulesTest {
             val projectDetails = koin.get<ProjectDetailsStateHolder> { parametersOf("p-1") }
             val notifications = koin.get<NotificationsStateHolder>()
             assertSame(notifications, koin.get<NotificationsStateHolder>())
+            val teamStateHolder = koin.get<TeamStateHolder>()
+            assertSame(teamStateHolder, koin.get<TeamStateHolder>())
             val usersRepository = koin.get<UsersRepository>()
 
             assertIs<ApiResult.Success<*>>(sessionManager.login("m.kowalski", "StrongPass123!"))
@@ -109,11 +112,13 @@ class SharedKoinModulesTest {
             assertEquals(1, notifications.state.value.items.size)
 
             assertIs<ApiResult.Success<*>>(usersRepository.listUsers())
+            assertIs<ApiResult.Success<*>>(teamStateHolder.refresh())
 
-            // Logout MUST automatically wipe singleton NotificationsStateHolder to prevent cross-user leaks
+            // Logout MUST automatically wipe singleton state holders to prevent cross-user leaks
             assertIs<ApiResult.Success<Unit>>(sessionManager.logout())
             assertEquals(0L, notifications.state.value.unreadCount)
             assertTrue(notifications.state.value.items.isEmpty())
+            assertTrue(teamStateHolder.state.value.items.isEmpty())
 
             // Re-login: stale generation password-change signal is ignored, current generation redirects
             val staleGen = sessionManager.currentAppliedGeneration()

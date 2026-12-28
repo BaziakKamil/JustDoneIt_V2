@@ -34,6 +34,7 @@ import pl.kamilbaziak.justdoneit.data.UsersRepository
 import pl.kamilbaziak.justdoneit.domain.NotificationsStateHolder
 import pl.kamilbaziak.justdoneit.domain.ProjectDetailsStateHolder
 import pl.kamilbaziak.justdoneit.domain.ProjectsListStateHolder
+import pl.kamilbaziak.justdoneit.domain.TeamStateHolder
 import pl.kamilbaziak.justdoneit.network.ApiClientConfig
 import pl.kamilbaziak.justdoneit.network.DefaultApiJson
 import pl.kamilbaziak.justdoneit.network.IdempotencyKeyGenerator
@@ -123,6 +124,18 @@ val sharedDomainModule: Module = module {
         val sessionManager: SessionManager = get()
         NotificationsStateHolder(
             notificationsRepository = get(),
+            sessionGenerationProvider = sessionManager::currentAppliedGeneration,
+            onPasswordChangeRequired = sessionManager::onPasswordChangeRequired
+        ).also { holder ->
+            sessionManager.addOnSessionClearedListener { holder.reset() }
+        }
+    }
+
+    single {
+        val sessionManager: SessionManager = get()
+        TeamStateHolder(
+            usersRepository = get(),
+            currentUserProvider = { sessionManager.sessionState.value.authenticatedUserOrNull },
             sessionGenerationProvider = sessionManager::currentAppliedGeneration,
             onPasswordChangeRequired = sessionManager::onPasswordChangeRequired
         ).also { holder ->

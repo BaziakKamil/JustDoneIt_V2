@@ -28,11 +28,41 @@ private fun ApiError.Http.mapHttpError(context: ErrorContext): String = when {
         "Zbyt wiele prób.$waitSuffix Spróbuj ponownie za chwilę."
     }
 
-    context == ErrorContext.LOGIN && (statusCode == 401 || code == ApiErrorCodes.INVALID_CREDENTIALS) ->
+    context == ErrorContext.LOGIN ->
         "Nieprawidłowy login lub hasło."
 
-    context != ErrorContext.LOGIN && code == ApiErrorCodes.USER_INACTIVE ->
+    context == ErrorContext.FORGOT_PASSWORD ->
+        "Nie udało się przetworzyć żądania. Spróbuj ponownie za chwilę."
+
+    code == ApiErrorCodes.USER_INACTIVE ->
         "Konto jest nieaktywne. Skontaktuj się z administratorem."
+
+    code == ApiErrorCodes.STAGE_ALREADY_CLAIMED ->
+        "Ktoś inny zdążył już pobrać ten projekt z puli. Lista została odświeżona."
+
+    code == ApiErrorCodes.PROJECT_NOT_IN_POOL ->
+        "Ten projekt nie jest już dostępny w wolnej puli. Lista została odświeżona."
+
+    code == ApiErrorCodes.PROJECT_CLOSED ->
+        "Ten projekt jest już zamknięty i działa w trybie tylko do odczytu."
+
+    code == ApiErrorCodes.USERNAME_ALREADY_EXISTS ->
+        "Ten login jest już zajęty przez innego użytkownika."
+
+    code == ApiErrorCodes.EMAIL_ALREADY_EXISTS ->
+        "Ten adres e-mail jest już przypisany do innego konta."
+
+    code == ApiErrorCodes.PHONE_ALREADY_EXISTS ->
+        "Ten numer telefonu jest już przypisany do innego konta."
+
+    code == ApiErrorCodes.SUPERVISOR_CHANGE_FORBIDDEN ->
+        "Brak uprawnień do przypisania lub zmiany opiekuna projektu."
+
+    code == ApiErrorCodes.CANNOT_DEACTIVATE_SELF ->
+        "Nie możesz dezaktywować własnego konta."
+
+    code == ApiErrorCodes.CANNOT_CHANGE_OWN_ROLE ->
+        "Nie możesz zmienić własnej roli."
 
     code == ApiErrorCodes.INVALID_RESET_CODE ->
         "Nieprawidłowy lub wygasły kod resetu. Po 5 błędnych próbach kod jest unieważniany."
@@ -46,7 +76,7 @@ private fun ApiError.Http.mapHttpError(context: ErrorContext): String = when {
     code == ApiErrorCodes.PASSWORD_CHANGE_REQUIRED ->
         "Wymagana jest zmiana hasła przed kontynuowaniem."
 
-    context != ErrorContext.LOGIN && code == ApiErrorCodes.VALIDATION_ERROR ->
+    code == ApiErrorCodes.VALIDATION_ERROR ->
         fieldErrors.values.firstOrNull()
             ?: detail?.takeIf { it.isNotBlank() }
             ?: "Sprawdź poprawność wpisanych danych."
@@ -54,11 +84,11 @@ private fun ApiError.Http.mapHttpError(context: ErrorContext): String = when {
     statusCode == 401 || code == ApiErrorCodes.UNAUTHORIZED || code == ApiErrorCodes.INVALID_TOKEN ->
         "Sesja wygasła. Zaloguj się ponownie."
 
-    context == ErrorContext.FORGOT_PASSWORD ->
-        "Nie udało się przetworzyć żądania. Spróbuj ponownie za chwilę."
+    code == ApiErrorCodes.FORBIDDEN || statusCode == 403 ->
+        "Brak uprawnień do wykonania tej operacji."
 
-    context == ErrorContext.LOGIN ->
-        "Nieprawidłowy login lub hasło."
+    code == ApiErrorCodes.NOT_FOUND || statusCode == 404 ->
+        "Nie znaleziono wskazanego zasobu."
 
     else -> detail?.takeIf { it.isNotBlank() } ?: "Wystąpił błąd (HTTP $statusCode)."
 }
