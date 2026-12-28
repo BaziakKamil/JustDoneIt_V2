@@ -174,7 +174,9 @@ class SecurityConfig(
             HttpHeaders.AUTHORIZATION,
             HttpHeaders.CONTENT_TYPE,
             HttpHeaders.ACCEPT,
-            "Idempotency-Key"
+            "Idempotency-Key",
+            "X-Requested-With",
+            "X-Auth-Refresh-Transport"
         )
         private val EXPOSED_CORS_HEADERS = listOf(
             HttpHeaders.RETRY_AFTER,

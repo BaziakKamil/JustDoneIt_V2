@@ -1,6 +1,7 @@
 package pl.justdoneit.auth
 
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -10,7 +11,10 @@ import pl.justdoneit.shared.UserSessionInvalidator
 import pl.justdoneit.user.UserEntity
 import pl.justdoneit.user.UserRepository
 import java.time.Clock
+import java.time.Duration
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executor
 
 @Service
 class PasswordResetService(
@@ -25,19 +29,17 @@ class PasswordResetService(
     private val loginRateLimiter: LoginRateLimiter,
     private val userSessionInvalidator: UserSessionInvalidator,
     private val transactionTemplate: TransactionTemplate,
-    private val clock: Clock
+    private val clock: Clock,
+    @Qualifier(PasswordResetDeliveryConfig.DELIVERY_EXECUTOR_BEAN)
+    private val deliveryExecutor: Executor
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun requestPasswordReset(request: ForgotPasswordRequest, clientIp: String): ForgotPasswordResponse {
-        val contact = resolveContact(request.identifier)
-        val rateLimitKey = contact?.normalizedValue ?: request.identifier.trim().lowercase()
-        loginRateLimiter.checkForgotPasswordRateLimit(clientIp, rateLimitKey, contact != null)
+        // Rate-limit strictly by IP without rolling back on per-user caps (zero enumeration oracle).
+        loginRateLimiter.checkForgotPasswordRateLimit(clientIp)
 
-        if (contact == null) {
-            return NEUTRAL_RESPONSE
-        }
-
+        val contact = resolveContact(request.identifier) ?: return NEUTRAL_RESPONSE
         val userId = findUserIdByContact(contact) ?: return NEUTRAL_RESPONSE
         val tokenId = UUID.randomUUID()
         val generatedCode = passwordResetCodeGenerator.generate(userId, tokenId)
@@ -46,6 +48,23 @@ class PasswordResetService(
 
         val deliveryRequest = transactionTemplate.execute {
             val managedUser = lockActiveUserMatchingContact(userId, contact) ?: return@execute null
+
+            // Per-user cooldown & 24h cap: silently suppress while still returning neutral 202 Accepted.
+            if (!passwordResetProperties.cooldown.isZero &&
+                passwordResetTokenRepository.existsByUserIdAndCreatedAtAfter(
+                    managedUser.id,
+                    now.minus(passwordResetProperties.cooldown)
+                )
+            ) {
+                return@execute null
+            }
+            val recentCount = passwordResetTokenRepository.countByUserIdAndCreatedAtAfter(
+                managedUser.id,
+                now.minus(DAILY_CAP_WINDOW)
+            )
+            if (recentCount >= passwordResetProperties.maxRequestsPerDay) {
+                return@execute null
+            }
 
             passwordResetTokenRepository.revokeAllActiveByUserId(managedUser.id, now)
             passwordResetTokenRepository.save(
@@ -69,15 +88,17 @@ class PasswordResetService(
         }
 
         if (deliveryRequest != null) {
-            try {
-                passwordResetDeliveryService.deliver(deliveryRequest)
-            } catch (ex: Exception) {
-                log.error(
-                    "Password reset delivery failed for userId={} via channel={}",
-                    deliveryRequest.userId,
-                    deliveryRequest.channel,
-                    ex
-                )
+            deliveryExecutor.execute {
+                try {
+                    passwordResetDeliveryService.deliver(deliveryRequest)
+                } catch (ex: Exception) {
+                    log.error(
+                        "Password reset delivery failed for userId={} via channel={}",
+                        deliveryRequest.userId,
+                        deliveryRequest.channel,
+                        ex
+                    )
+                }
             }
         }
 
@@ -86,7 +107,7 @@ class PasswordResetService(
 
     fun confirmPasswordReset(request: ConfirmPasswordResetRequest, clientIp: String) {
         val contact = resolveContact(request.identifier)
-        val rateLimitKey = contact?.normalizedValue ?: request.identifier.trim().lowercase()
+        val rateLimitKey = contact?.normalizedValue ?: request.identifier.trim().lowercase(Locale.ROOT)
         loginRateLimiter.checkResetConfirmRateLimit(clientIp, rateLimitKey)
 
         val canonicalCode = passwordResetCodeGenerator.normalizeOrNull(request.code)
@@ -194,6 +215,7 @@ class PasswordResetService(
     }
 
     companion object {
+        private val DAILY_CAP_WINDOW: Duration = Duration.ofHours(24)
         val NEUTRAL_RESPONSE = ForgotPasswordResponse(
             message = "If the provided contact details match an active account, password reset instructions have been sent."
         )

@@ -20,6 +20,10 @@ interface PasswordResetTokenRepository : JpaRepository<PasswordResetTokenEntity,
     )
     fun findActiveByUserIdForUpdate(userId: UUID): List<PasswordResetTokenEntity>
 
+    fun existsByUserIdAndCreatedAtAfter(userId: UUID, since: Instant): Boolean
+
+    fun countByUserIdAndCreatedAtAfter(userId: UUID, since: Instant): Long
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         """

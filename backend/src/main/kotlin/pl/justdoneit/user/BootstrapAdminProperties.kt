@@ -9,7 +9,8 @@ data class BootstrapAdminProperties(
     val fullName: String = "Administrator",
     val email: String = "",
     val phone: String = "",
-    val specialization: String = "admin"
+    val specialization: String = "admin",
+    val requirePasswordChange: Boolean = true
 ) {
     init {
         require(username.isBlank() == password.isBlank()) {
@@ -21,5 +22,5 @@ data class BootstrapAdminProperties(
         get() = username.isNotBlank() && password.isNotBlank()
 
     override fun toString(): String =
-        "BootstrapAdminProperties(username=***, password=***, fullName='$fullName', specialization='$specialization')"
+        "BootstrapAdminProperties(username=***, password=***, fullName=***, specialization='$specialization', requirePasswordChange=$requirePasswordChange)"
 }

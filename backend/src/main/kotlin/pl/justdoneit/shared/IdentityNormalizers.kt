@@ -1,6 +1,7 @@
 package pl.justdoneit.shared
 
 import org.springframework.stereotype.Component
+import java.util.Locale
 
 @Component
 class UsernameNormalizer {
@@ -8,7 +9,7 @@ class UsernameNormalizer {
         if (rawUsername == null || rawUsername.contains('\u0000')) {
             return null
         }
-        val normalized = rawUsername.trim().lowercase()
+        val normalized = rawUsername.trim().lowercase(Locale.ROOT)
         return normalized.takeIf { USERNAME_REGEX.matches(it) }
     }
 
@@ -31,7 +32,7 @@ class EmailNormalizer {
         if (rawEmail == null || rawEmail.contains('\u0000')) {
             return null
         }
-        val normalized = rawEmail.trim().lowercase()
+        val normalized = rawEmail.trim().lowercase(Locale.ROOT)
         if (normalized.length !in MIN_LENGTH..MAX_LENGTH) {
             return null
         }

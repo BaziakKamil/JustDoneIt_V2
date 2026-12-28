@@ -5,6 +5,7 @@ import org.springframework.web.multipart.MultipartFile
 import pl.justdoneit.shared.PayloadTooLargeException
 import pl.justdoneit.shared.UnsupportedMediaTypeException
 import pl.justdoneit.shared.ValidationException
+import java.util.Locale
 
 data class ValidatedAttachmentFile(
     val sanitizedFileName: String,
@@ -69,7 +70,7 @@ class AttachmentFileValidator {
         } else {
             val dotIndex = cleaned.lastIndexOf('.')
             val existingExt = if (dotIndex in 1 until cleaned.length - 1) {
-                cleaned.substring(dotIndex + 1).lowercase()
+                cleaned.substring(dotIndex + 1).lowercase(Locale.ROOT)
             } else {
                 null
             }

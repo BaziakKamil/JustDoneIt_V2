@@ -3,13 +3,20 @@ package pl.justdoneit.auth
 import org.springframework.stereotype.Component
 import pl.justdoneit.shared.CryptoHashing
 import java.security.SecureRandom
+import java.util.Locale
 import java.util.UUID
 
 @Component
 class PasswordResetCodeGenerator(
-    private val jwtProperties: JwtProperties
+    jwtProperties: JwtProperties,
+    passwordResetProperties: PasswordResetProperties
 ) {
     private val secureRandom = SecureRandom()
+    private val hmacKeyBytes: ByteArray = if (passwordResetProperties.hmacSecret.isNotBlank()) {
+        passwordResetProperties.hmacSecret.trim().toByteArray(Charsets.UTF_8)
+    } else {
+        CryptoHashing.deriveSubkey(jwtProperties.secret, HMAC_KEY_DOMAIN_CONTEXT)
+    }
 
     fun generate(userId: UUID, tokenId: UUID): GeneratedResetCode {
         val raw = buildString(CODE_LENGTH) {
@@ -31,7 +38,7 @@ class PasswordResetCodeGenerator(
         val cleaned = rawInput.trim()
             .replace("-", "")
             .replace(" ", "")
-            .uppercase()
+            .uppercase(Locale.ROOT)
         if (cleaned.length != CODE_LENGTH) {
             return null
         }
@@ -40,7 +47,7 @@ class PasswordResetCodeGenerator(
 
     fun computeCodeHash(userId: UUID, tokenId: UUID, canonicalCode: String): String =
         CryptoHashing.hmacSha256Hex(
-            secret = jwtProperties.secret,
+            keyBytes = hmacKeyBytes,
             message = "pwd-reset:$userId:$tokenId:$canonicalCode"
         )
 
@@ -57,6 +64,7 @@ class PasswordResetCodeGenerator(
 
     companion object {
         const val CODE_LENGTH = 8
+        private const val HMAC_KEY_DOMAIN_CONTEXT = "justdoneit:password-reset:hmac:v1"
         private const val ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
         private val ALPHABET_SET: Set<Char> = ALPHABET.toSet()
     }

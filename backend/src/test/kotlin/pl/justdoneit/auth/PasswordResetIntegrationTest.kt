@@ -140,15 +140,41 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
         // All 5 responses are byte-for-byte identical (zero enumeration)
         assertEquals(1, responses.toSet().size)
 
-        // Two requests matched active worker (email, then phone): first token must be revoked, second active
+        // First request matched active worker on EMAIL; second request within 60s cooldown on PHONE
+        // was silently suppressed (202 Accepted, no second token, no enumeration).
+        val afterCooldownTokens = passwordResetTokenRepository.findAll()
+        assertEquals(1, afterCooldownTokens.size)
+        assertEquals(worker.id, afterCooldownTokens[0].userId)
+        assertEquals(PasswordResetChannel.EMAIL, afterCooldownTokens[0].channel)
+        assertNull(afterCooldownTokens[0].usedAt)
+        assertEquals(64, afterCooldownTokens[0].codeHash.length)
+
+        // Age the first token past the 60s cooldown, then request via PHONE -> revokes EMAIL token and creates PHONE token
+        val agedToken = afterCooldownTokens[0]
+        passwordResetTokenRepository.delete(agedToken)
+        passwordResetTokenRepository.flush()
+        passwordResetTokenRepository.save(
+            PasswordResetTokenEntity(
+                id = agedToken.id,
+                userId = agedToken.userId,
+                codeHash = agedToken.codeHash,
+                channel = agedToken.channel,
+                failedAttempts = 0,
+                expiresAt = agedToken.expiresAt,
+                createdAt = clock.instant().minusSeconds(120)
+            )
+        )
+
+        mockMvc.post("/api/v1/auth/forgot-password") {
+            with { req -> req.remoteAddr = "198.51.100.99"; req }
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(ForgotPasswordRequest("500 800 002"))
+        }.andExpect { status { isAccepted() } }
+
         val allTokens = passwordResetTokenRepository.findAll().sortedBy { it.createdAt }
         assertEquals(2, allTokens.size)
-        assertEquals(worker.id, allTokens[0].userId)
         assertEquals(PasswordResetChannel.EMAIL, allTokens[0].channel)
         assertNotNull(allTokens[0].usedAt)
-        assertEquals(64, allTokens[0].codeHash.length)
-
-        assertEquals(worker.id, allTokens[1].userId)
         assertEquals(PasswordResetChannel.PHONE, allTokens[1].channel)
         assertNull(allTokens[1].usedAt)
     }

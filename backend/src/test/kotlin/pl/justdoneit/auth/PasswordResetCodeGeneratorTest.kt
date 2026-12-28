@@ -13,7 +13,8 @@ class PasswordResetCodeGeneratorTest {
     private val generator = PasswordResetCodeGenerator(
         jwtProperties = JwtProperties(
             secret = "unit-test-hmac-secret-at-least-32-bytes-long"
-        )
+        ),
+        passwordResetProperties = PasswordResetProperties()
     )
 
     @Test
