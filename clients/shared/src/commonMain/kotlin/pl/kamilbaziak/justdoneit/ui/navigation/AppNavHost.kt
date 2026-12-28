@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -21,6 +22,9 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Workspaces
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -74,20 +79,33 @@ import pl.kamilbaziak.justdoneit.model.UserRole
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
 import pl.kamilbaziak.justdoneit.ui.components.RoleBadge
 import pl.kamilbaziak.justdoneit.ui.platform.AdaptiveBottomSnackbarHost
+import pl.kamilbaziak.justdoneit.ui.platform.AdaptiveTopBarCreateAction
 import pl.kamilbaziak.justdoneit.ui.platform.SnackbarTone
 import pl.kamilbaziak.justdoneit.ui.platform.showJustDoneItSnackbar
 import pl.kamilbaziak.justdoneit.ui.screens.auth.ConfirmPasswordResetScreen
 import pl.kamilbaziak.justdoneit.ui.screens.auth.ForceChangePasswordScreen
 import pl.kamilbaziak.justdoneit.ui.screens.auth.ForgotPasswordScreen
 import pl.kamilbaziak.justdoneit.ui.screens.auth.LoginScreen
-import pl.kamilbaziak.justdoneit.ui.screens.placeholder.ComingSoonTabScreen
+import pl.kamilbaziak.justdoneit.ui.screens.notifications.NotificationsScreen
 import pl.kamilbaziak.justdoneit.ui.screens.profile.ChangePasswordScreen
 import pl.kamilbaziak.justdoneit.ui.screens.profile.ProfileScreen
+import pl.kamilbaziak.justdoneit.ui.screens.projects.CreateProjectSheet
+import pl.kamilbaziak.justdoneit.ui.screens.projects.ProjectsListScreen
+import pl.kamilbaziak.justdoneit.ui.screens.team.CreateUserSheet
+import pl.kamilbaziak.justdoneit.ui.screens.team.EditUserSheet
+import pl.kamilbaziak.justdoneit.ui.screens.team.TeamScreen
+import pl.kamilbaziak.justdoneit.ui.screens.team.TempPasswordDialog
+import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
+import pl.kamilbaziak.justdoneit.ui.theme.tabular
 import pl.kamilbaziak.justdoneit.ui.viewmodel.ChangePasswordViewModel
 import pl.kamilbaziak.justdoneit.ui.viewmodel.LoginViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.NotificationsViewModel
 import pl.kamilbaziak.justdoneit.ui.viewmodel.PasswordRecoveryViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.PoolViewModel
 import pl.kamilbaziak.justdoneit.ui.viewmodel.ProfileViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.ProjectsListViewModel
 import pl.kamilbaziak.justdoneit.ui.viewmodel.SessionViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.TeamViewModel
 
 private class ScopedViewModelStoreOwner(
     override val viewModelStore: ViewModelStore
@@ -357,11 +375,66 @@ private fun AuthenticatedShell(user: UserProfile) {
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val profileViewModel: ProfileViewModel = koinViewModel()
+    val projectsViewModel: ProjectsListViewModel = koinViewModel()
+    val poolViewModel: PoolViewModel = koinViewModel()
+    val notificationsViewModel: NotificationsViewModel = koinViewModel()
+    val teamViewModel: TeamViewModel = koinViewModel()
+
     val themeMode by profileViewModel.themeMode.collectAsStateWithLifecycle()
     val isRefreshingProfile by profileViewModel.isRefreshing.collectAsStateWithLifecycle()
     val profileError by profileViewModel.errorMessage.collectAsStateWithLifecycle()
 
+    val projectsState by projectsViewModel.uiState.collectAsStateWithLifecycle()
+    val createProjectFormState by projectsViewModel.createFormState.collectAsStateWithLifecycle()
+    val poolState by poolViewModel.uiState.collectAsStateWithLifecycle()
+    val notificationsState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
+    val teamState by teamViewModel.uiState.collectAsStateWithLifecycle()
+    val createUserFormState by teamViewModel.createFormState.collectAsStateWithLifecycle()
+    val editUserFormState by teamViewModel.editFormState.collectAsStateWithLifecycle()
+    val pendingResetUser by teamViewModel.pendingResetUser.collectAsStateWithLifecycle()
+    val tempPasswordDialog by teamViewModel.tempPasswordDialog.collectAsStateWithLifecycle()
+
+    LaunchedEffect(projectsViewModel, poolViewModel, notificationsViewModel, teamViewModel) {
+        launch {
+            projectsViewModel.snackbarEvents.collect { event ->
+                snackbarHostState.showJustDoneItSnackbar(event.message, event.tone)
+            }
+        }
+        launch {
+            poolViewModel.snackbarEvents.collect { event ->
+                snackbarHostState.showJustDoneItSnackbar(event.message, event.tone)
+            }
+        }
+        launch {
+            notificationsViewModel.snackbarEvents.collect { event ->
+                snackbarHostState.showJustDoneItSnackbar(event.message, event.tone)
+            }
+        }
+        launch {
+            teamViewModel.snackbarEvents.collect { event ->
+                snackbarHostState.showJustDoneItSnackbar(event.message, event.tone)
+            }
+        }
+        launch {
+            projectsViewModel.projectCreatedEvents.collect {
+                poolViewModel.refresh()
+                notificationsViewModel.refresh()
+            }
+        }
+        launch {
+            projectsViewModel.projectClaimedEvents.collect {
+                poolViewModel.refresh()
+            }
+        }
+        launch {
+            poolViewModel.projectClaimedEvents.collect {
+                projectsViewModel.refresh()
+            }
+        }
+    }
+
     val isManager = user.role == UserRole.ADMIN || user.role == UserRole.SUPERVISOR
+    val isAdmin = user.role == UserRole.ADMIN
     val tabs = remember(isManager) {
         if (isManager) {
             listOf(
@@ -391,6 +464,8 @@ private fun AuthenticatedShell(user: UserProfile) {
 
     val showBackArrow = isOnChangePassword || (isManager && isOnProfile)
     val showTopBarProfileAction = isManager && !isOnProfile && !isOnChangePassword
+    val showTopBarCreateProject = isOnProjects && isManager
+    val showTopBarCreateUser = isOnTeam && isAdmin
 
     val topBarTitle = when {
         isOnChangePassword -> "Zmiana hasła"
@@ -402,6 +477,17 @@ private fun AuthenticatedShell(user: UserProfile) {
     }
 
     val colors = MaterialTheme.colorScheme
+    val extendedColors = JustDoneItTheme.extendedColors
+
+    fun navigateToTab(route: MainRoute) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -428,8 +514,26 @@ private fun AuthenticatedShell(user: UserProfile) {
                 actions = {
                     RoleBadge(
                         role = user.role,
-                        modifier = Modifier.padding(end = if (showTopBarProfileAction) 4.dp else 16.dp)
+                        modifier = Modifier.padding(
+                            end = if (showTopBarProfileAction || showTopBarCreateProject || showTopBarCreateUser) {
+                                4.dp
+                            } else {
+                                16.dp
+                            }
+                        )
                     )
+                    if (showTopBarCreateProject) {
+                        AdaptiveTopBarCreateAction(
+                            contentDescription = "Nowy projekt",
+                            onClick = projectsViewModel::openCreateSheet
+                        )
+                    }
+                    if (showTopBarCreateUser) {
+                        AdaptiveTopBarCreateAction(
+                            contentDescription = "Dodaj pracownika",
+                            onClick = teamViewModel::openCreateUserSheet
+                        )
+                    }
                     if (showTopBarProfileAction) {
                         IconButton(onClick = { navController.navigate(MainRoute.Profile) }) {
                             Icon(
@@ -464,20 +568,47 @@ private fun AuthenticatedShell(user: UserProfile) {
                             }
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
+                                onClick = { navigateToTab(tab.route) },
                                 icon = {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = null
-                                    )
+                                    when (tab.route) {
+                                        MainRoute.Pool -> BadgedBox(
+                                            badge = {
+                                                if (poolState.totalElements > 0L) {
+                                                    Badge(
+                                                        containerColor = colors.secondary,
+                                                        contentColor = colors.onSecondary
+                                                    ) {
+                                                        Text(
+                                                            text = formatBadgeCount(poolState.totalElements),
+                                                            style = MaterialTheme.typography.labelSmall.tabular()
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        ) {
+                                            Icon(imageVector = tab.icon, contentDescription = null)
+                                        }
+
+                                        MainRoute.Notifications -> BadgedBox(
+                                            badge = {
+                                                if (notificationsState.unreadCount > 0L) {
+                                                    Badge(
+                                                        containerColor = extendedColors.accentMuted,
+                                                        contentColor = colors.onPrimary
+                                                    ) {
+                                                        Text(
+                                                            text = formatBadgeCount(notificationsState.unreadCount),
+                                                            style = MaterialTheme.typography.labelSmall.tabular()
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        ) {
+                                            Icon(imageVector = tab.icon, contentDescription = null)
+                                        }
+
+                                        else -> Icon(imageVector = tab.icon, contentDescription = null)
+                                    }
                                 },
                                 label = {
                                     Text(
@@ -509,36 +640,85 @@ private fun AuthenticatedShell(user: UserProfile) {
                 .consumeWindowInsets(innerPadding)
         ) {
             composable<MainRoute.Projects> {
-                ComingSoonTabScreen(
-                    title = "Projekty — wkrótce w AND-02",
-                    description = "Lista aktywnych, opóźnionych, gotowych do odbioru i zamkniętych projektów pojawi się w kolejnym zadaniu Sprintu 5.",
-                    icon = Icons.AutoMirrored.Rounded.Assignment
+                ProjectsListScreen(
+                    uiState = projectsState,
+                    showViewFilters = true,
+                    isPoolMode = false,
+                    onViewSelected = projectsViewModel::selectView,
+                    onSearchQueryChanged = projectsViewModel::onSearchQueryChanged,
+                    onSearchSubmit = projectsViewModel::submitSearch,
+                    onRefresh = projectsViewModel::refresh,
+                    onLoadNextPage = projectsViewModel::loadNextPage,
+                    onProjectClick = { project ->
+                        coroutineScope.launch {
+                            snackbarHostState.showJustDoneItSnackbar(
+                                message = "Szczegóły projektu „${project.title}” pojawią się w AND-03.",
+                                tone = SnackbarTone.INFO
+                            )
+                        }
+                    },
+                    onClaimProject = projectsViewModel::claimProject,
+                    onNavigateToPool = { navigateToTab(MainRoute.Pool) }
                 )
             }
             composable<MainRoute.Pool> {
-                ComingSoonTabScreen(
-                    title = "Wolna pula — wkrótce w AND-02",
-                    description = "Projekty bez przypisanej ekipy i akcja „Pobierz z puli” pojawią się w zadaniu AND-02.",
-                    icon = Icons.Rounded.Workspaces
+                ProjectsListScreen(
+                    uiState = poolState,
+                    showViewFilters = false,
+                    isPoolMode = true,
+                    onViewSelected = {},
+                    onSearchQueryChanged = poolViewModel::onSearchQueryChanged,
+                    onSearchSubmit = poolViewModel::submitSearch,
+                    onRefresh = poolViewModel::refresh,
+                    onLoadNextPage = poolViewModel::loadNextPage,
+                    onProjectClick = { project ->
+                        coroutineScope.launch {
+                            snackbarHostState.showJustDoneItSnackbar(
+                                message = "Szczegóły projektu „${project.title}” pojawią się w AND-03.",
+                                tone = SnackbarTone.INFO
+                            )
+                        }
+                    },
+                    onClaimProject = poolViewModel::claimProject
                 )
             }
             composable<MainRoute.Notifications> {
-                ComingSoonTabScreen(
-                    title = "Powiadomienia — wkrótce w AND-02",
-                    description = "Centrum alertów o brakach materiałowych, przypisaniach i zamknięciach pojawi się w zadaniu AND-02.",
-                    icon = Icons.Rounded.Notifications
+                NotificationsScreen(
+                    uiState = notificationsState,
+                    onUnreadOnlyChanged = notificationsViewModel::setUnreadOnly,
+                    onRefresh = notificationsViewModel::refresh,
+                    onLoadNextPage = notificationsViewModel::loadNextPage,
+                    onMarkAllAsRead = notificationsViewModel::markAllAsRead,
+                    onNotificationClick = { notification ->
+                        if (!notification.isRead) {
+                            notificationsViewModel.markAsRead(notification.id)
+                        }
+                        if (notification.projectId != null) {
+                            coroutineScope.launch {
+                                snackbarHostState.showJustDoneItSnackbar(
+                                    message = "Przejście do szczegółów projektu pojawi się w AND-03.",
+                                    tone = SnackbarTone.INFO
+                                )
+                            }
+                        }
+                    }
                 )
             }
             composable<MainRoute.Team> {
-                ComingSoonTabScreen(
-                    title = "Zespół — wkrótce w AND-02",
-                    description = if (user.role == UserRole.ADMIN) {
-                        "Zarządzanie kontami, rolami i resetem haseł tymczasowych pojawi się w zadaniu AND-02."
-                    } else {
-                        "Podgląd aktywnych członków zespołu pojawi się w zadaniu AND-02."
-                    },
-                    icon = Icons.Rounded.Group
-                )
+                if (isManager) {
+                    TeamScreen(
+                        uiState = teamState,
+                        onSearchQueryChanged = teamViewModel::onSearchQueryChanged,
+                        onSearchSubmit = teamViewModel::submitSearch,
+                        onRoleFilterSelected = teamViewModel::setRoleFilter,
+                        onActiveFilterSelected = teamViewModel::setActiveFilter,
+                        onRefresh = teamViewModel::refresh,
+                        onLoadNextPage = teamViewModel::loadNextPage,
+                        onEditUserClick = teamViewModel::openEditUserSheet,
+                        onResetPasswordClick = teamViewModel::requestPasswordReset,
+                        onToggleActiveClick = teamViewModel::toggleUserActive
+                    )
+                }
             }
             composable<MainRoute.Profile> {
                 ProfileScreen(
@@ -581,4 +761,92 @@ private fun AuthenticatedShell(user: UserProfile) {
             }
         }
     }
+
+    if (isManager) {
+        CreateProjectSheet(
+            state = createProjectFormState,
+            onDismiss = projectsViewModel::dismissCreateSheet,
+            onTitleChanged = projectsViewModel::onCreateTitleChanged,
+            onAddressChanged = projectsViewModel::onCreateAddressChanged,
+            onDescriptionChanged = projectsViewModel::onCreateDescriptionChanged,
+            onSupervisorSelected = projectsViewModel::onCreateSupervisorSelected,
+            onStartDateChanged = projectsViewModel::onCreateStartDateChanged,
+            onPlannedEndDateChanged = projectsViewModel::onCreatePlannedEndDateChanged,
+            onMainStageTitleChanged = projectsViewModel::onCreateMainStageTitleChanged,
+            onToolsInputChanged = projectsViewModel::onCreateToolsInputChanged,
+            onSubmit = projectsViewModel::submitCreateProject
+        )
+    }
+
+    if (isAdmin) {
+        CreateUserSheet(
+            state = createUserFormState,
+            onDismiss = teamViewModel::dismissCreateUserSheet,
+            onUsernameChanged = teamViewModel::onCreateUsernameChanged,
+            onFullNameChanged = teamViewModel::onCreateFullNameChanged,
+            onSpecializationChanged = teamViewModel::onCreateSpecializationChanged,
+            onRoleSelected = teamViewModel::onCreateRoleSelected,
+            onEmailChanged = teamViewModel::onCreateEmailChanged,
+            onPhoneChanged = teamViewModel::onCreatePhoneChanged,
+            onSubmit = teamViewModel::submitCreateUser
+        )
+
+        EditUserSheet(
+            state = editUserFormState,
+            onDismiss = teamViewModel::dismissEditUserSheet,
+            onFullNameChanged = teamViewModel::onEditFullNameChanged,
+            onSpecializationChanged = teamViewModel::onEditSpecializationChanged,
+            onRoleSelected = teamViewModel::onEditRoleSelected,
+            onEmailChanged = teamViewModel::onEditEmailChanged,
+            onPhoneChanged = teamViewModel::onEditPhoneChanged,
+            onActiveChanged = teamViewModel::onEditActiveChanged,
+            onSubmit = teamViewModel::submitEditUser
+        )
+
+        pendingResetUser?.let { target ->
+            AlertDialog(
+                onDismissRequest = teamViewModel::dismissPasswordResetConfirmation,
+                containerColor = colors.surface,
+                title = {
+                    Text(
+                        text = "Zresetować hasło?",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = colors.onSurface
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Wygenerujemy nowe hasło tymczasowe dla ${target.fullName} (@${target.username}) i natychmiast wylogujemy wszystkie aktywne urządzenia tego użytkownika.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = teamViewModel::dismissPasswordResetConfirmation,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Anuluj", style = MaterialTheme.typography.labelLarge)
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = teamViewModel::confirmPasswordReset,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Resetuj hasło", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            )
+        }
+
+        TempPasswordDialog(
+            data = tempPasswordDialog,
+            onDismiss = teamViewModel::dismissTempPasswordDialog
+        )
+    }
 }
+
+private fun formatBadgeCount(count: Long): String =
+    if (count > 99L) "99+" else count.toString()
