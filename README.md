@@ -54,7 +54,13 @@ docker compose up -d
 # 4. Load .env into shell and run the application locally
 set -a && source .env && set +a
 ./gradlew bootRun
+
+# Optional: run with realistic demo data seeded once (dev profile only)
+SPRING_PROFILES_ACTIVE=dev ./gradlew bootRun
 ```
+
+> **Dev demo accounts (`SPRING_PROFILES_ACTIVE=dev` only):** password `JustDoneIt123!`
+> - `k.baziak` (`ADMIN`), `m.kowalski` (`SUPERVISOR`), `t.nowak` (`WORKER`), `p.zielinski` (`WORKER`), `l.wojcik` (`WORKER`, no email/phone for recovery fallback testing), `d.mazur` (`WORKER`, `isActive = false` for blocked-login testing).
 
 Once running:
 - OpenAPI documentation (Swagger UI): `http://localhost:8080/swagger-ui.html` (controlled by `OPENAPI_ENABLED`)
