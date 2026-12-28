@@ -214,12 +214,12 @@ class AuthController(
         webCookieCsrfGuard.verify(httpRequest)
         val clientIp = httpRequest.clientIp()
         val cookieToken = webRefreshCookieHelper.extractRefreshCookie(httpRequest)
-        webRefreshCookieHelper.clearRefreshCookie(httpResponse)
         if (cookieToken != null) {
             authService.logout(LogoutRequest(cookieToken), clientIp = clientIp)
         } else {
             loginRateLimiter.checkAuthEndpointRateLimit(clientIp, "logout")
         }
+        webRefreshCookieHelper.clearRefreshCookie(httpResponse)
     }
 
     @PostMapping("/change-password")

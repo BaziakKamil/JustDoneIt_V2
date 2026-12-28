@@ -259,6 +259,28 @@ class WebCookieAuthIntegrationTest : IntegrationTestBase() {
         assertTrue(mobileTokens.refreshToken.isNotBlank())
     }
 
+    @Test
+    fun `does not clear refresh cookie when logout is rate-limited with 429`() {
+        repeat(60) {
+            mockMvc.post("/api/v1/auth/logout") {
+                header(WebCookieCsrfGuard.HEADER_X_REQUESTED_WITH, "XMLHttpRequest")
+                header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+                header(WebCookieCsrfGuard.HEADER_SEC_FETCH_SITE, "same-site")
+            }.andExpect { status { isNoContent() } }
+        }
+
+        val limited = mockMvc.post("/api/v1/auth/logout") {
+            cookie(Cookie(WebAuthCookieProperties.DEFAULT_COOKIE_NAME, "still-valid-token"))
+            header(WebCookieCsrfGuard.HEADER_X_REQUESTED_WITH, "XMLHttpRequest")
+            header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+            header(WebCookieCsrfGuard.HEADER_SEC_FETCH_SITE, "same-site")
+        }.andExpect {
+            status { isTooManyRequests() }
+        }.andReturn()
+
+        assertEquals(null, limited.response.getHeader(HttpHeaders.SET_COOKIE))
+    }
+
     private fun extractCookieValue(setCookieHeader: String): String =
         setCookieHeader.substringAfter('=').substringBefore(';')
 }

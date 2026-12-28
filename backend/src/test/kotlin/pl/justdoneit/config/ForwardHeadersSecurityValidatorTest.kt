@@ -2,6 +2,7 @@ package pl.justdoneit.config
 
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import org.springframework.mock.env.MockEnvironment
 
 class ForwardHeadersSecurityValidatorTest {
 
@@ -18,6 +19,10 @@ class ForwardHeadersSecurityValidatorTest {
             internalProxies = "10.0.0.0/8,127.0.0.1/32,::1/128"
         )
         ForwardHeadersSecurityValidator.validate(
+            forwardHeadersStrategy = "WEB_SERVER",
+            internalProxies = "10.0.0.0/8,127.0.0.1/32,::1/128"
+        )
+        ForwardHeadersSecurityValidator.validate(
             forwardHeadersStrategy = "native",
             internalProxies = "10.0.0.0/8",
             trustedProxies = "172.16.0.0/12"
@@ -25,7 +30,7 @@ class ForwardHeadersSecurityValidatorTest {
     }
 
     @Test
-    fun `rejects framework strategy and unknown strategies regardless of property name`() {
+    fun `rejects framework strategy and unknown strategies regardless of property name or relaxed binding`() {
         assertThrows(IllegalStateException::class.java) {
             ForwardHeadersSecurityValidator.validate("framework", "10.0.0.1")
         }
@@ -38,6 +43,35 @@ class ForwardHeadersSecurityValidatorTest {
         }
         assertThrows(IllegalStateException::class.java) {
             ForwardHeadersSecurityValidator.validate("custom-invalid", "10.0.0.1")
+        }
+
+        // Relaxed camelCase overrides via Spring Boot Binder cannot bypass validation
+        val camelCaseFramework = MockEnvironment()
+            .withProperty("server.forwardHeadersStrategy", "framework")
+        assertThrows(IllegalStateException::class.java) {
+            ForwardHeadersSecurityValidator.validate(camelCaseFramework)
+        }
+
+        val camelCaseCatchAll = MockEnvironment()
+            .withProperty("server.forwardHeadersStrategy", "native")
+            .withProperty("server.tomcat.remoteip.internalProxies", ".*")
+        assertThrows(IllegalStateException::class.java) {
+            ForwardHeadersSecurityValidator.validate(camelCaseCatchAll)
+        }
+
+        val camelCaseProtocolHeader = MockEnvironment()
+            .withProperty("server.tomcat.remoteip.protocolHeader", "X-Forwarded-Proto")
+        assertThrows(IllegalStateException::class.java) {
+            ForwardHeadersSecurityValidator.validate(camelCaseProtocolHeader)
+        }
+
+        // CloudPlatform auto-enables forward headers when strategy is blank
+        assertThrows(IllegalStateException::class.java) {
+            ForwardHeadersSecurityValidator.validate(
+                forwardHeadersStrategy = "",
+                internalProxies = "",
+                cloudPlatformUsesForwardHeaders = true
+            )
         }
     }
 
@@ -60,16 +94,20 @@ class ForwardHeadersSecurityValidatorTest {
     }
 
     @Test
-    fun `rejects catch-all CIDR masks, catch-all regex variants, whitespace, and malformed syntax`() {
+    fun `rejects catch-all CIDR masks across all quadrants, catch-all regex variants, whitespace, and malformed syntax`() {
         val badInternalSpecs = listOf(
             "",
             "   ",
             " 10.0.0.0/8",
             "10.0.0.0/8 ",
             "0.0.0.0/0",
+            "0.0.0.0/1",
+            "128.0.0.0/2",
+            "0.0.0.0/1,128.0.0.0/2",
             "::/0",
             "0.0.0.0/1,128.0.0.0/1",
             "2000::/3",
+            "2600::/4",
             "10.0.0.0/8,",
             "not-a-cidr/99",
             ".*",

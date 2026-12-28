@@ -14,7 +14,7 @@ Construction and renovation company management application for field and office 
   - `clients/iosApp/` — iOS entry point (`pl.kamilbaziak.justdoneit.JustDoneIt`, native `Keychain` via `actual`)
   - `clients/webApp/` — Web entry point (`wasmJs` + `js` targets via `webMain`)
 
-> **Current status:** Backend (`BE-01`–`BE-12`, 35/35 `/api/v1` endpoints, 129 integration/unit tests — including Security & PII hardening and opt-in HttpOnly Web refresh cookie mode) and Sprint 4 shared KMP foundation (`KMP-01`–`KMP-03`: models, Ktor client, RFC 9457 error handling & `ApiErrorCodes`, `TokenStorage`, auth session & `Mutex` refresh rotation, domain APIs/repositories covering 35/35 endpoints, `Idempotency-Key` retry drafts, `ProjectPermissions`, `StateFlow` state holders, Koin DI modules, and 64 `commonTest` unit/integration tests) are implemented and verified. Sprint 5 (`AND-01`: Android Compose Multiplatform UI, `JustDoneItTheme`, and `AndroidTokenStorage`) is next.
+> **Current status:** Backend (`BE-01`–`BE-12`, 35/35 `/api/v1` endpoints, 130 integration/unit tests — including Security & PII hardening and opt-in HttpOnly Web refresh cookie mode) and Sprint 4 shared KMP foundation (`KMP-01`–`KMP-03`: models, Ktor client, RFC 9457 error handling & `ApiErrorCodes`, `TokenStorage`, auth session & `Mutex` refresh rotation, domain APIs/repositories covering 35/35 endpoints, `Idempotency-Key` retry drafts, `ProjectPermissions`, `StateFlow` state holders, Koin DI modules, and 64 `commonTest` unit/integration tests) are implemented and verified. Sprint 5 (`AND-01`: Android Compose Multiplatform UI, `JustDoneItTheme`, and `AndroidTokenStorage`) is next.
 
 ## Repository Structure
 

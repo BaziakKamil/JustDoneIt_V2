@@ -1,7 +1,9 @@
 package pl.justdoneit.config
 
 import org.apache.catalina.util.NetMaskSet
-import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.cloud.CloudPlatform
+import org.springframework.boot.context.properties.bind.Binder
+import org.springframework.core.env.Environment
 import org.springframework.stereotype.Component
 import java.net.InetAddress
 import java.util.Locale
@@ -10,6 +12,9 @@ import java.util.regex.PatternSyntaxException
 
 /**
  * Fails fast on startup when forwarded-header processing is misconfigured:
+ * - Resolves properties via Spring Boot's relaxed `Binder` (matching `ServerProperties` and
+ *   `TomcatServerProperties` so camelCase / snake_case overrides cannot bypass validation)
+ *   and detects `CloudPlatform` auto-activation when strategy is blank.
  * - Rejects `framework` strategy (Spring's `ForwardedHeaderFilter` ignores Tomcat's
  *   `internal-proxies` allowlist and trusts `X-Forwarded-For` from any client IP).
  * - Requires an explicit, non-catch-all `server.tomcat.remoteip.internal-proxies` allowlist
@@ -18,41 +23,44 @@ import java.util.regex.PatternSyntaxException
  */
 @Component
 class ForwardHeadersSecurityValidator(
-    @Value("\${server.request.header.forwarded.strategy:}")
-    requestHeaderForwardedStrategy: String,
-    @Value("\${server.forward-headers-strategy:none}")
-    forwardHeadersStrategy: String,
-    @Value("\${server.tomcat.remoteip.internal-proxies:}")
-    internalProxies: String,
-    @Value("\${server.tomcat.remoteip.trusted-proxies:}")
-    trustedProxies: String,
-    @Value("\${server.tomcat.remoteip.remote-ip-header:}")
-    remoteIpHeader: String,
-    @Value("\${server.tomcat.remoteip.protocol-header:}")
-    protocolHeader: String
+    environment: Environment
 ) {
     init {
-        validate(
-            forwardHeadersStrategy = forwardHeadersStrategy,
-            internalProxies = internalProxies,
-            requestHeaderForwardedStrategy = requestHeaderForwardedStrategy,
-            trustedProxies = trustedProxies,
-            remoteIpHeader = remoteIpHeader,
-            protocolHeader = protocolHeader
-        )
+        validate(environment)
     }
 
     companion object {
         private val DISABLED_STRATEGIES = setOf("", "none")
         private val ALLOWED_NATIVE_STRATEGIES = setOf("native", "web-server")
 
-        // RFC 5737 TEST-NET-1/2/3 & RFC 3849 documentation IPv6 addresses — never legitimate internal proxies
+        // Public IPv4 probes across all four /2 quadrants (+ RFC 5737) and global IPv6 prefixes (+ RFC 3849)
         private val PUBLIC_PROBE_ADDRESSES: List<Pair<String, InetAddress>> = listOf(
+            "1.1.1.1",
+            "64.233.160.1",
+            "128.0.0.1",
             "192.0.2.1",
             "198.51.100.1",
             "203.0.113.1",
-            "2001:db8::1"
+            "2001:db8::1",
+            "2606:4700::1",
+            "2a00:1450::1"
         ).map { literal -> literal to InetAddress.ofLiteral(literal) }
+
+        fun validate(environment: Environment) {
+            val binder = Binder.get(environment)
+            validate(
+                forwardHeadersStrategy = binder.bindString("server.forward-headers-strategy", "none"),
+                internalProxies = binder.bindString("server.tomcat.remoteip.internal-proxies"),
+                requestHeaderForwardedStrategy = binder.bindString("server.request.header.forwarded.strategy"),
+                trustedProxies = binder.bindString("server.tomcat.remoteip.trusted-proxies"),
+                remoteIpHeader = binder.bindString("server.tomcat.remoteip.remote-ip-header"),
+                protocolHeader = binder.bindString("server.tomcat.remoteip.protocol-header"),
+                cloudPlatformUsesForwardHeaders = CloudPlatform.getActive(environment)?.isUsingForwardHeaders == true
+            )
+        }
+
+        private fun Binder.bindString(name: String, default: String = ""): String =
+            bind(name, String::class.java).orElse(null) ?: default
 
         fun validate(
             forwardHeadersStrategy: String,
@@ -60,11 +68,13 @@ class ForwardHeadersSecurityValidator(
             requestHeaderForwardedStrategy: String = "",
             trustedProxies: String = "",
             remoteIpHeader: String = "",
-            protocolHeader: String = ""
+            protocolHeader: String = "",
+            cloudPlatformUsesForwardHeaders: Boolean = false
         ) {
             val effectiveStrategy = requestHeaderForwardedStrategy.trim()
                 .ifEmpty { forwardHeadersStrategy.trim() }
                 .lowercase(Locale.ROOT)
+                .replace('_', '-')
 
             check(effectiveStrategy in DISABLED_STRATEGIES || effectiveStrategy in ALLOWED_NATIVE_STRATEGIES) {
                 "Forwarded headers strategy '$effectiveStrategy' is not allowed. " +
@@ -72,7 +82,9 @@ class ForwardHeadersSecurityValidator(
                     "'framework' trusts X-Forwarded-For from arbitrary clients."
             }
 
+            val cloudAutoEnabled = effectiveStrategy.isEmpty() && cloudPlatformUsesForwardHeaders
             val remoteIpValveActive = effectiveStrategy in ALLOWED_NATIVE_STRATEGIES ||
+                cloudAutoEnabled ||
                 remoteIpHeader.isNotBlank() ||
                 protocolHeader.isNotBlank()
             if (!remoteIpValveActive) {
@@ -109,7 +121,7 @@ class ForwardHeadersSecurityValidator(
                 }
                 PUBLIC_PROBE_ADDRESSES.forEach { (literal, address) ->
                     check(!netMaskSet.contains(address)) {
-                        "$propertyName matches public documentation IP '$literal' and is overly permissive"
+                        "$propertyName matches public IP '$literal' and is overly permissive"
                     }
                 }
             } else {
@@ -123,7 +135,7 @@ class ForwardHeadersSecurityValidator(
                 }
                 PUBLIC_PROBE_ADDRESSES.forEach { (literal, _) ->
                     check(!pattern.matcher(literal).matches()) {
-                        "$propertyName matches public documentation IP '$literal' and is overly permissive"
+                        "$propertyName matches public IP '$literal' and is overly permissive"
                     }
                 }
             }
