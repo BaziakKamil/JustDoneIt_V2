@@ -3,29 +3,17 @@ package pl.kamilbaziak.justdoneit.data
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.parameter
 import io.ktor.http.URLBuilder
-import io.ktor.http.appendPathSegments
 import pl.kamilbaziak.justdoneit.network.ApiError
 import pl.kamilbaziak.justdoneit.network.ApiErrorCodes
 import pl.kamilbaziak.justdoneit.network.ApiResult
+import pl.kamilbaziak.justdoneit.network.appendValidatedSegments as networkAppendValidatedSegments
 
 internal const val DEFAULT_API_PAGE_SIZE = 20
 internal const val HTTP_BAD_REQUEST = 400
 internal const val HTTP_PAYLOAD_TOO_LARGE = 413
 
-internal fun URLBuilder.appendValidatedSegments(vararg segments: String) {
-    val validated = segments.map { segment ->
-        val trimmed = segment.trim()
-        require(trimmed.isNotEmpty()) { "URL path segment must not be blank" }
-        require(trimmed != "." && trimmed != "..") {
-            "URL path segment must not be a dot-segment"
-        }
-        require(trimmed.none { it == '\\' || it.isISOControl() }) {
-            "URL path segment contains forbidden characters"
-        }
-        trimmed
-    }
-    appendPathSegments(validated, encodeSlash = true)
-}
+internal fun URLBuilder.appendValidatedSegments(vararg segments: String) =
+    networkAppendValidatedSegments(*segments)
 
 internal fun HttpRequestBuilder.applyPagination(
     page: Int?,

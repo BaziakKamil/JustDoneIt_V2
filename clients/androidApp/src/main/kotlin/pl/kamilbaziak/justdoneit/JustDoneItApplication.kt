@@ -8,9 +8,11 @@ import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
 import org.koin.core.logger.Level
 import pl.kamilbaziak.justdoneit.di.sharedKmpModules
+import pl.kamilbaziak.justdoneit.files.AndroidPlatformFileBridge
 import pl.kamilbaziak.justdoneit.network.ApiClientConfig
 import pl.kamilbaziak.justdoneit.security.AndroidTokenStorage
 import pl.kamilbaziak.justdoneit.theme.AndroidThemePreferenceStorage
+import pl.kamilbaziak.justdoneit.ui.di.projectDetailUiModule
 import pl.kamilbaziak.justdoneit.ui.di.sharedUiModule
 
 class JustDoneItApplication : Application() {
@@ -18,6 +20,7 @@ class JustDoneItApplication : Application() {
         super.onCreate()
         val tokenStorage = AndroidTokenStorage.create(this)
         val themePreferenceStorage = AndroidThemePreferenceStorage.create(this)
+        val platformFileBridge = AndroidPlatformFileBridge(this)
         val apiConfig = ApiClientConfig(
             baseUrl = BuildConfig.API_BASE_URL,
             allowCleartextHttp = BuildConfig.ALLOW_CLEARTEXT_HTTP
@@ -31,7 +34,8 @@ class JustDoneItApplication : Application() {
                 sharedKmpModules(
                     config = apiConfig,
                     tokenStorage = tokenStorage
-                ) + sharedUiModule(themePreferenceStorage = themePreferenceStorage)
+                ) + sharedUiModule(themePreferenceStorage = themePreferenceStorage) +
+                    projectDetailUiModule(platformFileBridge = platformFileBridge)
             )
         }
         if (BuildConfig.ENABLE_LOGGING) {

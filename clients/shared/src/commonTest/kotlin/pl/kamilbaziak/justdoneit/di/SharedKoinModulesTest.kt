@@ -2,6 +2,7 @@ package pl.kamilbaziak.justdoneit.di
 
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.get
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -23,9 +24,14 @@ import pl.kamilbaziak.justdoneit.domain.NotificationsStateHolder
 import pl.kamilbaziak.justdoneit.domain.ProjectDetailsStateHolder
 import pl.kamilbaziak.justdoneit.domain.ProjectsListStateHolder
 import pl.kamilbaziak.justdoneit.domain.TeamStateHolder
+import pl.kamilbaziak.justdoneit.model.DownloadedAttachment
 import pl.kamilbaziak.justdoneit.network.ApiClientConfig
 import pl.kamilbaziak.justdoneit.network.ApiResult
 import pl.kamilbaziak.justdoneit.security.InMemoryTokenStorage
+import pl.kamilbaziak.justdoneit.ui.di.projectDetailUiModule
+import pl.kamilbaziak.justdoneit.ui.platform.AttachmentImageLoaderHolder
+import pl.kamilbaziak.justdoneit.ui.platform.AttachmentOpenResult
+import pl.kamilbaziak.justdoneit.ui.platform.PlatformFileBridge
 
 class SharedKoinModulesTest {
 
@@ -63,6 +69,15 @@ class SharedKoinModulesTest {
                     respondJson("""{"content":[],"page":0,"size":50,"totalElements":0,"totalPages":0}""")
                 request.method == HttpMethod.Get && path == "/api/v1/projects/p-1/attachments" ->
                     respondJson("""{"content":[],"page":0,"size":50,"totalElements":0,"totalPages":0}""")
+                request.method == HttpMethod.Get && path == "/api/v1/projects/p-1/attachments/att-1/content" -> {
+                    assertEquals("Bearer at-1", request.headers[HttpHeaders.Authorization])
+                    assertEquals("*/*", request.headers[HttpHeaders.Accept])
+                    respond(
+                        content = byteArrayOf(1, 2, 3),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Image.JPEG.toString())
+                    )
+                }
                 request.method == HttpMethod.Get && path == "/api/v1/notifications" ->
                     respondJson(
                         """{"items":[{"id":"n-1","type":"MATERIAL_REQUEST_CREATED","title":"Need paint","body":"White 10L","projectId":"p-1","isRead":false,"createdAt":"2026-01-01T00:00:00Z"}],"unreadCount":4,"page":0,"size":20,"totalElements":1,"totalPages":1}"""
@@ -73,13 +88,28 @@ class SharedKoinModulesTest {
             }
         }
 
+        var cacheClearCalls = 0
+        val recordingFileBridge = object : PlatformFileBridge {
+            override val isFilePickerSupported: Boolean = true
+            override suspend fun openDownloadedAttachment(
+                attachmentId: String,
+                downloadedAttachment: DownloadedAttachment,
+                fallbackFileName: String,
+                fallbackMimeType: String
+            ): AttachmentOpenResult = AttachmentOpenResult.Opened
+
+            override fun clearCachedAttachments() {
+                cacheClearCalls += 1
+            }
+        }
+
         val koinApp = koinApplication {
             modules(
                 sharedKmpModules(
                     config = ApiClientConfig(baseUrl = "https://api.justdoneit.test/api/v1"),
                     tokenStorage = InMemoryTokenStorage(),
                     engine = engine
-                )
+                ) + projectDetailUiModule(platformFileBridge = recordingFileBridge)
             )
         }
         try {
@@ -95,9 +125,16 @@ class SharedKoinModulesTest {
             val teamStateHolder = koin.get<TeamStateHolder>()
             assertSame(teamStateHolder, koin.get<TeamStateHolder>())
             val usersRepository = koin.get<UsersRepository>()
+            val imageLoaderHolder = koin.get<AttachmentImageLoaderHolder>()
+            assertSame(imageLoaderHolder, koin.get<AttachmentImageLoaderHolder>())
+            // Deliberately do NOT call koin.get<PlatformFileBridge>() before logout to verify
+            // createdAtStart = true registers the session-clear listener eagerly.
 
             assertIs<ApiResult.Success<*>>(sessionManager.login("m.kowalski", "StrongPass123!"))
             assertIs<SessionState.Authenticated>(sessionManager.sessionState.value)
+
+            val mediaResponse = imageLoaderHolder.mediaHttpClient.get("projects/p-1/attachments/att-1/content")
+            assertEquals(HttpStatusCode.OK, mediaResponse.status)
 
             assertIs<ApiResult.Success<*>>(projectsList.refresh())
             assertEquals(listOf("p-1"), projectsList.state.value.items.map { it.id })
@@ -119,6 +156,7 @@ class SharedKoinModulesTest {
             assertEquals(0L, notifications.state.value.unreadCount)
             assertTrue(notifications.state.value.items.isEmpty())
             assertTrue(teamStateHolder.state.value.items.isEmpty())
+            assertEquals(1, cacheClearCalls)
 
             // Re-login: stale generation password-change signal is ignored, current generation redirects
             val staleGen = sessionManager.currentAppliedGeneration()

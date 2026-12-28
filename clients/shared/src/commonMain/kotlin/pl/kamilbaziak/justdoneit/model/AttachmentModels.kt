@@ -2,6 +2,8 @@ package pl.kamilbaziak.justdoneit.model
 
 import kotlinx.serialization.Serializable
 
+const val MAX_ATTACHMENT_SIZE_BYTES: Long = 15L * 1024L * 1024L
+
 @Serializable
 data class AttachmentItem(
     val id: String,

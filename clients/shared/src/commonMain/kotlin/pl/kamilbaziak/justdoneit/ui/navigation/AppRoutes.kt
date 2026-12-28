@@ -34,4 +34,7 @@ sealed interface MainRoute {
 
     @Serializable
     data object ChangePassword : MainRoute
+
+    @Serializable
+    data class ProjectDetail(val projectId: String) : MainRoute
 }

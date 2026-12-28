@@ -67,6 +67,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.ic_justdoneit_logo_dark
 import kotlinx.coroutines.launch
@@ -89,6 +90,7 @@ import pl.kamilbaziak.justdoneit.ui.screens.auth.LoginScreen
 import pl.kamilbaziak.justdoneit.ui.screens.notifications.NotificationsScreen
 import pl.kamilbaziak.justdoneit.ui.screens.profile.ChangePasswordScreen
 import pl.kamilbaziak.justdoneit.ui.screens.profile.ProfileScreen
+import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.ProjectDetailRoute
 import pl.kamilbaziak.justdoneit.ui.screens.projects.CreateProjectSheet
 import pl.kamilbaziak.justdoneit.ui.screens.projects.ProjectsListScreen
 import pl.kamilbaziak.justdoneit.ui.screens.team.CreateUserSheet
@@ -461,6 +463,7 @@ private fun AuthenticatedShell(user: UserProfile) {
     val isOnPool = currentDestination?.hasRoute<MainRoute.Pool>() == true
     val isOnNotifications = currentDestination?.hasRoute<MainRoute.Notifications>() == true
     val isOnTeam = currentDestination?.hasRoute<MainRoute.Team>() == true
+    val isOnProjectDetail = currentDestination?.hasRoute<MainRoute.ProjectDetail>() == true
 
     val showBackArrow = isOnChangePassword || (isManager && isOnProfile)
     val showTopBarProfileAction = isManager && !isOnProfile && !isOnChangePassword
@@ -494,7 +497,8 @@ private fun AuthenticatedShell(user: UserProfile) {
         containerColor = colors.background,
         snackbarHost = { AdaptiveBottomSnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            if (!isOnProjectDetail) {
+                TopAppBar(
                 title = {
                     Text(
                         text = topBarTitle,
@@ -548,9 +552,10 @@ private fun AuthenticatedShell(user: UserProfile) {
                     titleContentColor = colors.onBackground
                 )
             )
+            }
         },
         bottomBar = {
-            if (!isOnChangePassword) {
+            if (!isOnChangePassword && !isOnProjectDetail) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(color = colors.outlineVariant)
                     NavigationBar(
@@ -564,7 +569,8 @@ private fun AuthenticatedShell(user: UserProfile) {
                                 MainRoute.Notifications -> isOnNotifications
                                 MainRoute.Team -> isOnTeam
                                 MainRoute.Profile -> isOnProfile
-                                MainRoute.ChangePassword -> false
+                                MainRoute.ChangePassword,
+                                is MainRoute.ProjectDetail -> false
                             }
                             NavigationBarItem(
                                 selected = selected,
@@ -635,9 +641,13 @@ private fun AuthenticatedShell(user: UserProfile) {
         NavHost(
             navController = navController,
             startDestination = MainRoute.Projects,
-            modifier = Modifier
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
+            modifier = if (isOnProjectDetail) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+            }
         ) {
             composable<MainRoute.Projects> {
                 ProjectsListScreen(
@@ -650,11 +660,8 @@ private fun AuthenticatedShell(user: UserProfile) {
                     onRefresh = projectsViewModel::refresh,
                     onLoadNextPage = projectsViewModel::loadNextPage,
                     onProjectClick = { project ->
-                        coroutineScope.launch {
-                            snackbarHostState.showJustDoneItSnackbar(
-                                message = "Szczegóły projektu „${project.title}” pojawią się w AND-03.",
-                                tone = SnackbarTone.INFO
-                            )
+                        navController.navigate(MainRoute.ProjectDetail(project.id)) {
+                            launchSingleTop = true
                         }
                     },
                     onClaimProject = projectsViewModel::claimProject,
@@ -672,11 +679,8 @@ private fun AuthenticatedShell(user: UserProfile) {
                     onRefresh = poolViewModel::refresh,
                     onLoadNextPage = poolViewModel::loadNextPage,
                     onProjectClick = { project ->
-                        coroutineScope.launch {
-                            snackbarHostState.showJustDoneItSnackbar(
-                                message = "Szczegóły projektu „${project.title}” pojawią się w AND-03.",
-                                tone = SnackbarTone.INFO
-                            )
+                        navController.navigate(MainRoute.ProjectDetail(project.id)) {
+                            launchSingleTop = true
                         }
                     },
                     onClaimProject = poolViewModel::claimProject
@@ -693,14 +697,23 @@ private fun AuthenticatedShell(user: UserProfile) {
                         if (!notification.isRead) {
                             notificationsViewModel.markAsRead(notification.id)
                         }
-                        if (notification.projectId != null) {
-                            coroutineScope.launch {
-                                snackbarHostState.showJustDoneItSnackbar(
-                                    message = "Przejście do szczegółów projektu pojawi się w AND-03.",
-                                    tone = SnackbarTone.INFO
-                                )
+                        notification.projectId?.let { targetProjectId ->
+                            navController.navigate(MainRoute.ProjectDetail(targetProjectId)) {
+                                launchSingleTop = true
                             }
                         }
+                    }
+                )
+            }
+            composable<MainRoute.ProjectDetail> { backStackEntry ->
+                val route = backStackEntry.toRoute<MainRoute.ProjectDetail>()
+                ProjectDetailRoute(
+                    projectId = route.projectId,
+                    onBackClick = { navController.popBackStack() },
+                    onProjectMutated = {
+                        projectsViewModel.refresh()
+                        poolViewModel.refresh()
+                        notificationsViewModel.refresh()
                     }
                 )
             }

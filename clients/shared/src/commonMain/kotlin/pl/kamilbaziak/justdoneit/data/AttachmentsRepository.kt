@@ -4,6 +4,7 @@ import pl.kamilbaziak.justdoneit.model.AttachmentItem
 import pl.kamilbaziak.justdoneit.model.AttachmentType
 import pl.kamilbaziak.justdoneit.model.AttachmentUploadPayload
 import pl.kamilbaziak.justdoneit.model.DownloadedAttachment
+import pl.kamilbaziak.justdoneit.model.MAX_ATTACHMENT_SIZE_BYTES as MODEL_MAX_ATTACHMENT_SIZE_BYTES
 import pl.kamilbaziak.justdoneit.model.PageResponse
 import pl.kamilbaziak.justdoneit.network.ApiError
 import pl.kamilbaziak.justdoneit.network.ApiErrorCodes
@@ -37,7 +38,7 @@ interface AttachmentsRepository {
 
     companion object {
         const val DEFAULT_PAGE_SIZE = DEFAULT_API_PAGE_SIZE
-        const val MAX_ATTACHMENT_SIZE_BYTES: Long = 15L * 1024L * 1024L
+        const val MAX_ATTACHMENT_SIZE_BYTES: Long = MODEL_MAX_ATTACHMENT_SIZE_BYTES
     }
 }
 

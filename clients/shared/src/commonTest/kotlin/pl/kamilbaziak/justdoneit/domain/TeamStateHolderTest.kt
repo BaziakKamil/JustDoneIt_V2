@@ -264,4 +264,40 @@ class TeamStateHolderTest {
         assertIs<ApiResult.Failure>(selfRoleChange)
         assertEquals(ApiErrorCodes.CANNOT_CHANGE_OWN_ROLE, (selfRoleChange.error as ApiError.Http).code)
     }
+
+    @Test
+    fun loadActiveTeamMembersGatesWorkerAndAbortsWhenSessionGenerationChanges() = runTest {
+        val repo = FakeUsersRepository()
+        val workerHolder = TeamStateHolder(repo, currentUserProvider = { worker })
+        val workerResult = workerHolder.loadActiveTeamMembers()
+        assertIs<ApiResult.Success<List<UserProfile>>>(workerResult)
+        assertTrue(workerResult.data.isEmpty())
+        assertEquals(0, repo.listCalls)
+
+        var generation = 1L
+        var calls = 0
+        val changingSessionRepo = object : UsersRepository by repo {
+            override suspend fun listUsers(
+                isActive: Boolean?,
+                role: UserRole?,
+                search: String?,
+                page: Int,
+                size: Int,
+                sort: String?
+            ): ApiResult<PageResponse<UserProfile>> {
+                calls += 1
+                generation = 2L // simulate logout/account switch during page 0
+                return ApiResult.Success(PageResponse(listOf(worker), page = 0, size = 100, totalElements = 2, totalPages = 2))
+            }
+        }
+        val adminHolder = TeamStateHolder(
+            usersRepository = changingSessionRepo,
+            currentUserProvider = { admin },
+            sessionGenerationProvider = { generation }
+        )
+        val result = adminHolder.loadActiveTeamMembers()
+        assertIs<ApiResult.Success<List<UserProfile>>>(result)
+        assertTrue(result.data.isEmpty())
+        assertEquals(1, calls)
+    }
 }

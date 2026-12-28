@@ -60,7 +60,7 @@ fun ensureJustDoneItKoinStarted(
                     baseUrl = apiBaseUrl,
                     allowCleartextHttp = allowCleartextHttp
                 )
-            ) + sharedUiModule
+            ) + sharedUiModule + projectDetailUiModule()
         )
     }
 }

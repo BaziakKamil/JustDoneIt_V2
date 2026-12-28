@@ -249,6 +249,50 @@ class TeamStateHolder(
     }
 
     /**
+     * Loads all active team members visible to managers (`ADMIN` / `SUPERVISOR`).
+     * Returns an empty list without issuing network requests for `WORKER` or unauthenticated users.
+     */
+    suspend fun loadActiveTeamMembers(): ApiResult<List<UserProfile>> {
+        if (!RolePermissions.evaluate(currentUserProvider()).canViewTeam) {
+            return ApiResult.Success(emptyList())
+        }
+        val requestGeneration = sessionGenerationProvider()
+        val collected = mutableListOf<UserProfile>()
+        var page = 0
+        do {
+            if (requestGeneration != sessionGenerationProvider()) {
+                return ApiResult.Success(emptyList())
+            }
+            val result = usersRepository.listUsers(
+                isActive = true,
+                page = page,
+                size = MAX_PAGE_SIZE,
+                sort = DEFAULT_SORT
+            )
+            when (result) {
+                is ApiResult.Success -> {
+                    collected += result.data.content.filter { it.isActive }
+                    val hasMore = page + 1 < result.data.totalPages
+                    page += 1
+                    if (!hasMore || page >= MAX_TEAM_PAGES) break
+                }
+                is ApiResult.Failure -> {
+                    result.error.handleGlobalSessionSignal(requestGeneration, onPasswordChangeRequired)
+                    return result
+                }
+            }
+        } while (true)
+        if (requestGeneration != sessionGenerationProvider()) {
+            return ApiResult.Success(emptyList())
+        }
+        return ApiResult.Success(
+            collected
+                .distinctBy { it.id }
+                .sortedBy { it.fullName.lowercase() }
+        )
+    }
+
+    /**
      * Loads active users eligible to supervise a project.
      * - `SUPERVISOR`: returns only themselves without issuing an unnecessary network call.
      * - `ADMIN`: fetches active users and filters to `ADMIN` / `SUPERVISOR` sorted by full name.
@@ -285,6 +329,9 @@ class TeamStateHolder(
         val collected = mutableListOf<UserProfile>()
         var page = 0
         do {
+            if (requestGeneration != sessionGenerationProvider()) {
+                return ApiResult.Success(emptyList())
+            }
             val result = usersRepository.listUsers(
                 isActive = true,
                 role = role,
@@ -305,6 +352,9 @@ class TeamStateHolder(
                 }
             }
         } while (true)
+        if (requestGeneration != sessionGenerationProvider()) {
+            return ApiResult.Success(emptyList())
+        }
         return ApiResult.Success(collected)
     }
 
@@ -515,5 +565,6 @@ class TeamStateHolder(
         const val DEFAULT_SORT = "fullName,asc"
         private const val MAX_PAGE_SIZE = 100
         private const val MAX_SUPERVISOR_PAGES = 10
+        private const val MAX_TEAM_PAGES = 10
     }
 }
