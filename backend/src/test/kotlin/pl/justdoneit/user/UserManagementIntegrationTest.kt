@@ -674,7 +674,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
         assertEquals("szef@justdoneit.pl", created?.email)
         assertEquals("+48500777888", created?.phone)
         assertEquals(UserRole.ADMIN, created?.role)
-        assertEquals(false, created?.mustChangePassword)
+        assertEquals(true, created?.mustChangePassword)
 
         // Running again when users exist is a no-op
         runner.run(DefaultApplicationArguments())
@@ -686,6 +686,79 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
         }
         assertThrows(IllegalArgumentException::class.java) {
             BootstrapAdminProperties(username = "", password = "SomePassword123!")
+        }
+    }
+
+    @Test
+    fun `SUPERVISOR receives minimized PII on GET users and cannot search by email or phone`() {
+        worker.mustChangePassword = true
+        userRepository.save(worker)
+
+        val adminToken = login(admin.username, PASSWORD).accessToken
+        val supervisorToken = login(supervisor.username, PASSWORD).accessToken
+
+        // SUPERVISOR GET /users/{workerId}: email redacted, mustChangePassword hidden, work phone retained
+        mockMvc.get("/api/v1/users/${worker.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.username") { value("j.glazurnik") }
+            jsonPath("$.email") { doesNotExist() }
+            jsonPath("$.phone") { value("+48500000003") }
+            jsonPath("$.mustChangePassword") { value(false) }
+        }
+
+        // SUPERVISOR GET /users/{adminId}: both email AND ADMIN recovery phone are redacted
+        mockMvc.get("/api/v1/users/${admin.id}") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.username") { value("admin") }
+            jsonPath("$.email") { doesNotExist() }
+            jsonPath("$.phone") { doesNotExist() }
+            jsonPath("$.mustChangePassword") { value(false) }
+        }
+
+        // SUPERVISOR cannot probe users by private email or phone via search query
+        mockMvc.get("/api/v1/users?search=jan@justdoneit.pl") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalElements") { value(0) }
+        }
+        mockMvc.get("/api/v1/users?search=500000003") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalElements") { value(0) }
+        }
+        // SUPERVISOR can still search by username / fullName / specialization
+        mockMvc.get("/api/v1/users?search=glazurnik") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalElements") { value(1) }
+            jsonPath("$.content[0].email") { doesNotExist() }
+            jsonPath("$.content[0].mustChangePassword") { value(false) }
+        }
+
+        // SUPERVISOR GET /me still returns own full profile including email
+        mockMvc.get("/api/v1/me") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $supervisorToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.email") { value("marek@justdoneit.pl") }
+            jsonPath("$.phone") { value("+48500000002") }
+        }
+
+        // ADMIN retains full access including email, phone, mustChangePassword, and email search
+        mockMvc.get("/api/v1/users?search=jan@justdoneit.pl") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalElements") { value(1) }
+            jsonPath("$.content[0].email") { value("jan@justdoneit.pl") }
+            jsonPath("$.content[0].mustChangePassword") { value(true) }
         }
     }
 

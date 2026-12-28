@@ -11,6 +11,7 @@ import pl.justdoneit.user.UserRepository
 import pl.justdoneit.user.toProfileResponse
 import java.time.Clock
 import java.time.Instant
+import java.util.Locale
 import java.util.UUID
 
 @Service
@@ -33,7 +34,7 @@ class AuthService(
     fun login(request: LoginRequest, clientIp: String): AuthTokenResponse {
         val normalizedUsername = usernameNormalizer.normalizeOrNull(request.username)
         val isNormalizedUsername = normalizedUsername != null
-        val rateLimitUsernameKey = normalizedUsername ?: request.username.trim().lowercase()
+        val rateLimitUsernameKey = normalizedUsername ?: request.username.trim().lowercase(Locale.ROOT)
         loginRateLimiter.acquireLoginPermit(clientIp, rateLimitUsernameKey, isNormalizedUsername)
 
         var permitSettled = false

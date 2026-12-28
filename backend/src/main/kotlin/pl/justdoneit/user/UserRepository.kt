@@ -47,8 +47,8 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
             :hasSearch = FALSE
             OR LOWER(u.username) LIKE :searchPattern ESCAPE '\'
             OR LOWER(u.fullName) LIKE :searchPattern ESCAPE '\'
-            OR (u.email IS NOT NULL AND LOWER(u.email) LIKE :searchPattern ESCAPE '\')
-            OR (u.phone IS NOT NULL AND LOWER(u.phone) LIKE :searchPattern ESCAPE '\')
+            OR (:includeContactSearch = TRUE AND u.email IS NOT NULL AND LOWER(u.email) LIKE :searchPattern ESCAPE '\')
+            OR (:includeContactSearch = TRUE AND u.phone IS NOT NULL AND LOWER(u.phone) LIKE :searchPattern ESCAPE '\')
             OR LOWER(u.specialization) LIKE :searchPattern ESCAPE '\'
           )
         """
@@ -57,6 +57,7 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
         isActive: Boolean?,
         role: UserRole?,
         hasSearch: Boolean,
+        includeContactSearch: Boolean,
         searchPattern: String,
         pageable: Pageable
     ): Page<UserEntity>

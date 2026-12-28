@@ -17,7 +17,10 @@ data class UserProfileResponse(
     val role: UserRole,
     val mustChangePassword: Boolean,
     val isActive: Boolean
-)
+) {
+    override fun toString(): String =
+        "UserProfileResponse(id=$id, username=***, fullName=***, email=***, phone=***, specialization=$specialization, role=$role, mustChangePassword=$mustChangePassword, isActive=$isActive)"
+}
 
 data class CreateUserRequest(
     @field:NotBlank(message = "Username is required")
@@ -50,12 +53,18 @@ data class CreateUserRequest(
         message = PasswordPolicy.BYTE_LIMIT_MESSAGE
     )
     val password: String? = null
-)
+) {
+    override fun toString(): String =
+        "CreateUserRequest(username=***, fullName=***, email=***, phone=***, specialization=$specialization, role=$role, password=***)"
+}
 
 data class CreateUserResponse(
     val user: UserProfileResponse,
     val temporaryPassword: String?
-)
+) {
+    override fun toString(): String =
+        "CreateUserResponse(user=$user, temporaryPassword=***)"
+}
 
 data class UpdateUserRequest(
     @field:Size(max = 64, message = "Username is too long")
@@ -80,12 +89,18 @@ data class UpdateUserRequest(
     val role: UserRole? = null,
 
     val isActive: Boolean? = null
-)
+) {
+    override fun toString(): String =
+        "UpdateUserRequest(username=***, fullName=***, email=***, clearEmail=$clearEmail, phone=***, clearPhone=$clearPhone, specialization=$specialization, role=$role, isActive=$isActive)"
+}
 
 data class ResetPasswordResponse(
     val userId: UUID,
     val temporaryPassword: String
-)
+) {
+    override fun toString(): String =
+        "ResetPasswordResponse(userId=$userId, temporaryPassword=***)"
+}
 
 fun UserEntity.toProfileResponse(): UserProfileResponse = UserProfileResponse(
     id = id,
@@ -96,5 +111,22 @@ fun UserEntity.toProfileResponse(): UserProfileResponse = UserProfileResponse(
     specialization = specialization,
     role = role,
     mustChangePassword = mustChangePassword,
+    isActive = isActive
+)
+
+/**
+ * Minimized directory projection for `SUPERVISOR` callers on `GET /api/v1/users`:
+ * redacts private recovery `email`, hides `mustChangePassword` account state, and hides
+ * `ADMIN` phone recovery details while retaining field crew contact phone numbers.
+ */
+fun UserEntity.toSupervisorProfileResponse(): UserProfileResponse = UserProfileResponse(
+    id = id,
+    username = username,
+    fullName = fullName,
+    email = null,
+    phone = if (role == UserRole.ADMIN) null else phone,
+    specialization = specialization,
+    role = role,
+    mustChangePassword = false,
     isActive = isActive
 )

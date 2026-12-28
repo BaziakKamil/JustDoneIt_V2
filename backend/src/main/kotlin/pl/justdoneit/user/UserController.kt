@@ -29,12 +29,15 @@ class UserController(
 ) {
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
-    @Operation(summary = "List users with filtering, search, and pagination")
+    @Operation(
+        summary = "List users with filtering, search, and pagination",
+        description = "ADMIN receives full profiles and searches email/phone. SUPERVISOR receives minimized directory profiles (email omitted, mustChangePassword=false, ADMIN phone omitted) and searches username/fullName/specialization only."
+    )
     fun listUsers(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @RequestParam(required = false) isActive: Boolean?,
         @RequestParam(required = false) role: UserRole?,
-        @Parameter(description = "Case-insensitive search by username, fullName, email, phone, or specialization (max 100 chars)")
+        @Parameter(description = "Case-insensitive search by username, fullName, or specialization (ADMIN also searches email and phone; max 100 chars)")
         @RequestParam(required = false) search: String?,
         @Parameter(description = "Zero-based page index (default 0)")
         @RequestParam(required = false) page: Int?,

@@ -700,6 +700,29 @@ class AuthIntegrationTest : IntegrationTestBase() {
         assertNotNull(refreshTokenRepository.findById(activeToken.id).orElse(null))
     }
 
+    @Test
+    fun `fails closed when cookie transport is disabled and rejects empty refresh or logout body`() {
+        // Requesting cookie mode while web-cookie.enabled=false returns 403 instead of silently issuing JSON token
+        mockMvc.post("/api/v1/auth/login") {
+            header(WebRefreshCookieHelper.HEADER_REFRESH_TRANSPORT, WebRefreshCookieHelper.TRANSPORT_COOKIE)
+            contentType = MediaType.APPLICATION_JSON
+            content = objectMapper.writeValueAsString(LoginRequest(USER_USERNAME, INITIAL_PASSWORD))
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("FORBIDDEN") }
+        }
+
+        // Empty body on /refresh and /logout returns 400 VALIDATION_ERROR when web-cookie is disabled
+        mockMvc.post("/api/v1/auth/refresh").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("VALIDATION_ERROR") }
+        }
+        mockMvc.post("/api/v1/auth/logout").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("VALIDATION_ERROR") }
+        }
+    }
+
     private fun login(username: String, password: String): AuthTokenResponse {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON

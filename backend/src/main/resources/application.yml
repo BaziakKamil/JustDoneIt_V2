@@ -35,6 +35,8 @@ server:
   forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:none}
   tomcat:
     max-swallow-size: 20MB
+    remoteip:
+      internal-proxies: ${SERVER_TOMCAT_INTERNAL_PROXIES:}
   error:
     whitelabel:
       enabled: false
@@ -73,9 +75,18 @@ app:
     allow-credentials: ${CORS_ALLOW_CREDENTIALS:true}
   auth:
     user-state-cache-ttl: ${USER_STATE_CACHE_TTL:30s}
+    web-cookie:
+      enabled: ${AUTH_WEB_COOKIE_ENABLED:false}
+      cookie-name: ${AUTH_WEB_COOKIE_NAME:__Host-jdi_refresh}
+      secure: ${AUTH_WEB_COOKIE_SECURE:true}
+      same-site: ${AUTH_WEB_COOKIE_SAME_SITE:Strict}
+      path: ${AUTH_WEB_COOKIE_PATH:/}
   password-reset:
     ttl: ${PASSWORD_RESET_TTL:15m}
     max-attempts: ${PASSWORD_RESET_MAX_ATTEMPTS:5}
+    cooldown: ${PASSWORD_RESET_COOLDOWN:60s}
+    max-requests-per-day: ${PASSWORD_RESET_MAX_REQUESTS_PER_DAY:5}
+    hmac-secret: ${PASSWORD_RESET_HMAC_SECRET:}
     log-code-enabled: ${PASSWORD_RESET_LOG_CODE_ENABLED:false}
   rate-limit:
     login:
@@ -94,6 +105,7 @@ app:
     email: ${BOOTSTRAP_ADMIN_EMAIL:}
     phone: ${BOOTSTRAP_ADMIN_PHONE:}
     specialization: ${BOOTSTRAP_ADMIN_SPECIALIZATION:admin}
+    require-password-change: ${BOOTSTRAP_ADMIN_REQUIRE_PASSWORD_CHANGE:true}
   jwt:
     secret: ${JWT_SECRET}
     issuer: ${JWT_ISSUER:justdoneit}

@@ -10,6 +10,7 @@ import java.net.InetAddress
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
 import java.util.UUID
 
 @Component
@@ -27,11 +28,6 @@ class LoginRateLimiter(
         clock = clock
     )
     private val forgotPasswordIpBucket = FixedCountWindowBucket(
-        maxRequests = properties.forgotPasswordMaxRequestsPerWindow,
-        window = properties.window,
-        clock = clock
-    )
-    private val forgotPasswordIdentifierBucket = FixedCountWindowBucket(
         maxRequests = properties.forgotPasswordMaxRequestsPerWindow,
         window = properties.window,
         clock = clock
@@ -121,29 +117,15 @@ class LoginRateLimiter(
         authEndpointIpBucket.checkAndRecord("${normalizeIpKey(clientIp)}|$endpoint")
     }
 
-    fun checkForgotPasswordRateLimit(clientIp: String, identifierKey: String, isValidContact: Boolean) {
-        val ipKey = normalizeIpKey(clientIp)
-        val recordedAt = forgotPasswordIpBucket.checkAndRecord(ipKey)
-        if (isValidContact) {
-            try {
-                forgotPasswordIdentifierBucket.checkAndRecord(normalizeKey(identifierKey))
-            } catch (ex: RuntimeException) {
-                forgotPasswordIpBucket.rollback(ipKey, recordedAt)
-                throw ex
-            }
-        }
+    fun checkForgotPasswordRateLimit(clientIp: String) {
+        forgotPasswordIpBucket.checkAndRecord(normalizeIpKey(clientIp))
     }
 
     fun checkResetConfirmRateLimit(clientIp: String, identifierKey: String) {
         val ipKey = normalizeIpKey(clientIp)
         val normalizedIdentifier = normalizeKey(identifierKey)
-        val recordedAt = resetConfirmIpBucket.checkAndRecord(ipKey)
-        try {
-            resetConfirmCompositeBucket.checkAndRecord("$ipKey|$normalizedIdentifier")
-        } catch (ex: RuntimeException) {
-            resetConfirmIpBucket.rollback(ipKey, recordedAt)
-            throw ex
-        }
+        resetConfirmIpBucket.checkAndRecord(ipKey)
+        resetConfirmCompositeBucket.checkAndRecord("$ipKey|$normalizedIdentifier")
     }
 
     fun clear() {
@@ -153,12 +135,11 @@ class LoginRateLimiter(
         changePasswordBucket.clear()
         authEndpointIpBucket.clear()
         forgotPasswordIpBucket.clear()
-        forgotPasswordIdentifierBucket.clear()
         resetConfirmIpBucket.clear()
         resetConfirmCompositeBucket.clear()
     }
 
-    private fun normalizeKey(value: String): String = value.trim().lowercase()
+    private fun normalizeKey(value: String): String = value.trim().lowercase(Locale.ROOT)
 
     internal fun normalizeIpKey(rawIp: String): String {
         val trimmed = rawIp.trim().substringBefore('%')
@@ -255,7 +236,7 @@ class LoginRateLimiter(
             .ticker(clock.toCaffeineTicker())
             .build()
 
-        fun checkAndRecord(key: String): Instant {
+        fun checkAndRecord(key: String) {
             val now = clock.instant()
             val cutoff = now.minus(window)
             var retryAfterSeconds: Long? = null
@@ -275,16 +256,6 @@ class LoginRateLimiter(
                     retryAfterSeconds = it,
                     message = "Too many requests. Please try again later."
                 )
-            }
-            return now
-        }
-
-        fun rollback(key: String, recordedAt: Instant) {
-            cache.asMap().computeIfPresent(key) { _, existing ->
-                val idx = existing.lastIndexOf(recordedAt)
-                if (idx < 0) return@computeIfPresent existing
-                val updated = existing.toMutableList().apply { removeAt(idx) }
-                updated.ifEmpty { null }
             }
         }
 

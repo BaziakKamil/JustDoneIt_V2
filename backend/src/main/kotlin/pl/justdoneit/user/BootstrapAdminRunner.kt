@@ -48,7 +48,7 @@ class BootstrapAdminRunner(
                 specialization = properties.specialization.trim().ifEmpty { "admin" },
                 role = UserRole.ADMIN,
                 passwordHash = checkNotNull(passwordEncoder.encode(properties.password)),
-                mustChangePassword = false,
+                mustChangePassword = properties.requirePasswordChange,
                 isActive = true,
                 createdAt = now,
                 updatedAt = now

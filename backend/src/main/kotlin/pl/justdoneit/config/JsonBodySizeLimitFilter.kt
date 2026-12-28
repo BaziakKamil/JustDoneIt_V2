@@ -15,6 +15,7 @@ import pl.justdoneit.shared.ProblemDetailResponseWriter
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 
 /**
  * Enforces a strict byte cap on non-multipart request bodies (e.g. JSON on permitAll() auth endpoints)
@@ -31,7 +32,7 @@ class JsonBodySizeLimitFilter(
         filterChain: FilterChain
     ) {
         val contentType = request.contentType
-        if (contentType != null && contentType.lowercase().startsWith(MediaType.MULTIPART_FORM_DATA_VALUE)) {
+        if (contentType != null && contentType.lowercase(Locale.ROOT).startsWith(MediaType.MULTIPART_FORM_DATA_VALUE)) {
             filterChain.doFilter(request, response)
             return
         }

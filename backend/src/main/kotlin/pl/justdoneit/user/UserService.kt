@@ -79,18 +79,20 @@ class UserService(
             isActive = effectiveActiveFilter,
             role = role,
             hasSearch = hasSearch,
+            includeContactSearch = isAdmin,
             searchPattern = searchPattern,
             pageable = pageable
-        ).map { it.toProfileResponse() }.toPageResponse()
+        ).map { if (isAdmin) it.toProfileResponse() else it.toSupervisorProfileResponse() }.toPageResponse()
     }
 
     @Transactional(readOnly = true)
     fun getUserById(actor: AuthenticatedUser, userId: UUID): UserProfileResponse {
         val user = findUserOrThrow(userId)
-        if (actor.role != UserRole.ADMIN && !user.isActive) {
+        val isAdmin = actor.role == UserRole.ADMIN
+        if (!isAdmin && !user.isActive) {
             throw ResourceNotFoundException("User not found")
         }
-        return user.toProfileResponse()
+        return if (isAdmin) user.toProfileResponse() else user.toSupervisorProfileResponse()
     }
 
     fun createUser(request: CreateUserRequest): CreateUserResponse {
