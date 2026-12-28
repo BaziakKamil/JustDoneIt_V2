@@ -1,0 +1,409 @@
+package pl.kamilbaziak.justdoneit.ui.viewmodel
+
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import pl.kamilbaziak.justdoneit.auth.AuthSessionFactory
+import pl.kamilbaziak.justdoneit.auth.SessionState
+import pl.kamilbaziak.justdoneit.model.AuthTokens
+import pl.kamilbaziak.justdoneit.network.ApiClientConfig
+import pl.kamilbaziak.justdoneit.security.InMemoryTokenStorage
+import pl.kamilbaziak.justdoneit.ui.theme.InMemoryThemePreferenceStorage
+import pl.kamilbaziak.justdoneit.ui.theme.ThemeMode
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AuthUiFlowTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun loginViewModelHandles401Neutral429RateLimitAndRedactsToString() = runTest(testDispatcher) {
+        var mode = "401"
+        val engine = testMockEngine { request ->
+            if (request.method == HttpMethod.Post && request.url.encodedPath == "/api/v1/auth/login") {
+                when (mode) {
+                    "401" -> respond(
+                        content = """{"status":401,"title":"Unauthorized","code":"INVALID_CREDENTIALS","detail":"Bad credentials"}""",
+                        status = HttpStatusCode.Unauthorized,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.ProblemJson.toString())
+                    )
+                    "429" -> respond(
+                        content = """{"status":429,"title":"Too Many Requests","code":"TOO_MANY_REQUESTS","detail":"Rate limited"}""",
+                        status = HttpStatusCode.TooManyRequests,
+                        headers = headersOf(
+                            HttpHeaders.ContentType to listOf(ContentType.Application.ProblemJson.toString()),
+                            HttpHeaders.RetryAfter to listOf("12")
+                        )
+                    )
+                    else -> respond(
+                        content = """{"accessToken":"at-1","refreshToken":"rt-1","expiresInSeconds":900,"user":{"id":"u-1","username":"t.nowak","fullName":"Tomasz Nowak","specialization":"Tiler","role":"WORKER","mustChangePassword":false,"isActive":true}}""",
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+            } else {
+                error("Unexpected request: ${request.method} ${request.url}")
+            }
+        }
+        val bundle = AuthSessionFactory.create(
+            config = ApiClientConfig("https://api.justdoneit.test/api/v1"),
+            tokenStorage = InMemoryTokenStorage(),
+            engine = engine
+        )
+        try {
+            val vm = LoginViewModel(bundle.sessionManager, enableRateLimitTicker = false)
+            vm.onUsernameChanged("  T.Nowak ")
+            vm.onPasswordChanged("WrongPass123!")
+
+            val redacted = vm.uiState.value.toString()
+            assertFalse(redacted.contains("T.Nowak"))
+            assertFalse(redacted.contains("WrongPass123!"))
+
+            vm.submit()
+            advanceUntilIdle()
+            assertEquals("Nieprawidłowy login lub hasło.", vm.uiState.value.errorMessage)
+            assertEquals("WrongPass123!", vm.uiState.value.password)
+
+            mode = "429"
+            vm.submit()
+            advanceUntilIdle()
+            assertEquals(12L, vm.uiState.value.rateLimitRemainingSeconds)
+            assertFalse(vm.uiState.value.canSubmit)
+
+            val successVm = LoginViewModel(bundle.sessionManager, enableRateLimitTicker = false)
+            mode = "200"
+            successVm.onUsernameChanged("T.Nowak")
+            successVm.onPasswordChanged("CorrectPass123!")
+            successVm.submit()
+            advanceUntilIdle()
+
+            assertEquals("", successVm.uiState.value.password)
+            assertNull(successVm.uiState.value.errorMessage)
+            assertIs<SessionState.Authenticated>(bundle.sessionManager.sessionState.value)
+        } finally {
+            bundle.close()
+            engine.close()
+        }
+    }
+
+    @Test
+    fun loginViewModelClampsAbnormalRetryAfterAndTicksDownWhenEnabled() = runTest(testDispatcher) {
+        val engine = testMockEngine { _ ->
+            respond(
+                content = """{"status":429,"title":"Too Many Requests","code":"TOO_MANY_REQUESTS"}""",
+                status = HttpStatusCode.TooManyRequests,
+                headers = headersOf(
+                    HttpHeaders.ContentType to listOf(ContentType.Application.ProblemJson.toString()),
+                    HttpHeaders.RetryAfter to listOf("99999")
+                )
+            )
+        }
+        val bundle = AuthSessionFactory.create(
+            config = ApiClientConfig("https://api.justdoneit.test/api/v1"),
+            tokenStorage = InMemoryTokenStorage(),
+            engine = engine
+        )
+        try {
+            val vm = LoginViewModel(
+                sessionManager = bundle.sessionManager,
+                enableRateLimitTicker = true,
+                timeSource = testScheduler.timeSource
+            )
+            vm.onUsernameChanged("t.nowak")
+            vm.onPasswordChanged("WrongPass123!")
+            vm.submit()
+            testScheduler.runCurrent()
+            // Clamped to 900s max
+            assertEquals(900L, vm.uiState.value.rateLimitRemainingSeconds)
+            testScheduler.advanceTimeBy(1_000L)
+            testScheduler.runCurrent()
+            assertEquals(899L, vm.uiState.value.rateLimitRemainingSeconds)
+            advanceUntilIdle()
+            assertEquals(0L, vm.uiState.value.rateLimitRemainingSeconds)
+        } finally {
+            bundle.close()
+            engine.close()
+        }
+    }
+
+    @Test
+    fun passwordRecoveryViewModelRunsTwoStepFlowRedactsToStringAndClearsOnExit() = runTest(testDispatcher) {
+        var confirmShouldFail = true
+        val engine = testMockEngine { request ->
+            when {
+                request.method == HttpMethod.Post && request.url.encodedPath == "/api/v1/auth/forgot-password" ->
+                    respond(
+                        content = """{"message":"Jeśli podane dane są przypisane do konta, wysłaliśmy kod."}""",
+                        status = HttpStatusCode.Accepted,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                request.method == HttpMethod.Post && request.url.encodedPath == "/api/v1/auth/reset-password/confirm" ->
+                    if (confirmShouldFail) {
+                        respond(
+                            content = """{"status":400,"title":"Bad Request","code":"INVALID_RESET_CODE","detail":"Invalid code"}""",
+                            status = HttpStatusCode.BadRequest,
+                            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.ProblemJson.toString())
+                        )
+                    } else {
+                        respond(content = "", status = HttpStatusCode.NoContent)
+                    }
+                else -> error("Unexpected request: ${request.method} ${request.url}")
+            }
+        }
+        val bundle = AuthSessionFactory.create(
+            config = ApiClientConfig("https://api.justdoneit.test/api/v1"),
+            tokenStorage = InMemoryTokenStorage(),
+            engine = engine
+        )
+        try {
+            val vm = PasswordRecoveryViewModel(bundle.sessionManager)
+            vm.onIdentifierChanged("jan@firma.pl")
+            vm.submitForgotPassword()
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.requestSubmitted)
+            assertNotNull(vm.uiState.value.requestConfirmationMessage)
+
+            vm.onResetCodeChanged("ab2cdef3")
+            assertEquals("AB2C-DEF3", vm.uiState.value.resetCode)
+            vm.onNewPasswordChanged("NewStrongPass123!")
+            vm.onConfirmPasswordChanged("NewStrongPass123!")
+            assertTrue(vm.uiState.value.canConfirmReset)
+
+            val redacted = vm.uiState.value.toString()
+            assertFalse(redacted.contains("jan@firma.pl"))
+            assertFalse(redacted.contains("AB2C-DEF3"))
+            assertFalse(redacted.contains("NewStrongPass123!"))
+
+            vm.submitConfirmReset()
+            advanceUntilIdle()
+            assertNotNull(vm.uiState.value.confirmError)
+            assertFalse(vm.uiState.value.resetCompleted)
+            assertEquals("AB2C-DEF3", vm.uiState.value.resetCode)
+
+            confirmShouldFail = false
+            vm.submitConfirmReset()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.resetCompleted)
+            assertEquals("", vm.uiState.value.identifier)
+            assertEquals("", vm.uiState.value.resetCode)
+            assertEquals("", vm.uiState.value.newPassword)
+            assertEquals("", vm.uiState.value.confirmPassword)
+
+            vm.onIdentifierChanged("other@firma.pl")
+            vm.clear()
+            assertEquals("", vm.uiState.value.identifier)
+        } finally {
+            bundle.close()
+            engine.close()
+        }
+    }
+
+    @Test
+    fun changePasswordViewModelClearsFieldsAfterSuccessAndRedactsToString() = runTest(testDispatcher) {
+        val engine = testMockEngine { request ->
+            when {
+                request.method == HttpMethod.Post && request.url.encodedPath == "/api/v1/auth/login" -> respond(
+                    content = """{"accessToken":"at-temp","refreshToken":"rt-temp","expiresInSeconds":900,"user":{"id":"u-1","username":"t.nowak","fullName":"Tomasz Nowak","specialization":"Tiler","role":"WORKER","mustChangePassword":true,"isActive":true}}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                request.method == HttpMethod.Post && request.url.encodedPath == "/api/v1/auth/change-password" -> respond(
+                    content = """{"accessToken":"at-new","refreshToken":"rt-new","expiresInSeconds":900}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                request.method == HttpMethod.Get && request.url.encodedPath == "/api/v1/me" -> respond(
+                    content = """{"id":"u-1","username":"t.nowak","fullName":"Tomasz Nowak","specialization":"Tiler","role":"WORKER","mustChangePassword":false,"isActive":true}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                else -> error("Unexpected request: ${request.method} ${request.url}")
+            }
+        }
+        val bundle = AuthSessionFactory.create(
+            config = ApiClientConfig("https://api.justdoneit.test/api/v1"),
+            tokenStorage = InMemoryTokenStorage(),
+            engine = engine
+        )
+        try {
+            bundle.sessionManager.login("t.nowak", "TempPass123!")
+            assertIs<SessionState.MustChangePassword>(bundle.sessionManager.sessionState.value)
+
+            val vm = ChangePasswordViewModel(bundle.sessionManager)
+            vm.onCurrentPasswordChanged("TempPass123!")
+            vm.onNewPasswordChanged("NewStrongPass123!")
+            vm.onConfirmPasswordChanged("NewStrongPass123!")
+            assertTrue(vm.uiState.value.canSubmit)
+            assertFalse(vm.uiState.value.toString().contains("NewStrongPass123!"))
+
+            vm.submit()
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.succeeded)
+            assertEquals("", vm.uiState.value.currentPassword)
+            assertEquals("", vm.uiState.value.newPassword)
+            assertEquals("", vm.uiState.value.confirmPassword)
+            assertIs<SessionState.Authenticated>(bundle.sessionManager.sessionState.value)
+        } finally {
+            bundle.close()
+            engine.close()
+        }
+    }
+
+    @Test
+    fun sessionViewModelAndProfileViewModelHandleRestoreThemeAndLogout() = runTest(testDispatcher) {
+        val tokenStorage = InMemoryTokenStorage()
+        tokenStorage.save(AuthTokens("at-old", "rt-old", 900))
+        val themeStorage = InMemoryThemePreferenceStorage(ThemeMode.SYSTEM)
+        var failMe = true
+        val engine = testMockEngine { request ->
+            when {
+                request.url.encodedPath == "/api/v1/me" -> {
+                    if (failMe) {
+                        respond(
+                            content = """{"status":503,"title":"Service Unavailable"}""",
+                            status = HttpStatusCode.ServiceUnavailable,
+                            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.ProblemJson.toString())
+                        )
+                    } else {
+                        respond(
+                            content = """{"id":"u-1","username":"t.nowak","fullName":"Tomasz Nowak","specialization":"Tiler","role":"WORKER","mustChangePassword":false,"isActive":true}""",
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                        )
+                    }
+                }
+                request.method == HttpMethod.Post && request.url.encodedPath == "/api/v1/auth/logout" ->
+                    respond(content = "", status = HttpStatusCode.NoContent)
+                else -> error("Unexpected request: ${request.method} ${request.url}")
+            }
+        }
+        val bundle = AuthSessionFactory.create(
+            config = ApiClientConfig("https://api.justdoneit.test/api/v1"),
+            tokenStorage = tokenStorage,
+            engine = engine
+        )
+        try {
+            val sessionVm = SessionViewModel(bundle.sessionManager, autoRestore = false)
+            assertTrue(sessionVm.consumeSessionExpiredNotice())
+            assertFalse(sessionVm.consumeSessionExpiredNotice())
+
+            val authStore = sessionVm.viewModelStoreFor("auth-SIGNED_OUT")
+            assertSame(authStore, sessionVm.viewModelStoreFor("auth-SIGNED_OUT"))
+            val userStore = sessionVm.viewModelStoreFor("authenticated-u-1")
+            assertNotSame(authStore, userStore)
+
+            sessionVm.retryRestore()
+            advanceUntilIdle()
+            assertIs<SessionState.Loading>(sessionVm.sessionState.value)
+            assertNotNull(sessionVm.restoreError.value)
+            assertNotNull(tokenStorage.load())
+
+            failMe = false
+            sessionVm.retryRestore()
+            advanceUntilIdle()
+            assertNull(sessionVm.restoreError.value)
+            assertIs<SessionState.Authenticated>(sessionVm.sessionState.value)
+            // Transitioning to Authenticated resets the one-shot session-expired notice flag.
+            assertTrue(sessionVm.consumeSessionExpiredNotice())
+
+            val profileVm = ProfileViewModel(bundle.sessionManager, themeStorage)
+            profileVm.setThemeMode(ThemeMode.DARK)
+            advanceUntilIdle()
+            assertEquals(ThemeMode.DARK, profileVm.themeMode.value)
+
+            failMe = true
+            profileVm.refreshProfile()
+            advanceUntilIdle()
+            assertNotNull(profileVm.errorMessage.value)
+
+            failMe = false
+            profileVm.refreshProfile()
+            advanceUntilIdle()
+            assertNull(profileVm.errorMessage.value)
+
+            profileVm.logout()
+            advanceUntilIdle()
+            assertIs<SessionState.Unauthenticated>(bundle.sessionManager.sessionState.value)
+        } finally {
+            bundle.close()
+            engine.close()
+        }
+    }
+
+    @Test
+    fun loginViewModelGuardsDoubleTapSynchronously() = runTest(testDispatcher) {
+        var loginCalls = 0
+        val engine = testMockEngine { _ ->
+            loginCalls += 1
+            respond(
+                content = """{"status":401,"title":"Unauthorized","code":"INVALID_CREDENTIALS"}""",
+                status = HttpStatusCode.Unauthorized,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.ProblemJson.toString())
+            )
+        }
+        val bundle = AuthSessionFactory.create(
+            config = ApiClientConfig("https://api.justdoneit.test/api/v1"),
+            tokenStorage = InMemoryTokenStorage(),
+            engine = engine
+        )
+        try {
+            val vm = LoginViewModel(bundle.sessionManager, enableRateLimitTicker = false)
+            vm.onUsernameChanged("t.nowak")
+            vm.onPasswordChanged("WrongPass123!")
+            vm.submit()
+            vm.submit()
+            advanceUntilIdle()
+            assertEquals(1, loginCalls)
+        } finally {
+            bundle.close()
+            engine.close()
+        }
+    }
+
+    private fun testMockEngine(
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData
+    ): MockEngine = MockEngine(
+        MockEngineConfig().apply {
+            dispatcher = testDispatcher
+            addHandler(handler)
+        }
+    )
+}
