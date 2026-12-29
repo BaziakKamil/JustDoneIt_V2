@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.BorderStroke
@@ -22,7 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.project_detail_unknown_person
@@ -166,31 +171,14 @@ fun StageAssignmentsCard(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun StageAssignmentsCardLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
+private fun StageAssignmentsCardPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             StageAssignmentsCard(
                 assignments = listOf(ProjectDetailPreviewFixtures.sampleAssignment),
                 canManageAssignments = true,
-                isMutating = false,
-                onAssignWorkersClick = {},
-                onUnassignWorkerClick = {},
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun StageAssignmentsCardDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            StageAssignmentsCard(
-                assignments = emptyList(),
-                canManageAssignments = false,
                 isMutating = false,
                 onAssignWorkersClick = {},
                 onUnassignWorkerClick = {},

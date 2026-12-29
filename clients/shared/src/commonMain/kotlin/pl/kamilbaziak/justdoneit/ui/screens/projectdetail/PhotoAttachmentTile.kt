@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.BorderStroke
@@ -27,7 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
 import justdoneit.shared.generated.resources.Res
@@ -193,32 +198,15 @@ fun PhotoAttachmentTile(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun PhotoAttachmentTileLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
+private fun PhotoAttachmentTilePreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             PhotoAttachmentTile(
                 attachment = ProjectDetailPreviewFixtures.samplePhotoAttachment,
                 imageUrl = "",
                 canDelete = true,
-                onOpenClick = {},
-                onDeleteClick = {},
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun PhotoAttachmentTileDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            PhotoAttachmentTile(
-                attachment = ProjectDetailPreviewFixtures.samplePhotoAttachment,
-                imageUrl = "",
-                canDelete = false,
                 onOpenClick = {},
                 onDeleteClick = {},
                 modifier = Modifier.padding(16.dp)

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.auth
 
 import androidx.compose.foundation.BorderStroke
@@ -32,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,10 +46,23 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.brand_logo_description
+import justdoneit.shared.generated.resources.brand_name
+import justdoneit.shared.generated.resources.brand_tagline
 import justdoneit.shared.generated.resources.ic_justdoneit_logo_dark
+import justdoneit.shared.generated.resources.login_forgot_password
+import justdoneit.shared.generated.resources.login_password_label
+import justdoneit.shared.generated.resources.login_rate_limit_icon_description
+import justdoneit.shared.generated.resources.login_rate_limit_message
+import justdoneit.shared.generated.resources.login_submit
+import justdoneit.shared.generated.resources.login_username_label
+import justdoneit.shared.generated.resources.login_username_placeholder
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
 import pl.kamilbaziak.justdoneit.ui.components.PasswordTextField
 import pl.kamilbaziak.justdoneit.ui.platform.AdaptiveBottomSnackbarHost
@@ -88,7 +107,7 @@ fun LoginScreen(
             ) {
                 Image(
                     painter = painterResource(Res.drawable.ic_justdoneit_logo_dark),
-                    contentDescription = "Logo JustDoneIt",
+                    contentDescription = stringResource(Res.string.brand_logo_description),
                     modifier = Modifier
                         .size(64.dp)
                         .clip(MaterialTheme.shapes.large)
@@ -99,12 +118,12 @@ fun LoginScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "JustDoneIt",
+                        text = stringResource(Res.string.brand_name),
                         style = MaterialTheme.typography.headlineLarge,
                         color = colors.onBackground
                     )
                     Text(
-                        text = "Dziennik Budowy i koordynacja ekip",
+                        text = stringResource(Res.string.brand_tagline),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant
                     )
@@ -125,8 +144,8 @@ fun LoginScreen(
                         OutlinedTextField(
                             value = uiState.username,
                             onValueChange = onUsernameChanged,
-                            label = { Text("Login (username)") },
-                            placeholder = { Text("np. t.nowak") },
+                            label = { Text(stringResource(Res.string.login_username_label)) },
+                            placeholder = { Text(stringResource(Res.string.login_username_placeholder)) },
                             singleLine = true,
                             enabled = !uiState.isSubmitting,
                             shape = MaterialTheme.shapes.small,
@@ -145,7 +164,7 @@ fun LoginScreen(
                         PasswordTextField(
                             value = uiState.password,
                             onValueChange = onPasswordChanged,
-                            label = "Hasło",
+                            label = stringResource(Res.string.login_password_label),
                             visible = uiState.isPasswordVisible,
                             onToggleVisibility = onTogglePasswordVisibility,
                             enabled = !uiState.isSubmitting,
@@ -156,10 +175,11 @@ fun LoginScreen(
                             }
                         )
 
+                        val errorMessage = uiState.errorMessage?.asString()
                         if (uiState.rateLimitRemainingSeconds > 0L) {
                             RateLimitBanner(remainingSeconds = uiState.rateLimitRemainingSeconds)
-                        } else if (uiState.errorMessage != null) {
-                            InlineErrorBanner(message = uiState.errorMessage)
+                        } else if (errorMessage != null) {
+                            InlineErrorBanner(message = errorMessage)
                         }
 
                         Button(
@@ -171,7 +191,7 @@ fun LoginScreen(
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 50.dp)
+                                .heightIn(min = 48.dp)
                         ) {
                             if (uiState.isSubmitting) {
                                 CircularProgressIndicator(
@@ -181,7 +201,7 @@ fun LoginScreen(
                                 )
                             } else {
                                 Text(
-                                    text = "Zaloguj się",
+                                    text = stringResource(Res.string.login_submit),
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
@@ -193,10 +213,11 @@ fun LoginScreen(
                         ) {
                             TextButton(
                                 onClick = onForgotPasswordClick,
-                                enabled = !uiState.isSubmitting
+                                enabled = !uiState.isSubmitting,
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Text(
-                                    text = "Nie pamiętam hasła",
+                                    text = stringResource(Res.string.login_forgot_password),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = colors.secondary
                                 )
@@ -220,20 +241,36 @@ private fun RateLimitBanner(remainingSeconds: Long) {
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Rounded.LockClock,
-                contentDescription = "Limit prób logowania",
+                contentDescription = stringResource(Res.string.login_rate_limit_icon_description),
                 tint = colors.onErrorContainer,
                 modifier = Modifier.size(20.dp)
             )
             Text(
-                text = "Zbyt wiele nieudanych prób. Spróbuj ponownie za $remainingSeconds s.",
+                text = stringResource(Res.string.login_rate_limit_message, remainingSeconds),
                 style = MaterialTheme.typography.bodyMedium.tabular(),
                 color = colors.onErrorContainer
             )
         }
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun LoginScreenPreview() {
+    JustDoneItTheme {
+        LoginScreen(
+            uiState = LoginUiState(username = "k.baziak"),
+            snackbarHostState = remember { SnackbarHostState() },
+            onUsernameChanged = {},
+            onPasswordChanged = {},
+            onTogglePasswordVisibility = {},
+            onSubmit = {},
+            onForgotPasswordClick = {}
+        )
     }
 }

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.components
 
 import androidx.compose.foundation.BorderStroke
@@ -21,7 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.retry_banner_action
@@ -115,25 +120,10 @@ fun RetryBanner(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun RetryBannerLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            RetryBanner(
-                errorMessage = "Brak połączenia z serwerem. Sprawdź zasięg i spróbuj ponownie.",
-                isRetrying = false,
-                onRetryClick = {},
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun RetryBannerDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
+private fun RetryBannerPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             RetryBanner(
                 errorMessage = "Brak połączenia z serwerem. Sprawdź zasięg i spróbuj ponownie.",

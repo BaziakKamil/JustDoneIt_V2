@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.theme
 
 import androidx.compose.material3.darkColorScheme
@@ -81,7 +86,7 @@ data class JustDoneItExtendedColors(
     val materialOpen: StatusColorSet,
     val materialPrepared: StatusColorSet,
     val materialResolved: StatusColorSet,
-    val webSidebarBg: Color,
+    val webSidebarBackground: Color,
     val snackbarInfoContainer: Color,
     val snackbarSuccessContainer: Color,
     val snackbarErrorContainer: Color,
@@ -131,7 +136,7 @@ val LightExtendedColors = JustDoneItExtendedColors(
         container = Color(0xFFE7F2EB),
         border = Color(0xFFB8DAC4)
     ),
-    webSidebarBg = Color(0xFF16181C),
+    webSidebarBackground = Color(0xFF16181C),
     snackbarInfoContainer = Color(0xFF1C1F26),
     snackbarSuccessContainer = Color(0xFF1E5233),
     snackbarErrorContainer = Color(0xFF991B1B),
@@ -181,7 +186,7 @@ val DarkExtendedColors = JustDoneItExtendedColors(
         container = Color(0xFF152B1E),
         border = Color(0xFF264D36)
     ),
-    webSidebarBg = Color(0xFF0D0F12),
+    webSidebarBackground = Color(0xFF0D0F12),
     snackbarInfoContainer = Color(0xFF1C1F26),
     snackbarSuccessContainer = Color(0xFF1E5233),
     snackbarErrorContainer = Color(0xFF991B1B),

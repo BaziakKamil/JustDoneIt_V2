@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.layout.Arrangement
@@ -10,13 +15,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import pl.kamilbaziak.justdoneit.model.StageAssignment
+import pl.kamilbaziak.justdoneit.ui.components.rememberScrolledPastTop
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectDetailScreenUiState
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectStatusAction
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
@@ -43,11 +46,7 @@ fun StageTab(
     val stagePermissions = uiState.mainStagePermissions
     val isMutating = uiState.details.isMutating
     val listState = rememberLazyListState()
-    val showTopDivider by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
-        }
-    }
+    val showTopDivider = rememberScrolledPastTop(listState)
 
     val hasPrimaryAction = (!permissions.isReadOnly && (
         stagePermissions.canClaim || stagePermissions.canStart || stagePermissions.canComplete
@@ -131,33 +130,10 @@ fun StageTab(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun StageTabLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            StageTab(
-                uiState = ProjectDetailPreviewFixtures.sampleScreenUiState,
-                onClaimClick = {},
-                onStartClick = {},
-                onCompleteClick = {},
-                onNewToolInputChanged = {},
-                onAddToolClick = {},
-                onRemoveToolClick = {},
-                onAssignWorkersClick = {},
-                onUnassignWorkerClick = {},
-                onEditProjectClick = {},
-                onStatusActionClick = {},
-                onCloseProjectClick = {}
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun StageTabDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
+private fun StageTabPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             StageTab(
                 uiState = ProjectDetailPreviewFixtures.sampleScreenUiState,

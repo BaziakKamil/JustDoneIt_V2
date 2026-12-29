@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.viewmodel
 
 import kotlin.test.AfterTest
@@ -50,12 +55,16 @@ import pl.kamilbaziak.justdoneit.model.UserRole
 import pl.kamilbaziak.justdoneit.network.ApiError
 import pl.kamilbaziak.justdoneit.network.ApiErrorCodes
 import pl.kamilbaziak.justdoneit.network.ApiResult
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.error_stage_already_claimed
+import justdoneit.shared.generated.resources.error_username_already_exists
+import kotlin.test.assertIs
+import pl.kamilbaziak.justdoneit.ui.common.UiText
 import pl.kamilbaziak.justdoneit.ui.common.compareIsoDates
 import pl.kamilbaziak.justdoneit.ui.common.formatIsoDateToPolish
 import pl.kamilbaziak.justdoneit.ui.common.formatIsoTimestampToPolish
 import pl.kamilbaziak.justdoneit.ui.common.isValidIsoDate
-import pl.kamilbaziak.justdoneit.ui.common.toPolishMessage
-import pl.kamilbaziak.justdoneit.ui.components.formatPolishMaterialCount
+import pl.kamilbaziak.justdoneit.ui.common.toUiText
 import pl.kamilbaziak.justdoneit.ui.platform.SnackbarTone
 
 private class StubProjectsRepo : ProjectsRepository {
@@ -281,7 +290,10 @@ class And02ViewModelsTest {
         poolVm.claimProject(poolProject)
         advanceUntilIdle()
         assertEquals(SnackbarTone.ERROR, snackbars.single().tone)
-        assertTrue(snackbars.single().message.contains("pobrać ten projekt z puli"))
+        assertEquals(
+            Res.string.error_stage_already_claimed,
+            assertIs<UiText.StringResourceText>(snackbars.single().message).resource
+        )
         assertEquals(1, poolRefreshSignals)
 
         // Successful claim emits SUCCESS snackbar and sibling refresh event
@@ -400,6 +412,117 @@ class And02ViewModelsTest {
     }
 
     @Test
+    fun adminCreateProjectSheetGuardsDoubleTapAndHiddenFailureAndBlocksWorkers() = runTest(testDispatcher) {
+        val projectsRepo = StubProjectsRepo().apply {
+            listResult = ApiResult.Success(PageResponse(listOf(poolProject), 0, 20, 1, 1))
+        }
+        val usersRepo = StubUsersRepo().apply {
+            listResult = ApiResult.Failure(ApiError.Network("offline"))
+        }
+        val adminTeamHolder = TeamStateHolder(usersRepo, currentUserProvider = { admin })
+        val adminProjectsHolder = ProjectsListStateHolder(projectsRepo, currentUserProvider = { admin })
+        val adminVm = ProjectsListViewModel(adminProjectsHolder, adminTeamHolder, currentUserProvider = { admin })
+        advanceUntilIdle()
+
+        // Dismissing before supervisor fetch fails must not leak submitError into hidden form state
+        adminVm.openCreateSheet()
+        adminVm.onCreateTitleChanged("Draft")
+        adminVm.openCreateSheet() // Double-tap must not wipe draft
+        assertEquals("Draft", adminVm.createFormState.value.title)
+        adminVm.dismissCreateSheet()
+        advanceUntilIdle()
+        assertFalse(adminVm.createFormState.value.isVisible)
+        assertNull(adminVm.createFormState.value.submitError)
+
+        // Worker cannot open create project sheet
+        val workerHolder = ProjectsListStateHolder(projectsRepo, currentUserProvider = { worker })
+        val workerVm = ProjectsListViewModel(workerHolder, adminTeamHolder, currentUserProvider = { worker })
+        advanceUntilIdle()
+        workerVm.openCreateSheet()
+        assertFalse(workerVm.createFormState.value.isVisible)
+    }
+
+    @Test
+    fun teamViewModelEnforcesSupervisorGuardsClearPhoneNullTempPasswordAndDoubleTap() = runTest(testDispatcher) {
+        val usersRepo = StubUsersRepo().apply {
+            listResult = ApiResult.Success(PageResponse(listOf(admin, supervisor, worker), 0, 20, 3, 1))
+        }
+        val supHolder = TeamStateHolder(usersRepo, currentUserProvider = { supervisor })
+        val supVm = TeamViewModel(supHolder)
+        advanceUntilIdle()
+        supVm.openCreateUserSheet()
+        assertFalse(supVm.createFormState.value.isVisible)
+        supVm.openEditUserSheet(worker)
+        assertFalse(supVm.editFormState.value.isVisible)
+        supVm.requestPasswordReset(worker)
+        assertNull(supVm.pendingResetUser.value)
+
+        val adminHolder = TeamStateHolder(usersRepo, currentUserProvider = { admin })
+        val adminVm = TeamViewModel(adminHolder)
+        advanceUntilIdle()
+        val snackbars = mutableListOf<UiSnackbarEvent>()
+        val collectJob = launch { adminVm.snackbarEvents.collect { snackbars += it } }
+        runCurrent()
+
+        adminVm.openCreateUserSheet()
+        adminVm.onCreateUsernameChanged("p.nowy")
+        adminVm.onCreateFullNameChanged("Piotr Nowy")
+        adminVm.onCreateSpecializationChanged("Malarz")
+        adminVm.openCreateUserSheet() // Double-tap must keep existing form state
+        assertEquals("p.nowy", adminVm.createFormState.value.username)
+
+        // Null temporaryPassword falls back to success snackbar instead of temp password dialog
+        usersRepo.createResult = ApiResult.Success(
+            CreateUserResponse(worker.copy(id = "u-new2", username = "p.nowy"), temporaryPassword = null)
+        )
+        adminVm.submitCreateUser()
+        advanceUntilIdle()
+        assertNull(adminVm.tempPasswordDialog.value)
+        assertEquals(SnackbarTone.SUCCESS, snackbars.last().tone)
+
+        // Clearing phone sets clearPhone = true
+        adminVm.openEditUserSheet(worker)
+        adminVm.onEditPhoneChanged("")
+        usersRepo.updateResult = ApiResult.Success(worker.copy(phone = null))
+        adminVm.submitEditUser()
+        advanceUntilIdle()
+        assertTrue(usersRepo.lastUpdateRequest?.clearPhone == true)
+        assertNull(usersRepo.lastUpdateRequest?.phone)
+
+        // Toggle active success emits SUCCESS snackbar
+        usersRepo.updateResult = ApiResult.Success(worker.copy(isActive = false))
+        adminVm.toggleUserActive(worker)
+        advanceUntilIdle()
+        assertEquals(SnackbarTone.SUCCESS, snackbars.last().tone)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun notificationsViewModelHandlesUnreadFilterMarkAllSuccessAndFailure() = runTest(testDispatcher) {
+        val repo = StubNotificationsRepo()
+        val vm = NotificationsViewModel(NotificationsStateHolder(repo))
+        advanceUntilIdle()
+        val snackbars = mutableListOf<UiSnackbarEvent>()
+        val collectJob = launch { vm.snackbarEvents.collect { snackbars += it } }
+        runCurrent()
+
+        vm.setUnreadOnly(true)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.unreadOnly)
+
+        repo.markAllResult = ApiResult.Success(Unit)
+        vm.markAllAsRead()
+        advanceUntilIdle()
+        assertEquals(SnackbarTone.SUCCESS, snackbars.last().tone)
+
+        repo.markAllResult = ApiResult.Failure(ApiError.Network("offline"))
+        vm.markAllAsRead()
+        advanceUntilIdle()
+        assertEquals(SnackbarTone.ERROR, snackbars.last().tone)
+        collectJob.cancel()
+    }
+
+    @Test
     fun formattersAndErrorMapperCoverAnd02Cases() {
         assertEquals("28.12.2026", formatIsoDateToPolish("2026-12-28"))
         assertEquals("28.12.2026, 09:15", formatIsoTimestampToPolish("2026-12-28T09:15:00Z", TimeZone.UTC))
@@ -407,15 +530,15 @@ class And02ViewModelsTest {
         assertFalse(isValidIsoDate("28-12-2026"))
         assertEquals(-1, compareIsoDates("2026-12-01", "2026-12-28")?.compareTo(0))
 
-        assertEquals("1 brak", formatPolishMaterialCount(1))
-        assertEquals("3 braki", formatPolishMaterialCount(3))
-        assertEquals("5 braków", formatPolishMaterialCount(5))
-        assertEquals("12 braków", formatPolishMaterialCount(12))
-        assertEquals("22 braki", formatPolishMaterialCount(22))
-
         val claimedError = ApiError.Http(409, ApiErrorCodes.STAGE_ALREADY_CLAIMED, "Conflict", null)
-        assertTrue(claimedError.toPolishMessage().contains("pobrać ten projekt z puli"))
+        assertEquals(
+            Res.string.error_stage_already_claimed,
+            assertIs<UiText.StringResourceText>(claimedError.toUiText()).resource
+        )
         val dupUsername = ApiError.Http(409, ApiErrorCodes.USERNAME_ALREADY_EXISTS, "Conflict", null)
-        assertTrue(dupUsername.toPolishMessage().contains("login"))
+        assertEquals(
+            Res.string.error_username_already_exists,
+            assertIs<UiText.StringResourceText>(dupUsername.toUiText()).resource
+        )
     }
 }

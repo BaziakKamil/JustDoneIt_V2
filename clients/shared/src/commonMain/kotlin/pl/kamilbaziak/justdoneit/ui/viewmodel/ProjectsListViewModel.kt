@@ -1,7 +1,14 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.snackbar_project_created_named
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -21,31 +28,10 @@ import pl.kamilbaziak.justdoneit.model.ProjectView
 import pl.kamilbaziak.justdoneit.model.UserProfile
 import pl.kamilbaziak.justdoneit.model.UserRole
 import pl.kamilbaziak.justdoneit.network.ApiResult
-import pl.kamilbaziak.justdoneit.ui.common.compareIsoDates
-import pl.kamilbaziak.justdoneit.ui.common.isValidIsoDate
-import pl.kamilbaziak.justdoneit.ui.common.toPolishMessage
+import pl.kamilbaziak.justdoneit.ui.common.UiText
+import pl.kamilbaziak.justdoneit.ui.common.toUiText
+import pl.kamilbaziak.justdoneit.ui.common.validateProjectForm
 import pl.kamilbaziak.justdoneit.ui.platform.SnackbarTone
-
-private const val MAX_TOOLS_COUNT = 100
-private const val MAX_TOOL_LENGTH = 200
-
-data class CreateProjectFormState(
-    val isVisible: Boolean = false,
-    val title: String = "",
-    val address: String = "",
-    val description: String = "",
-    val selectedSupervisorId: String = "",
-    val isSupervisorLocked: Boolean = false,
-    val eligibleSupervisors: List<UserProfile> = emptyList(),
-    val isLoadingSupervisors: Boolean = false,
-    val startDate: String = "",
-    val plannedEndDate: String = "",
-    val mainStageTitle: String = "",
-    val toolsInput: String = "",
-    val isSubmitting: Boolean = false,
-    val validationError: String? = null,
-    val submitError: String? = null
-)
 
 class ProjectsListViewModel(
     private val stateHolder: ProjectsListStateHolder,
@@ -104,7 +90,7 @@ class ProjectsListViewModel(
             val result = stateHolder.loadNextPage()
             if (result is ApiResult.Failure) {
                 _snackbarEvents.tryEmit(
-                    UiSnackbarEvent(result.error.toPolishMessage(), SnackbarTone.ERROR)
+                    UiSnackbarEvent(result.error.toUiText(), SnackbarTone.ERROR)
                 )
             }
         }
@@ -124,6 +110,7 @@ class ProjectsListViewModel(
     fun openCreateSheet() {
         val currentUser = currentUserProvider() ?: return
         if (!uiState.value.permissions.canCreateProject) return
+        if (_createFormState.value.isVisible) return
 
         val isSupervisor = currentUser.role == UserRole.SUPERVISOR
         _createFormState.value = CreateProjectFormState(
@@ -156,10 +143,14 @@ class ProjectsListViewModel(
                     }
                     is ApiResult.Failure -> {
                         _createFormState.update { current ->
-                            current.copy(
-                                isLoadingSupervisors = false,
-                                submitError = result.error.toPolishMessage()
-                            )
+                            if (!current.isVisible) {
+                                current
+                            } else {
+                                current.copy(
+                                    isLoadingSupervisors = false,
+                                    submitError = result.error.toUiText()
+                                )
+                            }
                         }
                     }
                 }
@@ -234,24 +225,15 @@ class ProjectsListViewModel(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
 
-        val validationError = when {
-            title.isEmpty() -> "Podaj nazwę projektu."
-            address.isEmpty() -> "Podaj adres realizacji."
-            description.isEmpty() -> "Podaj krótki opis zakresu prac."
-            supervisorId.isEmpty() -> "Wybierz opiekuna projektu."
-            startDate != null && !isValidIsoDate(startDate) ->
-                "Nieprawidłowy format daty startu (użyj RRRR-MM-DD)."
-            plannedEndDate != null && !isValidIsoDate(plannedEndDate) ->
-                "Nieprawidłowy format planowanej daty zakończenia (użyj RRRR-MM-DD)."
-            startDate != null && plannedEndDate != null &&
-                (compareIsoDates(startDate, plannedEndDate) ?: 0) > 0 ->
-                "Planowana data zakończenia nie może być wcześniejsza niż data startu."
-            tools.size > MAX_TOOLS_COUNT ->
-                "Możesz podać maksymalnie $MAX_TOOLS_COUNT narzędzi."
-            tools.any { it.length > MAX_TOOL_LENGTH } ->
-                "Nazwa pojedynczego narzędzia nie może przekraczać $MAX_TOOL_LENGTH znaków."
-            else -> null
-        }
+        val validationError = validateProjectForm(
+            title = title,
+            address = address,
+            description = description,
+            supervisorId = supervisorId,
+            startDate = startDate,
+            plannedEndDate = plannedEndDate,
+            tools = tools
+        )
 
         if (validationError != null) {
             _createFormState.update { it.copy(validationError = validationError) }
@@ -287,7 +269,10 @@ class ProjectsListViewModel(
                     _createFormState.value = CreateProjectFormState()
                     _snackbarEvents.tryEmit(
                         UiSnackbarEvent(
-                            message = "Projekt „${result.data.title}” został utworzony.",
+                            message = UiText.StringResourceText(
+                                Res.string.snackbar_project_created_named,
+                                listOf(result.data.title)
+                            ),
                             tone = SnackbarTone.SUCCESS
                         )
                     )
@@ -297,7 +282,7 @@ class ProjectsListViewModel(
                     _createFormState.update {
                         it.copy(
                             isSubmitting = false,
-                            submitError = result.error.toPolishMessage()
+                            submitError = result.error.toUiText()
                         )
                     }
                 }

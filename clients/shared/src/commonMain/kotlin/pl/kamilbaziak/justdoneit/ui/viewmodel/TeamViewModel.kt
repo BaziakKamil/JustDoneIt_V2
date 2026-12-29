@@ -1,7 +1,26 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.error_cannot_deactivate_self
+import justdoneit.shared.generated.resources.snackbar_user_activated
+import justdoneit.shared.generated.resources.snackbar_user_created
+import justdoneit.shared.generated.resources.snackbar_user_deactivated
+import justdoneit.shared.generated.resources.snackbar_user_updated
+import justdoneit.shared.generated.resources.team_operation_in_progress
+import justdoneit.shared.generated.resources.team_temp_password_created_title
+import justdoneit.shared.generated.resources.team_temp_password_reset_title
+import justdoneit.shared.generated.resources.team_validation_full_name_empty
+import justdoneit.shared.generated.resources.team_validation_reset_inactive
+import justdoneit.shared.generated.resources.team_validation_specialization_empty
+import justdoneit.shared.generated.resources.team_validation_username_empty
+import justdoneit.shared.generated.resources.team_validation_username_format
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -19,58 +38,11 @@ import pl.kamilbaziak.justdoneit.model.UpdateUserRequest
 import pl.kamilbaziak.justdoneit.model.UserProfile
 import pl.kamilbaziak.justdoneit.model.UserRole
 import pl.kamilbaziak.justdoneit.network.ApiResult
-import pl.kamilbaziak.justdoneit.ui.common.toPolishMessage
+import pl.kamilbaziak.justdoneit.ui.common.UiText
+import pl.kamilbaziak.justdoneit.ui.common.toUiText
 import pl.kamilbaziak.justdoneit.ui.platform.SnackbarTone
 
 private val USERNAME_REGEX = Regex("^[a-z0-9][a-z0-9._-]{2,63}$")
-
-data class CreateUserFormState(
-    val isVisible: Boolean = false,
-    val username: String = "",
-    val fullName: String = "",
-    val specialization: String = "",
-    val role: UserRole = UserRole.WORKER,
-    val email: String = "",
-    val phone: String = "",
-    val isSubmitting: Boolean = false,
-    val validationError: String? = null,
-    val submitError: String? = null
-) {
-    override fun toString(): String =
-        "CreateUserFormState(isVisible=$isVisible, username=***, fullName=***, specialization=$specialization, role=$role, email=***, phone=***, isSubmitting=$isSubmitting, hasValidationError=${validationError != null}, hasSubmitError=${submitError != null})"
-}
-
-data class EditUserFormState(
-    val isVisible: Boolean = false,
-    val userId: String = "",
-    val username: String = "",
-    val isSelf: Boolean = false,
-    val fullName: String = "",
-    val specialization: String = "",
-    val role: UserRole = UserRole.WORKER,
-    val email: String = "",
-    val phone: String = "",
-    val originalEmail: String? = null,
-    val originalPhone: String? = null,
-    val isActive: Boolean = true,
-    val isSubmitting: Boolean = false,
-    val validationError: String? = null,
-    val submitError: String? = null
-) {
-    override fun toString(): String =
-        "EditUserFormState(isVisible=$isVisible, userId=$userId, username=***, isSelf=$isSelf, fullName=***, specialization=$specialization, role=$role, email=***, phone=***, isActive=$isActive, isSubmitting=$isSubmitting, hasValidationError=${validationError != null}, hasSubmitError=${submitError != null})"
-}
-
-data class TempPasswordDialogData(
-    val userId: String,
-    val username: String,
-    val fullName: String,
-    val temporaryPassword: String,
-    val title: String
-) {
-    override fun toString(): String =
-        "TempPasswordDialogData(userId=$userId, username=***, fullName=***, temporaryPassword=***, title=$title)"
-}
 
 class TeamViewModel(
     private val stateHolder: TeamStateHolder
@@ -112,7 +84,7 @@ class TeamViewModel(
             val result = stateHolder.loadNextPage()
             if (result is ApiResult.Failure) {
                 _snackbarEvents.tryEmit(
-                    UiSnackbarEvent(result.error.toPolishMessage(), SnackbarTone.ERROR)
+                    UiSnackbarEvent(result.error.toUiText(), SnackbarTone.ERROR)
                 )
             }
         }
@@ -150,6 +122,7 @@ class TeamViewModel(
 
     fun openCreateUserSheet() {
         if (!uiState.value.permissions.canManageTeam) return
+        if (_createFormState.value.isVisible) return
         _createFormState.value = CreateUserFormState(isVisible = true)
     }
 
@@ -195,11 +168,14 @@ class TeamViewModel(
         val phone = snapshot.phone.trim().takeIf { it.isNotEmpty() }
 
         val validationError = when {
-            normalizedUsername.isEmpty() -> "Podaj login użytkownika."
+            normalizedUsername.isEmpty() ->
+                UiText.StringResourceText(Res.string.team_validation_username_empty)
             !USERNAME_REGEX.matches(normalizedUsername) ->
-                "Login musi mieć 3–64 znaki, zaczynać się literą lub cyfrą i zawierać tylko małe litery, cyfry, '.', '_' lub '-'."
-            fullName.isEmpty() -> "Podaj imię i nazwisko."
-            specialization.isEmpty() -> "Podaj specjalizację."
+                UiText.StringResourceText(Res.string.team_validation_username_format)
+            fullName.isEmpty() ->
+                UiText.StringResourceText(Res.string.team_validation_full_name_empty)
+            specialization.isEmpty() ->
+                UiText.StringResourceText(Res.string.team_validation_specialization_empty)
             else -> null
         }
 
@@ -241,12 +217,15 @@ class TeamViewModel(
                             username = created.user.username,
                             fullName = created.user.fullName,
                             temporaryPassword = tempPassword,
-                            title = "Utworzono konto"
+                            title = UiText.StringResourceText(Res.string.team_temp_password_created_title)
                         )
                     } else {
                         _snackbarEvents.tryEmit(
                             UiSnackbarEvent(
-                                message = "Dodano pracownika ${created.user.fullName}.",
+                                message = UiText.StringResourceText(
+                                    Res.string.snackbar_user_created,
+                                    listOf(created.user.fullName)
+                                ),
                                 tone = SnackbarTone.SUCCESS
                             )
                         )
@@ -256,7 +235,7 @@ class TeamViewModel(
                     _createFormState.update {
                         it.copy(
                             isSubmitting = false,
-                            submitError = result.error.toPolishMessage()
+                            submitError = result.error.toUiText()
                         )
                     }
                 }
@@ -338,8 +317,9 @@ class TeamViewModel(
         val trimmedPhone = snapshot.phone.trim()
 
         val validationError = when {
-            fullName.isEmpty() -> "Podaj imię i nazwisko."
-            specialization.isEmpty() -> "Podaj specjalizację."
+            fullName.isEmpty() -> UiText.StringResourceText(Res.string.team_validation_full_name_empty)
+            specialization.isEmpty() ->
+                UiText.StringResourceText(Res.string.team_validation_specialization_empty)
             else -> null
         }
 
@@ -379,7 +359,10 @@ class TeamViewModel(
                     _editFormState.value = EditUserFormState()
                     _snackbarEvents.tryEmit(
                         UiSnackbarEvent(
-                            message = "Zaktualizowano dane użytkownika ${result.data.fullName}.",
+                            message = UiText.StringResourceText(
+                                Res.string.snackbar_user_updated,
+                                listOf(result.data.fullName)
+                            ),
                             tone = SnackbarTone.SUCCESS
                         )
                     )
@@ -388,7 +371,7 @@ class TeamViewModel(
                     _editFormState.update {
                         it.copy(
                             isSubmitting = false,
-                            submitError = result.error.toPolishMessage()
+                            submitError = result.error.toUiText()
                         )
                     }
                 }
@@ -398,10 +381,21 @@ class TeamViewModel(
 
     fun toggleUserActive(user: UserProfile) {
         if (!uiState.value.permissions.canManageTeam) return
-        if (uiState.value.isMutating) return
+        if (uiState.value.isMutating) {
+            _snackbarEvents.tryEmit(
+                UiSnackbarEvent(
+                    message = UiText.StringResourceText(Res.string.team_operation_in_progress),
+                    tone = SnackbarTone.INFO
+                )
+            )
+            return
+        }
         if (user.id == uiState.value.currentUserId) {
             _snackbarEvents.tryEmit(
-                UiSnackbarEvent("Nie możesz dezaktywować własnego konta.", SnackbarTone.ERROR)
+                UiSnackbarEvent(
+                    message = UiText.StringResourceText(Res.string.error_cannot_deactivate_self),
+                    tone = SnackbarTone.ERROR
+                )
             )
             return
         }
@@ -409,17 +403,21 @@ class TeamViewModel(
         viewModelScope.launch {
             when (val result = stateHolder.updateUser(user.id, UpdateUserRequest(isActive = nextActive))) {
                 is ApiResult.Success -> {
-                    val label = if (nextActive) "aktywowane" else "dezaktywowane"
+                    val resource = if (nextActive) {
+                        Res.string.snackbar_user_activated
+                    } else {
+                        Res.string.snackbar_user_deactivated
+                    }
                     _snackbarEvents.tryEmit(
                         UiSnackbarEvent(
-                            message = "Konto ${result.data.fullName} zostało $label.",
+                            message = UiText.StringResourceText(resource, listOf(result.data.fullName)),
                             tone = SnackbarTone.SUCCESS
                         )
                     )
                 }
                 is ApiResult.Failure -> {
                     _snackbarEvents.tryEmit(
-                        UiSnackbarEvent(result.error.toPolishMessage(), SnackbarTone.ERROR)
+                        UiSnackbarEvent(result.error.toUiText(), SnackbarTone.ERROR)
                     )
                 }
             }
@@ -433,7 +431,7 @@ class TeamViewModel(
         if (!user.isActive) {
             _snackbarEvents.tryEmit(
                 UiSnackbarEvent(
-                    message = "Najpierw aktywuj konto, aby zresetować hasło.",
+                    message = UiText.StringResourceText(Res.string.team_validation_reset_inactive),
                     tone = SnackbarTone.ERROR
                 )
             )
@@ -451,7 +449,7 @@ class TeamViewModel(
         if (uiState.value.isMutating) {
             _snackbarEvents.tryEmit(
                 UiSnackbarEvent(
-                    message = "Inna operacja jest w trakcie. Spróbuj ponownie za chwilę.",
+                    message = UiText.StringResourceText(Res.string.team_operation_in_progress),
                     tone = SnackbarTone.INFO
                 )
             )
@@ -467,12 +465,12 @@ class TeamViewModel(
                         username = target.username,
                         fullName = target.fullName,
                         temporaryPassword = result.data.temporaryPassword,
-                        title = "Hasło tymczasowe"
+                        title = UiText.StringResourceText(Res.string.team_temp_password_reset_title)
                     )
                 }
                 is ApiResult.Failure -> {
                     _snackbarEvents.tryEmit(
-                        UiSnackbarEvent(result.error.toPolishMessage(), SnackbarTone.ERROR)
+                        UiSnackbarEvent(result.error.toUiText(), SnackbarTone.ERROR)
                     )
                 }
             }

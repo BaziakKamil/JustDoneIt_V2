@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
@@ -14,7 +19,7 @@ import pl.kamilbaziak.justdoneit.domain.ProjectsListUiState
 import pl.kamilbaziak.justdoneit.model.ProjectSummary
 import pl.kamilbaziak.justdoneit.model.ProjectView
 import pl.kamilbaziak.justdoneit.network.ApiResult
-import pl.kamilbaziak.justdoneit.ui.common.toPolishMessage
+import pl.kamilbaziak.justdoneit.ui.common.toUiText
 import pl.kamilbaziak.justdoneit.ui.platform.SnackbarTone
 
 class PoolViewModel(
@@ -61,7 +66,7 @@ class PoolViewModel(
             val result = stateHolder.loadNextPage()
             if (result is ApiResult.Failure) {
                 _snackbarEvents.tryEmit(
-                    UiSnackbarEvent(result.error.toPolishMessage(), SnackbarTone.ERROR)
+                    UiSnackbarEvent(result.error.toUiText(), SnackbarTone.ERROR)
                 )
             }
         }

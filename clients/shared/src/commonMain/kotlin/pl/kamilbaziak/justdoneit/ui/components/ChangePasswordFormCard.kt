@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.components
 
 import androidx.compose.foundation.BorderStroke
@@ -17,8 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import pl.kamilbaziak.justdoneit.ui.common.PasswordChecklistCard
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.change_password_confirm_label
+import justdoneit.shared.generated.resources.change_password_new_label
+import org.jetbrains.compose.resources.stringResource
+import pl.kamilbaziak.justdoneit.ui.common.asString
+import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 import pl.kamilbaziak.justdoneit.ui.viewmodel.ChangePasswordUiState
 
 @Composable
@@ -64,25 +75,23 @@ fun ChangePasswordFormCard(
                 visible = uiState.isCurrentPasswordVisible,
                 onToggleVisibility = onToggleCurrentPasswordVisibility,
                 enabled = !uiState.isSubmitting,
-                imeAction = ImeAction.Next,
                 onImeAction = { focusManager.moveFocus(FocusDirection.Down) }
             )
 
             PasswordTextField(
                 value = uiState.newPassword,
                 onValueChange = onNewPasswordChanged,
-                label = "Nowe hasło",
+                label = stringResource(Res.string.change_password_new_label),
                 visible = uiState.isNewPasswordVisible,
                 onToggleVisibility = onToggleNewPasswordVisibility,
                 enabled = !uiState.isSubmitting,
-                imeAction = ImeAction.Next,
                 onImeAction = { focusManager.moveFocus(FocusDirection.Down) }
             )
 
             PasswordTextField(
                 value = uiState.confirmPassword,
                 onValueChange = onConfirmPasswordChanged,
-                label = "Powtórz nowe hasło",
+                label = stringResource(Res.string.change_password_confirm_label),
                 visible = uiState.isConfirmPasswordVisible,
                 onToggleVisibility = onToggleConfirmPasswordVisibility,
                 enabled = !uiState.isSubmitting,
@@ -95,8 +104,9 @@ fun ChangePasswordFormCard(
 
             PasswordChecklistCard(checklist = uiState.checklist)
 
-            if (uiState.errorMessage != null) {
-                InlineErrorBanner(message = uiState.errorMessage)
+            val errorMessage = uiState.errorMessage?.asString()
+            if (errorMessage != null) {
+                InlineErrorBanner(message = errorMessage)
             }
 
             Button(
@@ -108,7 +118,7 @@ fun ChangePasswordFormCard(
                 shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 50.dp)
+                    .heightIn(min = 48.dp)
             ) {
                 if (uiState.isSubmitting) {
                     CircularProgressIndicator(
@@ -123,6 +133,28 @@ fun ChangePasswordFormCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun ChangePasswordFormCardPreview() {
+    JustDoneItTheme {
+        Surface {
+            ChangePasswordFormCard(
+                uiState = ChangePasswordUiState(),
+                currentPasswordLabel = "Aktualne hasło",
+                submitLabel = "Zapisz nowe hasło",
+                onCurrentPasswordChanged = {},
+                onNewPasswordChanged = {},
+                onConfirmPasswordChanged = {},
+                onToggleCurrentPasswordVisibility = {},
+                onToggleNewPasswordVisibility = {},
+                onToggleConfirmPasswordVisibility = {},
+                onSubmit = {},
+                modifier = Modifier.padding(16.dp)
+            )
         }
     }
 }

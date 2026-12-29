@@ -1,9 +1,11 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.notifications
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,15 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.rounded.GroupAdd
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.SupervisorAccount
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,29 +29,36 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.notifications_empty_all_description
+import justdoneit.shared.generated.resources.notifications_empty_all_title
+import justdoneit.shared.generated.resources.notifications_empty_unread_description
+import justdoneit.shared.generated.resources.notifications_empty_unread_title
+import justdoneit.shared.generated.resources.notifications_filter_all
+import justdoneit.shared.generated.resources.notifications_filter_unread
+import justdoneit.shared.generated.resources.notifications_mark_all_read
+import justdoneit.shared.generated.resources.notifications_unread_count
+import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.domain.NotificationsUiState
 import pl.kamilbaziak.justdoneit.model.NotificationItem
-import pl.kamilbaziak.justdoneit.model.NotificationType
-import pl.kamilbaziak.justdoneit.ui.common.formatIsoTimestampToPolish
-import pl.kamilbaziak.justdoneit.ui.common.toPolishMessage
+import pl.kamilbaziak.justdoneit.ui.common.asString
+import pl.kamilbaziak.justdoneit.ui.common.toUiText
 import pl.kamilbaziak.justdoneit.ui.components.CardListSkeleton
 import pl.kamilbaziak.justdoneit.ui.components.EmptyStateCard
 import pl.kamilbaziak.justdoneit.ui.components.ErrorStateCard
+import pl.kamilbaziak.justdoneit.ui.components.InfiniteScrollEffect
 import pl.kamilbaziak.justdoneit.ui.components.LoadMoreFooterButton
+import pl.kamilbaziak.justdoneit.ui.components.rememberScrolledPastTop
 import pl.kamilbaziak.justdoneit.ui.platform.AdaptiveFilterChipRow
 import pl.kamilbaziak.justdoneit.ui.platform.FilterChipOption
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 import pl.kamilbaziak.justdoneit.ui.theme.tabular
-
-private val notificationFilterOptions = listOf(
-    FilterChipOption(false, "Wszystkie"),
-    FilterChipOption(true, "Nieprzeczytane")
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,6 +72,30 @@ fun NotificationsScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val allLabel = stringResource(Res.string.notifications_filter_all)
+    val unreadLabel = stringResource(Res.string.notifications_filter_unread)
+    val notificationFilterOptions = remember(allLabel, unreadLabel) {
+        listOf(
+            FilterChipOption(false, allLabel),
+            FilterChipOption(true, unreadLabel)
+        )
+    }
+
+    val listState = rememberLazyListState()
+    val showTopDivider = rememberScrolledPastTop(listState)
+    LaunchedEffect(uiState.unreadOnly) {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
+        }
+    }
+    InfiniteScrollEffect(
+        listState = listState,
+        hasMore = uiState.hasMore,
+        isLoading = uiState.isLoading,
+        isLoadingMore = uiState.isLoadingMore,
+        actionError = uiState.actionError,
+        onLoadNextPage = onLoadNextPage
+    )
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -87,7 +117,7 @@ fun NotificationsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Nieprzeczytane: ${uiState.unreadCount}",
+                    text = stringResource(Res.string.notifications_unread_count, uiState.unreadCount),
                     style = MaterialTheme.typography.labelMedium.tabular(),
                     color = colors.onSurfaceVariant
                 )
@@ -102,12 +132,16 @@ fun NotificationsScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Oznacz wszystkie",
+                        text = stringResource(Res.string.notifications_mark_all_read),
                         style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(start = 6.dp)
+                        modifier = Modifier.padding(start = 8.dp)
                     )
                 }
             }
+        }
+
+        if (showTopDivider) {
+            HorizontalDivider(color = colors.outlineVariant)
         }
 
         PullToRefreshBox(
@@ -119,12 +153,12 @@ fun NotificationsScreen(
         ) {
             when {
                 uiState.isLoading && uiState.items.isEmpty() -> {
-                    CardListSkeleton(itemCount = 4)
+                    CardListSkeleton()
                 }
 
                 uiState.error != null && uiState.items.isEmpty() -> {
                     ErrorStateCard(
-                        message = uiState.error.toPolishMessage(),
+                        message = uiState.error.toUiText().asString(),
                         onRetryClick = onRefresh
                     )
                 }
@@ -132,21 +166,26 @@ fun NotificationsScreen(
                 uiState.items.isEmpty() -> {
                     EmptyStateCard(
                         icon = Icons.Rounded.Notifications,
-                        title = if (uiState.unreadOnly) {
-                            "Wszystko przeczytane"
-                        } else {
-                            "Brak powiadomień"
-                        },
-                        description = if (uiState.unreadOnly) {
-                            "Nie masz nieprzeczytanych alertów."
-                        } else {
-                            "Powiadomienia o brakach materiałowych, przypisaniach i zamknięciach pojawią się tutaj."
-                        }
+                        title = stringResource(
+                            if (uiState.unreadOnly) {
+                                Res.string.notifications_empty_unread_title
+                            } else {
+                                Res.string.notifications_empty_all_title
+                            }
+                        ),
+                        description = stringResource(
+                            if (uiState.unreadOnly) {
+                                Res.string.notifications_empty_unread_description
+                            } else {
+                                Res.string.notifications_empty_all_description
+                            }
+                        )
                     )
                 }
 
                 else -> {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -154,7 +193,7 @@ fun NotificationsScreen(
                             top = 4.dp,
                             bottom = 24.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(
                             items = uiState.items,
@@ -181,98 +220,22 @@ fun NotificationsScreen(
     }
 }
 
+@PreviewLightDark
 @Composable
-private fun NotificationCard(
-    item: NotificationItem,
-    onClick: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val extended = JustDoneItTheme.extendedColors
-    val (icon, iconTint) = when (item.type) {
-        NotificationType.MATERIAL_REQUEST_CREATED ->
-            Icons.Rounded.Inventory2 to extended.materialOpen.content
-        NotificationType.MATERIAL_REQUEST_STATUS_CHANGED ->
-            Icons.Rounded.Inventory2 to extended.materialPrepared.content
-        NotificationType.STAGE_ASSIGNED ->
-            Icons.Rounded.GroupAdd to extended.statusInProgress.content
-        NotificationType.SUPERVISOR_CHANGED ->
-            Icons.Rounded.SupervisorAccount to extended.statusPlanned.content
-        NotificationType.PROJECT_CLOSED ->
-            Icons.Rounded.Lock to extended.statusClosed.content
-    }
-
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = if (item.isRead) colors.surface else colors.primaryContainer,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (item.isRead) colors.outlineVariant else colors.outline
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.outlineVariant),
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = if (item.isRead) FontWeight.Medium else FontWeight.SemiBold
-                        ),
-                        color = colors.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (!item.isRead) {
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 8.dp)
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(extended.accentMuted)
-                        )
-                    }
-                }
-                Text(
-                    text = item.body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant
-                )
-                Text(
-                    text = formatIsoTimestampToPolish(item.createdAt),
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
+private fun NotificationsScreenPreview() {
+    JustDoneItTheme {
+        Surface {
+            NotificationsScreen(
+                uiState = NotificationsUiState(
+                    items = listOf(previewNotificationItem),
+                    unreadCount = 1L
+                ),
+                onUnreadOnlyChanged = {},
+                onRefresh = {},
+                onLoadNextPage = {},
+                onMarkAllAsRead = {},
+                onNotificationClick = {}
+            )
         }
     }
 }

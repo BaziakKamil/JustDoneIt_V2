@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projects
 
 import androidx.compose.foundation.BorderStroke
@@ -26,11 +31,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.project_card_unassigned
+import justdoneit.shared.generated.resources.stage_action_claim
+import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.model.ProjectSummary
 import pl.kamilbaziak.justdoneit.ui.common.formatIsoDateToPolish
 import pl.kamilbaziak.justdoneit.ui.components.OpenMaterialsBadge
 import pl.kamilbaziak.justdoneit.ui.components.ProjectStatusPill
+import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 import pl.kamilbaziak.justdoneit.ui.theme.tabular
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -57,12 +68,12 @@ fun ProjectCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ProjectStatusPill(status = project.status)
                 if (project.openMaterialRequestsCount > 0) {
@@ -79,7 +90,7 @@ fun ProjectCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -100,13 +111,13 @@ fun ProjectCard(
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 MetadataChip(
                     icon = Icons.Rounded.PersonOutline,
-                    text = project.supervisorFullName?.takeIf { it.isNotBlank() } ?: "Nieprzypisany",
-                    tabular = false
+                    text = project.supervisorFullName?.takeIf { it.isNotBlank() }
+                        ?: stringResource(Res.string.project_card_unassigned)
                 )
                 MetadataChip(
                     icon = Icons.Rounded.Group,
@@ -129,7 +140,7 @@ fun ProjectCard(
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp)
+                        .padding(top = 4.dp)
                         .heightIn(min = 48.dp)
                 ) {
                     if (isClaiming) {
@@ -140,7 +151,7 @@ fun ProjectCard(
                         )
                     } else {
                         Text(
-                            text = "Pobierz z puli",
+                            text = stringResource(Res.string.stage_action_claim),
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -154,7 +165,7 @@ fun ProjectCard(
 private fun MetadataChip(
     icon: ImageVector,
     text: String,
-    tabular: Boolean
+    tabular: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -165,7 +176,7 @@ private fun MetadataChip(
             imageVector = icon,
             contentDescription = null,
             tint = colors.onSurfaceVariant,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(16.dp)
         )
         Text(
             text = text,
@@ -178,5 +189,22 @@ private fun MetadataChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun ProjectCardPreview() {
+    JustDoneItTheme {
+        Surface {
+            ProjectCard(
+                project = previewProjectSummary,
+                showClaimAction = false,
+                isClaiming = false,
+                onCardClick = {},
+                onClaimClick = {},
+                modifier = Modifier.padding(16.dp)
+            )
+        }
     }
 }

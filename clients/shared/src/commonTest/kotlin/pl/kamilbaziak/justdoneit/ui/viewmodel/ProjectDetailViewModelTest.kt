@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.viewmodel
 
 import justdoneit.shared.generated.resources.Res
@@ -67,7 +72,6 @@ import pl.kamilbaziak.justdoneit.ui.platform.AttachmentOpenResult
 import pl.kamilbaziak.justdoneit.ui.platform.AttachmentPickResult
 import pl.kamilbaziak.justdoneit.ui.platform.PlatformFileBridge
 import pl.kamilbaziak.justdoneit.ui.platform.SnackbarTone
-import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectDetailSnackbarEvent
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectDetailTab
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectStatusAction
 
@@ -452,7 +456,7 @@ class ProjectDetailViewModelTest {
         )
         advanceUntilIdle()
 
-        val snackbars = mutableListOf<ProjectDetailSnackbarEvent>()
+        val snackbars = mutableListOf<UiSnackbarEvent>()
         val collectJob = launch { viewModel.snackbarEvents.collect { snackbars += it } }
 
         // Tools add/remove
@@ -634,7 +638,7 @@ class ProjectDetailViewModelTest {
         advanceUntilIdle()
         val uploaded = attachmentsRepo.uploadedItems.single()
         viewModel.requestDeleteAttachment(uploaded)
-        val snackbars = mutableListOf<ProjectDetailSnackbarEvent>()
+        val snackbars = mutableListOf<UiSnackbarEvent>()
         val collectJob = launch { viewModel.snackbarEvents.collect { snackbars += it } }
         viewModel.confirmDeleteAttachment()
         advanceUntilIdle()
