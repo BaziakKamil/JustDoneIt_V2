@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.components
 
 import androidx.compose.foundation.BorderStroke
@@ -27,7 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.lifecycle_accessibility_summary
@@ -48,7 +53,7 @@ import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 
 private data class LifecycleStepDefinition(
     val status: ProjectStatus,
-    val labelRes: StringResource
+    val labelResource: StringResource
 )
 
 private val lifecycleSteps = listOf(
@@ -116,7 +121,7 @@ fun LifecycleRail(
                         isCurrent -> extendedColors.accentMuted
                         else -> colors.surfaceVariant
                     }
-                    val dotBg = when {
+                    val dotBackgroundColor = when {
                         isDelayed && isCurrent -> extendedColors.statusDelayed.container
                         isDone -> extendedColors.statusCompleted.container
                         isCurrent -> extendedColors.accentMutedContainer
@@ -150,7 +155,7 @@ fun LifecycleRail(
                         Surface(
                             modifier = Modifier.size(20.dp),
                             shape = CircleShape,
-                            color = dotBg,
+                            color = dotBackgroundColor,
                             border = BorderStroke(1.dp, dotBorder)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -183,7 +188,7 @@ fun LifecycleRail(
                             }
                         }
                         Text(
-                            text = stringResource(step.labelRes),
+                            text = stringResource(step.labelResource),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isCurrent || isDone) colors.onSurface else colors.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -224,31 +229,17 @@ fun LifecycleRail(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun LifecycleRailLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            LifecycleRail(status = ProjectStatus.IN_PROGRESS)
-            LifecycleRail(status = ProjectStatus.DELAYED)
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun LifecycleRailDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
+private fun LifecycleRailPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                LifecycleRail(status = ProjectStatus.COMPLETED)
-                LifecycleRail(status = ProjectStatus.CLOSED)
+                LifecycleRail(status = ProjectStatus.IN_PROGRESS)
+                LifecycleRail(status = ProjectStatus.DELAYED)
             }
         }
     }

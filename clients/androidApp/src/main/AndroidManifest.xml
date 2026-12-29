@@ -14,6 +14,10 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <meta-data
+            android:name="pl.kamilbaziak.justdoneit.COPYRIGHT"
+            android:value="Copyright (c) 2026 Kamil Baziak. All rights reserved." />
+
         <activity
             android:exported="true"
             android:name=".MainActivity">

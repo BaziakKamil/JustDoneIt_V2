@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.BorderStroke
@@ -22,7 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.attachments_delete_description
@@ -153,31 +158,14 @@ fun PdfAttachmentRow(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun PdfAttachmentRowLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
+private fun PdfAttachmentRowPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             PdfAttachmentRow(
                 attachment = ProjectDetailPreviewFixtures.samplePdfAttachment,
                 canDelete = true,
-                isOpening = false,
-                onOpenClick = {},
-                onDeleteClick = {},
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun PdfAttachmentRowDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            PdfAttachmentRow(
-                attachment = ProjectDetailPreviewFixtures.samplePdfAttachment,
-                canDelete = false,
                 isOpening = false,
                 onOpenClick = {},
                 onDeleteClick = {},

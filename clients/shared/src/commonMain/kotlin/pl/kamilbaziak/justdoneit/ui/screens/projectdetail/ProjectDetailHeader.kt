@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.project_detail_dates_range
@@ -142,22 +147,12 @@ fun ProjectDetailHeader(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun ProjectDetailHeaderLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
+private fun ProjectDetailHeaderPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             ProjectDetailHeader(project = ProjectDetailPreviewFixtures.sampleProject)
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun ProjectDetailHeaderDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            ProjectDetailHeader(project = ProjectDetailPreviewFixtures.sampleClosedProject)
         }
     }
 }

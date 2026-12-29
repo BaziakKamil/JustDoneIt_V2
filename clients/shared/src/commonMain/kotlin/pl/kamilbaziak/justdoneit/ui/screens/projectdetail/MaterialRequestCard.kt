@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.BorderStroke
@@ -16,7 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.materials_action_mark_prepared
@@ -148,10 +153,10 @@ fun MaterialRequestCard(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun MaterialRequestCardLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
+private fun MaterialRequestCardPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             MaterialRequestCard(
                 request = ProjectDetailPreviewFixtures.sampleMaterialRequest,
@@ -159,26 +164,6 @@ private fun MaterialRequestCardLightPreview() {
                     MaterialRequestStatus.PREPARED,
                     MaterialRequestStatus.RESOLVED
                 ),
-                isMutating = false,
-                onStatusSelected = {},
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun MaterialRequestCardDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            MaterialRequestCard(
-                request = ProjectDetailPreviewFixtures.sampleMaterialRequest.copy(
-                    status = MaterialRequestStatus.RESOLVED,
-                    resolvedAt = "2026-12-24T09:00:00Z",
-                    resolvedByFullName = "Marek Kowalski"
-                ),
-                allowedTransitions = emptyList(),
                 isMutating = false,
                 onStatusSelected = {},
                 modifier = Modifier.padding(16.dp)

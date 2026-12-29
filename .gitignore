@@ -27,12 +27,15 @@ backend/target/
 
 # Local agent, planning & design docs (kept locally, not tracked on GitHub)
 .agents/
+.claude/
 AGENTS.md
 AGENTS_LOG.md
+CLAUDE.md
 KMP_PROGRESS.md
 DESIGN.md
 just_done_it_plan_architektura.md
 docs/
+skill/
 
 # KMP / Android / iOS / Web (clients/)
 clients/.gradle/

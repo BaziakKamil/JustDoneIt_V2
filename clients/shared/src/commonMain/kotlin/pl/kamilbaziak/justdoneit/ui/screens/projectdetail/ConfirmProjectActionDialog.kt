@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.common_cancel
@@ -141,27 +146,10 @@ private fun ConfirmProjectActionDialogPreviewBody(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun ConfirmProjectActionDialogLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            ConfirmProjectActionDialogPreviewBody(
-                title = stringResource(Res.string.confirm_delete_attachment_title),
-                body = stringResource(
-                    Res.string.confirm_delete_attachment_body,
-                    ProjectDetailPreviewFixtures.samplePdfAttachment.fileName
-                ),
-                confirmLabel = stringResource(Res.string.common_delete)
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun ConfirmProjectActionDialogDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
+private fun ConfirmProjectActionDialogPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             ConfirmProjectActionDialogPreviewBody(
                 title = stringResource(Res.string.confirm_delete_attachment_title),

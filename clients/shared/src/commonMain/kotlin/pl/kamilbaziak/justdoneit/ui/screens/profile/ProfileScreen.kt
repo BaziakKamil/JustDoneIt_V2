@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.profile
 
 import androidx.compose.foundation.BorderStroke
@@ -37,12 +42,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.common_not_provided
+import justdoneit.shared.generated.resources.profile_action_change_password
+import justdoneit.shared.generated.resources.profile_action_logout
+import justdoneit.shared.generated.resources.profile_action_refresh
+import justdoneit.shared.generated.resources.profile_label_email
+import justdoneit.shared.generated.resources.profile_label_phone
+import justdoneit.shared.generated.resources.profile_label_specialization
+import justdoneit.shared.generated.resources.profile_label_username
+import justdoneit.shared.generated.resources.profile_section_account
+import justdoneit.shared.generated.resources.profile_section_appearance
+import justdoneit.shared.generated.resources.profile_section_security
+import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.model.UserProfile
-import pl.kamilbaziak.justdoneit.ui.common.toPolishLabel
+import pl.kamilbaziak.justdoneit.model.UserRole
+import pl.kamilbaziak.justdoneit.ui.common.labelResource
 import pl.kamilbaziak.justdoneit.ui.common.userInitials
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
 import pl.kamilbaziak.justdoneit.ui.components.RoleBadge
+import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 import pl.kamilbaziak.justdoneit.ui.theme.ThemeMode
 import pl.kamilbaziak.justdoneit.ui.theme.tabular
 
@@ -59,19 +80,19 @@ fun ProfileScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val notProvided = stringResource(Res.string.common_not_provided)
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (errorMessage != null) {
             InlineErrorBanner(message = errorMessage)
         }
 
-        // Header card
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
@@ -80,7 +101,7 @@ fun ProfileScreen(
         ) {
             Row(
                 modifier = Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -115,7 +136,6 @@ fun ProfileScreen(
             }
         }
 
-        // Account & contact details
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
@@ -124,16 +144,15 @@ fun ProfileScreen(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Dane konta",
+                    text = stringResource(Res.string.profile_section_account),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
                 )
                 ProfileDetailRow(
                     icon = Icons.Rounded.Badge,
-                    label = "Login",
-                    value = "@${user.username}",
-                    tabular = false
+                    label = stringResource(Res.string.profile_label_username),
+                    value = "@${user.username}"
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(start = 52.dp),
@@ -141,9 +160,8 @@ fun ProfileScreen(
                 )
                 ProfileDetailRow(
                     icon = Icons.Rounded.Build,
-                    label = "Specjalizacja",
-                    value = user.specialization.ifBlank { "Nie podano" },
-                    tabular = false
+                    label = stringResource(Res.string.profile_label_specialization),
+                    value = user.specialization.ifBlank { notProvided }
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(start = 52.dp),
@@ -151,9 +169,8 @@ fun ProfileScreen(
                 )
                 ProfileDetailRow(
                     icon = Icons.Rounded.AlternateEmail,
-                    label = "E-mail",
-                    value = user.email?.takeIf { it.isNotBlank() } ?: "Nie podano",
-                    tabular = false
+                    label = stringResource(Res.string.profile_label_email),
+                    value = user.email?.takeIf { it.isNotBlank() } ?: notProvided
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(start = 52.dp),
@@ -161,14 +178,13 @@ fun ProfileScreen(
                 )
                 ProfileDetailRow(
                     icon = Icons.Rounded.Phone,
-                    label = "Telefon",
-                    value = user.phone?.takeIf { it.isNotBlank() } ?: "Nie podano",
+                    label = stringResource(Res.string.profile_label_phone),
+                    value = user.phone?.takeIf { it.isNotBlank() } ?: notProvided,
                     tabular = true
                 )
             }
         }
 
-        // Appearance selector (3-way SYSTEM / LIGHT / DARK)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
@@ -180,7 +196,7 @@ fun ProfileScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Wygląd aplikacji",
+                    text = stringResource(Res.string.profile_section_appearance),
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.onSurface
                 )
@@ -195,7 +211,7 @@ fun ProfileScreen(
                             ),
                             label = {
                                 Text(
-                                    text = mode.toPolishLabel(),
+                                    text = stringResource(mode.labelResource()),
                                     style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -207,7 +223,6 @@ fun ProfileScreen(
             }
         }
 
-        // Security & session actions
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
@@ -216,10 +231,10 @@ fun ProfileScreen(
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Bezpieczeństwo i sesja",
+                    text = stringResource(Res.string.profile_section_security),
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.onSurface
                 )
@@ -234,7 +249,7 @@ fun ProfileScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Zmień hasło",
+                        text = stringResource(Res.string.profile_action_change_password),
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(start = 8.dp)
                     )
@@ -258,7 +273,7 @@ fun ProfileScreen(
                         )
                     }
                     Text(
-                        text = "Odśwież dane z serwera",
+                        text = stringResource(Res.string.profile_action_refresh),
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(start = 8.dp)
                     )
@@ -278,7 +293,7 @@ fun ProfileScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Wyloguj się",
+                        text = stringResource(Res.string.profile_action_logout),
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(start = 8.dp)
                     )
@@ -293,7 +308,7 @@ private fun ProfileDetailRow(
     icon: ImageVector,
     label: String,
     value: String,
-    tabular: Boolean
+    tabular: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -323,6 +338,37 @@ private fun ProfileDetailRow(
                     MaterialTheme.typography.bodyLarge
                 },
                 color = colors.onSurface
+            )
+        }
+    }
+}
+
+private val previewProfileUser = UserProfile(
+    id = "user-admin",
+    username = "k.baziak",
+    fullName = "Kamil Baziak",
+    email = "kamil@justdoneit.pl",
+    phone = "+48601200100",
+    specialization = "admin",
+    role = UserRole.ADMIN,
+    isActive = true,
+    mustChangePassword = false
+)
+
+@PreviewLightDark
+@Composable
+private fun ProfileScreenPreview() {
+    JustDoneItTheme {
+        Surface {
+            ProfileScreen(
+                user = previewProfileUser,
+                themeMode = ThemeMode.SYSTEM,
+                isRefreshing = false,
+                errorMessage = null,
+                onThemeModeSelected = {},
+                onChangePasswordClick = {},
+                onRefreshClick = {},
+                onLogoutClick = {}
             )
         }
     }

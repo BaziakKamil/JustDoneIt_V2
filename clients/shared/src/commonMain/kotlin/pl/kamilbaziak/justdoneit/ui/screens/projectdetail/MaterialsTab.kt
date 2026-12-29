@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +19,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -22,18 +26,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.materials_empty_description
 import justdoneit.shared.generated.resources.materials_empty_title
 import justdoneit.shared.generated.resources.materials_report_button
-import justdoneit.shared.generated.resources.project_detail_pool_restricted_body
-import justdoneit.shared.generated.resources.project_detail_pool_restricted_title
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.model.MaterialRequest
 import pl.kamilbaziak.justdoneit.model.MaterialRequestStatus
@@ -42,6 +41,8 @@ import pl.kamilbaziak.justdoneit.ui.common.toUiText
 import pl.kamilbaziak.justdoneit.ui.components.CardListSkeleton
 import pl.kamilbaziak.justdoneit.ui.components.EmptyStateCard
 import pl.kamilbaziak.justdoneit.ui.components.ErrorStateCard
+import pl.kamilbaziak.justdoneit.ui.components.PoolRestrictedStateCard
+import pl.kamilbaziak.justdoneit.ui.components.rememberScrolledPastTop
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectDetailScreenUiState
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 
@@ -56,19 +57,10 @@ fun MaterialsTab(
     val details = uiState.details
     val permissions = details.permissions
     val listState = rememberLazyListState()
-    val showTopDivider by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
-        }
-    }
+    val showTopDivider = rememberScrolledPastTop(listState)
 
     if (!permissions.canViewProjectResources) {
-        EmptyStateCard(
-            icon = Icons.Rounded.Lock,
-            title = stringResource(Res.string.project_detail_pool_restricted_title),
-            description = stringResource(Res.string.project_detail_pool_restricted_body),
-            modifier = modifier
-        )
+        PoolRestrictedStateCard(modifier = modifier)
         return
     }
 
@@ -81,7 +73,7 @@ fun MaterialsTab(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (permissions.canReportMaterialRequest) {
                 item(key = "report-material-cta", contentType = "cta") {
@@ -151,25 +143,10 @@ fun MaterialsTab(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun MaterialsTabLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            MaterialsTab(
-                uiState = ProjectDetailPreviewFixtures.sampleScreenUiState,
-                onReportClick = {},
-                onRetryLoadClick = {},
-                onUpdateStatusClick = { _, _ -> }
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun MaterialsTabDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
+private fun MaterialsTabPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             MaterialsTab(
                 uiState = ProjectDetailPreviewFixtures.sampleScreenUiState,

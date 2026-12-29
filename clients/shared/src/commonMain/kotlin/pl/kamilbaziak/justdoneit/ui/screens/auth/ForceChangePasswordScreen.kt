@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.auth
 
 import androidx.compose.foundation.layout.Arrangement
@@ -23,10 +28,20 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.force_change_password_current_label
+import justdoneit.shared.generated.resources.force_change_password_description
+import justdoneit.shared.generated.resources.force_change_password_logout_description
+import justdoneit.shared.generated.resources.force_change_password_submit
+import justdoneit.shared.generated.resources.force_change_password_title
+import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.model.UserProfile
+import pl.kamilbaziak.justdoneit.model.UserRole
 import pl.kamilbaziak.justdoneit.ui.components.ChangePasswordFormCard
 import pl.kamilbaziak.justdoneit.ui.components.InlineInfoBanner
+import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 import pl.kamilbaziak.justdoneit.ui.viewmodel.ChangePasswordUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,7 +68,7 @@ fun ForceChangePasswordScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Wymagana zmiana hasła",
+                        text = stringResource(Res.string.force_change_password_title),
                         style = MaterialTheme.typography.titleMedium
                     )
                 },
@@ -61,7 +76,9 @@ fun ForceChangePasswordScreen(
                     IconButton(onClick = onLogoutClick) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Logout,
-                            contentDescription = "Wyloguj się"
+                            contentDescription = stringResource(
+                                Res.string.force_change_password_logout_description
+                            )
                         )
                     }
                 },
@@ -79,7 +96,7 @@ fun ForceChangePasswordScreen(
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
@@ -87,13 +104,13 @@ fun ForceChangePasswordScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 InlineInfoBanner(
-                    message = "Cześć, ${user.fullName}. Ze względów bezpieczeństwa ustaw własne hasło przed rozpoczęciem pracy."
+                    message = stringResource(Res.string.force_change_password_description, user.fullName)
                 )
 
                 ChangePasswordFormCard(
                     uiState = uiState,
-                    currentPasswordLabel = "Hasło tymczasowe / aktualne",
-                    submitLabel = "Zmień hasło i przejdź dalej",
+                    currentPasswordLabel = stringResource(Res.string.force_change_password_current_label),
+                    submitLabel = stringResource(Res.string.force_change_password_submit),
                     onCurrentPasswordChanged = onCurrentPasswordChanged,
                     onNewPasswordChanged = onNewPasswordChanged,
                     onConfirmPasswordChanged = onConfirmPasswordChanged,
@@ -104,5 +121,36 @@ fun ForceChangePasswordScreen(
                 )
             }
         }
+    }
+}
+
+private val previewForceChangeUser = UserProfile(
+    id = "user-1",
+    username = "t.nowak",
+    fullName = "Tomasz Nowak",
+    email = null,
+    phone = null,
+    specialization = "glazurnik",
+    role = UserRole.WORKER,
+    isActive = true,
+    mustChangePassword = true
+)
+
+@PreviewLightDark
+@Composable
+private fun ForceChangePasswordScreenPreview() {
+    JustDoneItTheme {
+        ForceChangePasswordScreen(
+            user = previewForceChangeUser,
+            uiState = ChangePasswordUiState(),
+            onCurrentPasswordChanged = {},
+            onNewPasswordChanged = {},
+            onConfirmPasswordChanged = {},
+            onToggleCurrentPasswordVisibility = {},
+            onToggleNewPasswordVisibility = {},
+            onToggleConfirmPasswordVisibility = {},
+            onSubmit = {},
+            onLogoutClick = {}
+        )
     }
 }

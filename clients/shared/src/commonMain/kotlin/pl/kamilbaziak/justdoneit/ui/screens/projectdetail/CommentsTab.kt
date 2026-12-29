@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +20,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -25,12 +29,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.comments_append_only_info
@@ -39,8 +40,6 @@ import justdoneit.shared.generated.resources.comments_empty_title
 import justdoneit.shared.generated.resources.comments_input_label
 import justdoneit.shared.generated.resources.comments_input_placeholder
 import justdoneit.shared.generated.resources.comments_send_description
-import justdoneit.shared.generated.resources.project_detail_pool_restricted_body
-import justdoneit.shared.generated.resources.project_detail_pool_restricted_title
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.common.toUiText
@@ -48,7 +47,9 @@ import pl.kamilbaziak.justdoneit.ui.components.CardListSkeleton
 import pl.kamilbaziak.justdoneit.ui.components.EmptyStateCard
 import pl.kamilbaziak.justdoneit.ui.components.ErrorStateCard
 import pl.kamilbaziak.justdoneit.ui.components.InlineInfoBanner
+import pl.kamilbaziak.justdoneit.ui.components.PoolRestrictedStateCard
 import pl.kamilbaziak.justdoneit.ui.components.RetryBanner
+import pl.kamilbaziak.justdoneit.ui.components.rememberScrolledPastTop
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectDetailScreenUiState
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 
@@ -65,19 +66,10 @@ fun CommentsTab(
     val draft = details.commentDraft
     val colors = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
-    val showTopDivider by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
-        }
-    }
+    val showTopDivider = rememberScrolledPastTop(listState)
 
     if (!permissions.canViewProjectResources) {
-        EmptyStateCard(
-            icon = Icons.Rounded.Lock,
-            title = stringResource(Res.string.project_detail_pool_restricted_title),
-            description = stringResource(Res.string.project_detail_pool_restricted_body),
-            modifier = modifier
-        )
+        PoolRestrictedStateCard(modifier = modifier)
         return
     }
 
@@ -204,25 +196,10 @@ fun CommentsTab(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun CommentsTabLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            CommentsTab(
-                uiState = ProjectDetailPreviewFixtures.sampleScreenUiState,
-                onCommentDraftChanged = {},
-                onSubmitCommentClick = {},
-                onRetryLoadClick = {}
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun CommentsTabDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
+private fun CommentsTabPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             CommentsTab(
                 uiState = ProjectDetailPreviewFixtures.sampleScreenUiState,

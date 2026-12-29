@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.viewmodel
 
 import io.ktor.client.engine.mock.MockEngine
@@ -33,7 +38,10 @@ import pl.kamilbaziak.justdoneit.auth.AuthSessionFactory
 import pl.kamilbaziak.justdoneit.auth.SessionState
 import pl.kamilbaziak.justdoneit.model.AuthTokens
 import pl.kamilbaziak.justdoneit.network.ApiClientConfig
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.error_login_invalid_credentials
 import pl.kamilbaziak.justdoneit.security.InMemoryTokenStorage
+import pl.kamilbaziak.justdoneit.ui.common.UiText
 import pl.kamilbaziak.justdoneit.ui.theme.InMemoryThemePreferenceStorage
 import pl.kamilbaziak.justdoneit.ui.theme.ThemeMode
 
@@ -97,7 +105,10 @@ class AuthUiFlowTest {
 
             vm.submit()
             advanceUntilIdle()
-            assertEquals("Nieprawidłowy login lub hasło.", vm.uiState.value.errorMessage)
+            assertEquals(
+                Res.string.error_login_invalid_credentials,
+                assertIs<UiText.StringResourceText>(vm.uiState.value.errorMessage).resource
+            )
             assertEquals("WrongPass123!", vm.uiState.value.password)
 
             mode = "429"
@@ -392,6 +403,96 @@ class AuthUiFlowTest {
             vm.submit()
             advanceUntilIdle()
             assertEquals(1, loginCalls)
+        } finally {
+            bundle.close()
+            engine.close()
+        }
+    }
+
+    @Test
+    fun passwordRecoveryValidatesInputsAndGuardsDoubleTapOnConfirm() = runTest(testDispatcher) {
+        var confirmCalls = 0
+        val engine = testMockEngine { request ->
+            if (request.url.encodedPath == "/api/v1/auth/reset-password/confirm") {
+                confirmCalls += 1
+                respond(
+                    content = """{"status":400,"title":"Bad Request","code":"INVALID_RESET_CODE"}""",
+                    status = HttpStatusCode.BadRequest,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.ProblemJson.toString())
+                )
+            } else {
+                error("Unexpected request: ${request.method} ${request.url}")
+            }
+        }
+        val bundle = AuthSessionFactory.create(
+            config = ApiClientConfig("https://api.justdoneit.test/api/v1"),
+            tokenStorage = InMemoryTokenStorage(),
+            engine = engine
+        )
+        try {
+            val vm = PasswordRecoveryViewModel(bundle.sessionManager)
+            vm.submitForgotPassword()
+            assertNotNull(vm.uiState.value.requestError)
+
+            vm.submitConfirmReset()
+            assertNotNull(vm.uiState.value.confirmError)
+
+            vm.onIdentifierChanged("jan@firma.pl")
+            vm.onResetCodeChanged("AB2C")
+            vm.submitConfirmReset()
+            assertNotNull(vm.uiState.value.confirmError)
+
+            vm.onResetCodeChanged("AB2C-DEF3")
+            vm.onNewPasswordChanged("short")
+            vm.onConfirmPasswordChanged("short")
+            vm.submitConfirmReset()
+            assertNotNull(vm.uiState.value.confirmError)
+
+            vm.onNewPasswordChanged("ValidStrongPass123!")
+            vm.onConfirmPasswordChanged("ValidStrongPass123!")
+            vm.submitConfirmReset()
+            vm.submitConfirmReset()
+            advanceUntilIdle()
+            assertEquals(1, confirmCalls)
+        } finally {
+            bundle.close()
+            engine.close()
+        }
+    }
+
+    @Test
+    fun changePasswordValidatesInputsAndPreservesFieldsOnFailure() = runTest(testDispatcher) {
+        val engine = testMockEngine { _ ->
+            respond(
+                content = """{"status":400,"title":"Bad Request","code":"INVALID_CURRENT_PASSWORD"}""",
+                status = HttpStatusCode.BadRequest,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.ProblemJson.toString())
+            )
+        }
+        val bundle = AuthSessionFactory.create(
+            config = ApiClientConfig("https://api.justdoneit.test/api/v1"),
+            tokenStorage = InMemoryTokenStorage(),
+            engine = engine
+        )
+        try {
+            val vm = ChangePasswordViewModel(bundle.sessionManager)
+            vm.submit()
+            assertNotNull(vm.uiState.value.errorMessage)
+
+            vm.onCurrentPasswordChanged("OldPass12345!")
+            vm.onNewPasswordChanged("short")
+            vm.onConfirmPasswordChanged("short")
+            vm.submit()
+            assertNotNull(vm.uiState.value.errorMessage)
+
+            vm.onNewPasswordChanged("NewStrongPass123!")
+            vm.onConfirmPasswordChanged("NewStrongPass123!")
+            vm.submit()
+            advanceUntilIdle()
+            assertNotNull(vm.uiState.value.errorMessage)
+            assertEquals("OldPass12345!", vm.uiState.value.currentPassword)
+            assertEquals("NewStrongPass123!", vm.uiState.value.newPassword)
+            assertFalse(vm.uiState.value.succeeded)
         } finally {
             bundle.close()
             engine.close()

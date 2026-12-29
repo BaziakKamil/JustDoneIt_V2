@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.domain
 
 import kotlin.concurrent.atomics.AtomicInt
@@ -34,53 +39,6 @@ import pl.kamilbaziak.justdoneit.network.ApiErrorCodes
 import pl.kamilbaziak.justdoneit.network.ApiResult
 import pl.kamilbaziak.justdoneit.network.IdempotencyKeyGenerator
 import pl.kamilbaziak.justdoneit.network.UuidIdempotencyKeyGenerator
-
-data class MaterialRequestDraftState(
-    val itemName: String = "",
-    val quantityNote: String = "",
-    val stageId: String? = null,
-    val pendingIdempotencyKey: String? = null,
-    val isSubmitting: Boolean = false,
-    val error: ApiError? = null
-) {
-    val canRetry: Boolean
-        get() = error != null && itemName.isNotBlank() && !isSubmitting
-}
-
-data class CommentDraftState(
-    val content: String = "",
-    val pendingIdempotencyKey: String? = null,
-    val isSubmitting: Boolean = false,
-    val error: ApiError? = null
-) {
-    val canRetry: Boolean
-        get() = error != null && content.isNotBlank() && !isSubmitting
-}
-
-data class ProjectDetailsUiState(
-    val projectId: String,
-    val project: ProjectDetails? = null,
-    val permissions: ProjectPermissions = ProjectPermissions(),
-    val isLoading: Boolean = false,
-    val isMutating: Boolean = false,
-    val error: ApiError? = null,
-    val actionError: ApiError? = null,
-    val materialRequests: List<MaterialRequest> = emptyList(),
-    val materialsTotalCount: Long = 0L,
-    val isLoadingMaterials: Boolean = false,
-    val materialsError: ApiError? = null,
-    val materialDraft: MaterialRequestDraftState = MaterialRequestDraftState(),
-    val comments: List<ProjectComment> = emptyList(),
-    val commentsTotalCount: Long = 0L,
-    val isLoadingComments: Boolean = false,
-    val commentsError: ApiError? = null,
-    val commentDraft: CommentDraftState = CommentDraftState(),
-    val attachments: List<AttachmentItem> = emptyList(),
-    val attachmentsTotalCount: Long = 0L,
-    val isLoadingAttachments: Boolean = false,
-    val attachmentsError: ApiError? = null,
-    val isUploadingAttachment: Boolean = false
-)
 
 @OptIn(ExperimentalAtomicApi::class)
 class ProjectDetailsStateHolder(
@@ -415,27 +373,27 @@ class ProjectDetailsStateHolder(
         clearStageId: Boolean = false
     ) {
         _state.update { current ->
-            val prev = current.materialDraft
-            if (prev.isSubmitting || current.project?.isClosed == true) {
+            val previousDraft = current.materialDraft
+            if (previousDraft.isSubmitting || current.project?.isClosed == true) {
                 return@update current
             }
-            val nextItemName = itemName ?: prev.itemName
-            val nextQuantityNote = quantityNote ?: prev.quantityNote
+            val nextItemName = itemName ?: previousDraft.itemName
+            val nextQuantityNote = quantityNote ?: previousDraft.quantityNote
             val nextStageId = when {
                 clearStageId -> null
                 stageId != null -> stageId
-                else -> prev.stageId
+                else -> previousDraft.stageId
             }
-            val payloadChanged = prev.itemName != nextItemName ||
-                prev.quantityNote != nextQuantityNote ||
-                prev.stageId != nextStageId
+            val payloadChanged = previousDraft.itemName != nextItemName ||
+                previousDraft.quantityNote != nextQuantityNote ||
+                previousDraft.stageId != nextStageId
             current.copy(
-                materialDraft = prev.copy(
+                materialDraft = previousDraft.copy(
                     itemName = nextItemName,
                     quantityNote = nextQuantityNote,
                     stageId = nextStageId,
-                    pendingIdempotencyKey = if (payloadChanged) null else prev.pendingIdempotencyKey,
-                    error = if (payloadChanged) null else prev.error
+                    pendingIdempotencyKey = if (payloadChanged) null else previousDraft.pendingIdempotencyKey,
+                    error = if (payloadChanged) null else previousDraft.error
                 )
             )
         }
@@ -556,16 +514,16 @@ class ProjectDetailsStateHolder(
      */
     fun updateCommentDraft(content: String) {
         _state.update { current ->
-            val prev = current.commentDraft
-            if (prev.isSubmitting || current.project?.isClosed == true) {
+            val previousDraft = current.commentDraft
+            if (previousDraft.isSubmitting || current.project?.isClosed == true) {
                 return@update current
             }
-            val changed = prev.content != content
+            val changed = previousDraft.content != content
             current.copy(
-                commentDraft = prev.copy(
+                commentDraft = previousDraft.copy(
                     content = content,
-                    pendingIdempotencyKey = if (changed) null else prev.pendingIdempotencyKey,
-                    error = if (changed) null else prev.error
+                    pendingIdempotencyKey = if (changed) null else previousDraft.pendingIdempotencyKey,
+                    error = if (changed) null else previousDraft.error
                 )
             )
         }

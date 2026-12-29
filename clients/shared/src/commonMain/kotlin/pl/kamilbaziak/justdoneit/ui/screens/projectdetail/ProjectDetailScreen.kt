@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +50,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import justdoneit.shared.generated.resources.Res
@@ -446,44 +451,10 @@ fun ProjectDetailScreen(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun ProjectDetailScreenLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
-        ProjectDetailScreen(
-            uiState = ProjectDetailPreviewFixtures.sampleScreenUiState,
-            snackbarHostState = remember { SnackbarHostState() },
-            attachmentUrlProvider = { "" },
-            onBackClick = {},
-            onRefreshAll = {},
-            onRefreshTab = {},
-            onTabSelected = {},
-            onClaimClick = {},
-            onStartClick = {},
-            onCompleteClick = {},
-            onNewToolInputChanged = {},
-            onAddToolClick = {},
-            onRemoveToolClick = {},
-            onAssignWorkersClick = {},
-            onUnassignWorkerClick = {},
-            onEditProjectClick = {},
-            onStatusActionClick = {},
-            onCloseProjectClick = {},
-            onReportMaterialClick = {},
-            onUpdateMaterialStatusClick = { _, _ -> },
-            onUploadAttachmentClick = {},
-            onOpenAttachmentClick = {},
-            onDeleteAttachmentClick = {},
-            onCommentDraftChanged = {},
-            onSubmitCommentClick = {}
-        )
-    }
-}
-
-@Preview
-@Composable
-private fun ProjectDetailScreenDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
+private fun ProjectDetailScreenPreview() {
+    JustDoneItTheme {
         ProjectDetailScreen(
             uiState = ProjectDetailPreviewFixtures.sampleScreenUiState,
             snackbarHostState = remember { SnackbarHostState() },

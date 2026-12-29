@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.close_project_dialog_confirm
@@ -150,10 +155,10 @@ private fun CloseProjectDialogBody(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun CloseProjectDialogLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
+private fun CloseProjectDialogPreview() {
+    JustDoneItTheme {
         Surface(
             color = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.large
@@ -162,26 +167,6 @@ private fun CloseProjectDialogLightPreview() {
                 CloseProjectDialogBody(
                     closureReason = "Odbiór końcowy bez uwag.",
                     errorText = null,
-                    isSubmitting = false,
-                    onReasonChanged = {}
-                )
-            }
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun CloseProjectDialogDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shape = MaterialTheme.shapes.large
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                CloseProjectDialogBody(
-                    closureReason = "",
-                    errorText = "Podaj powód zamknięcia projektu.",
                     isSubmitting = false,
                     onReasonChanged = {}
                 )

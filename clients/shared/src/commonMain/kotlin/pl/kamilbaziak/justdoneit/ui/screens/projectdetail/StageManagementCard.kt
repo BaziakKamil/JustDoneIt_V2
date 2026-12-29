@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.BorderStroke
@@ -22,7 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.stage_manage_close_button
@@ -183,27 +188,10 @@ fun StageManagementCard(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun StageManagementCardLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            StageManagementCard(
-                permissions = ProjectDetailPreviewFixtures.sampleManagerPermissions,
-                isMutating = false,
-                onEditProjectClick = {},
-                onStatusActionClick = {},
-                onCloseProjectClick = {},
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun StageManagementCardDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
+private fun StageManagementCardPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             StageManagementCard(
                 permissions = ProjectDetailPreviewFixtures.sampleManagerPermissions,

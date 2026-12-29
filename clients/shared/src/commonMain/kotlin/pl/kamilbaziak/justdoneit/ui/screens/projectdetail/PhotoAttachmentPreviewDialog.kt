@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.background
@@ -27,7 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -218,27 +223,10 @@ private fun PhotoAttachmentPreviewContent(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun PhotoAttachmentPreviewDialogLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            PhotoAttachmentPreviewContent(
-                attachment = ProjectDetailPreviewFixtures.samplePhotoAttachment,
-                imageUrl = "",
-                isOpeningExternal = false,
-                onOpenExternalClick = {},
-                onDismiss = {},
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun PhotoAttachmentPreviewDialogDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
+private fun PhotoAttachmentPreviewDialogPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             PhotoAttachmentPreviewContent(
                 attachment = ProjectDetailPreviewFixtures.samplePhotoAttachment,
