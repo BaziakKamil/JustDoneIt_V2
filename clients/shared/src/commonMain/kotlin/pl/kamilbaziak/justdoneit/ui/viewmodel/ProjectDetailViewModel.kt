@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
@@ -19,13 +24,6 @@ import justdoneit.shared.generated.resources.close_project_validation_reason_too
 import justdoneit.shared.generated.resources.comments_validation_empty
 import justdoneit.shared.generated.resources.comments_validation_too_long
 import justdoneit.shared.generated.resources.complete_stage_validation_too_long
-import justdoneit.shared.generated.resources.edit_project_validation_address
-import justdoneit.shared.generated.resources.edit_project_validation_date_order
-import justdoneit.shared.generated.resources.edit_project_validation_description
-import justdoneit.shared.generated.resources.edit_project_validation_end_date
-import justdoneit.shared.generated.resources.edit_project_validation_start_date
-import justdoneit.shared.generated.resources.edit_project_validation_supervisor
-import justdoneit.shared.generated.resources.edit_project_validation_title
 import justdoneit.shared.generated.resources.materials_validation_item_empty
 import justdoneit.shared.generated.resources.materials_validation_item_too_long
 import justdoneit.shared.generated.resources.materials_validation_quantity_too_long
@@ -59,6 +57,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import pl.kamilbaziak.justdoneit.domain.ProjectDetailsStateHolder
+import pl.kamilbaziak.justdoneit.domain.ProjectPermissions
 import pl.kamilbaziak.justdoneit.domain.TeamStateHolder
 import pl.kamilbaziak.justdoneit.model.AttachmentItem
 import pl.kamilbaziak.justdoneit.model.AttachmentType
@@ -71,10 +70,10 @@ import pl.kamilbaziak.justdoneit.network.ApiClientConfig
 import pl.kamilbaziak.justdoneit.network.ApiError
 import pl.kamilbaziak.justdoneit.network.ApiErrorCodes
 import pl.kamilbaziak.justdoneit.network.ApiResult
+import pl.kamilbaziak.justdoneit.ui.common.ProjectValidationLimits
 import pl.kamilbaziak.justdoneit.ui.common.UiText
-import pl.kamilbaziak.justdoneit.ui.common.compareIsoDates
-import pl.kamilbaziak.justdoneit.ui.common.isValidIsoDate
 import pl.kamilbaziak.justdoneit.ui.common.toUiText
+import pl.kamilbaziak.justdoneit.ui.common.validateProjectForm
 import pl.kamilbaziak.justdoneit.ui.platform.AttachmentOpenFailureReason
 import pl.kamilbaziak.justdoneit.ui.platform.AttachmentOpenResult
 import pl.kamilbaziak.justdoneit.ui.platform.AttachmentPickFailureReason
@@ -90,13 +89,12 @@ import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.CloseProjectDial
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.CompleteStageSheetState
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.EditProjectSheetState
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectDetailScreenUiState
-import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectDetailSnackbarEvent
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectDetailTab
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectStatusAction
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.StatusReasonSheetState
 
-private const val MAX_TOOLS_COUNT = 100
-private const val MAX_TOOL_LENGTH = 200
+private const val MAX_TOOLS_COUNT = ProjectValidationLimits.MAX_TOOLS_COUNT
+private const val MAX_TOOL_LENGTH = ProjectValidationLimits.MAX_TOOL_LENGTH
 private const val MAX_MATERIAL_ITEM_LENGTH = 200
 private const val MAX_MATERIAL_NOTE_LENGTH = 500
 private const val MAX_COMMENT_LENGTH = 2000
@@ -119,8 +117,8 @@ class ProjectDetailViewModel(
     )
     val uiState: StateFlow<ProjectDetailScreenUiState> = _uiState.asStateFlow()
 
-    private val _snackbarEvents = MutableSharedFlow<ProjectDetailSnackbarEvent>(extraBufferCapacity = 8)
-    val snackbarEvents: SharedFlow<ProjectDetailSnackbarEvent> = _snackbarEvents.asSharedFlow()
+    private val _snackbarEvents = MutableSharedFlow<UiSnackbarEvent>(extraBufferCapacity = 8)
+    val snackbarEvents: SharedFlow<UiSnackbarEvent> = _snackbarEvents.asSharedFlow()
 
     private val _projectMutatedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     val projectMutatedEvents: SharedFlow<Unit> = _projectMutatedEvents.asSharedFlow()
@@ -640,20 +638,14 @@ class ProjectDetailViewModel(
             project.supervisorId
         }
 
-        val validationError = when {
-            title.isEmpty() -> UiText.StringResourceText(Res.string.edit_project_validation_title)
-            address.isEmpty() -> UiText.StringResourceText(Res.string.edit_project_validation_address)
-            description.isEmpty() -> UiText.StringResourceText(Res.string.edit_project_validation_description)
-            supervisorId.isEmpty() -> UiText.StringResourceText(Res.string.edit_project_validation_supervisor)
-            startDate != null && !isValidIsoDate(startDate) ->
-                UiText.StringResourceText(Res.string.edit_project_validation_start_date)
-            plannedEndDate != null && !isValidIsoDate(plannedEndDate) ->
-                UiText.StringResourceText(Res.string.edit_project_validation_end_date)
-            startDate != null && plannedEndDate != null &&
-                (compareIsoDates(startDate, plannedEndDate) ?: 0) > 0 ->
-                UiText.StringResourceText(Res.string.edit_project_validation_date_order)
-            else -> null
-        }
+        val validationError = validateProjectForm(
+            title = title,
+            address = address,
+            description = description,
+            supervisorId = supervisorId,
+            startDate = startDate,
+            plannedEndDate = plannedEndDate
+        )
 
         if (validationError != null) {
             _uiState.update { state ->
@@ -1103,14 +1095,14 @@ class ProjectDetailViewModel(
         when (result) {
             AttachmentPickResult.Cancelled -> return
             is AttachmentPickResult.Failed -> {
-                val messageRes = when (result.reason) {
+                val messageResource = when (result.reason) {
                     AttachmentPickFailureReason.FILE_TOO_LARGE -> Res.string.attachments_validation_too_large
                     AttachmentPickFailureReason.EMPTY_FILE -> Res.string.attachments_validation_empty
                     AttachmentPickFailureReason.READ_FAILED -> Res.string.attachments_pick_failed_read
                     AttachmentPickFailureReason.UNSUPPORTED_PLATFORM ->
                         Res.string.attachments_pick_failed_unsupported
                 }
-                emitError(UiText.StringResourceText(messageRes))
+                emitError(UiText.StringResourceText(messageResource))
             }
             is AttachmentPickResult.Selected -> {
                 if (type == null) return
@@ -1124,14 +1116,14 @@ class ProjectDetailViewModel(
 
                 val validationFailure = validateAttachmentPayload(type, result.payload)
                 if (validationFailure != null) {
-                    val messageRes = when (validationFailure) {
+                    val messageResource = when (validationFailure) {
                         AttachmentValidationFailure.EMPTY_FILE -> Res.string.attachments_validation_empty
                         AttachmentValidationFailure.FILE_TOO_LARGE -> Res.string.attachments_validation_too_large
                         AttachmentValidationFailure.UNSUPPORTED_MIME_TYPE -> Res.string.attachments_validation_mime
                         AttachmentValidationFailure.INVALID_FILE_SIGNATURE ->
                             Res.string.attachments_validation_signature
                     }
-                    emitError(UiText.StringResourceText(messageRes))
+                    emitError(UiText.StringResourceText(messageResource))
                     return
                 }
 
@@ -1183,7 +1175,7 @@ class ProjectDetailViewModel(
                             fallbackMimeType = attachment.mimeType
                         )
                         if (openResult is AttachmentOpenResult.Failed) {
-                            val messageRes = when (openResult.reason) {
+                            val messageResource = when (openResult.reason) {
                                 AttachmentOpenFailureReason.NO_VIEWER_APP ->
                                     Res.string.attachments_open_failed_no_app
                                 AttachmentOpenFailureReason.UNSUPPORTED_MIME_TYPE ->
@@ -1193,7 +1185,7 @@ class ProjectDetailViewModel(
                                 AttachmentOpenFailureReason.IO_ERROR ->
                                     Res.string.attachments_open_failed_io
                             }
-                            emitError(UiText.StringResourceText(messageRes))
+                            emitError(UiText.StringResourceText(messageResource))
                         }
                     }
                     is ApiResult.Failure -> emitError(downloadResult.error.toUiText())
@@ -1283,7 +1275,11 @@ class ProjectDetailViewModel(
     }
 
     private fun handleStaleConflictIfNeeded(error: ApiError) {
-        val isStaleStateConflict = error is ApiError.Http && (
+        val isAuthRedirectError = error is ApiError.Http && (
+            error.code == ApiErrorCodes.PASSWORD_CHANGE_REQUIRED ||
+                error.code == ApiErrorCodes.USER_INACTIVE
+            )
+        val isStaleStateConflict = !isAuthRedirectError && error is ApiError.Http && (
             error.statusCode == 403 ||
                 error.statusCode == 404 ||
                 error.code == ApiErrorCodes.PROJECT_CLOSED ||
@@ -1304,7 +1300,7 @@ class ProjectDetailViewModel(
 
     private fun emitSuccess(resource: StringResource) {
         _snackbarEvents.tryEmit(
-            ProjectDetailSnackbarEvent(
+            UiSnackbarEvent(
                 message = UiText.StringResourceText(resource),
                 tone = SnackbarTone.SUCCESS
             )
@@ -1313,7 +1309,7 @@ class ProjectDetailViewModel(
 
     private fun emitError(message: UiText) {
         _snackbarEvents.tryEmit(
-            ProjectDetailSnackbarEvent(
+            UiSnackbarEvent(
                 message = message,
                 tone = SnackbarTone.ERROR
             )

@@ -1112,7 +1112,7 @@ class DevDemoDataSeeder(
             profile.startsWith("production_")
 
     companion object {
-        const val DEMO_PASSWORD = "JustDoneIt123!"
+        const val DEMO_PASSWORD = "asdf123!@#"
         const val JUSTDONEIT_SLUG = "justdoneit"
         const val BUDMAX_SLUG = "budmax"
         const val KRAKREMONT_SLUG = "krakremont"

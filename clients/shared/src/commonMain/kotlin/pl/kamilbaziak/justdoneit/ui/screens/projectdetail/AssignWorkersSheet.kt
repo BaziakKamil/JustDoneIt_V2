@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.clickable
@@ -12,35 +17,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.assign_workers_empty
 import justdoneit.shared.generated.resources.assign_workers_sheet_title
 import justdoneit.shared.generated.resources.assign_workers_submit
-import justdoneit.shared.generated.resources.common_cancel
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.ui.common.asString
+import pl.kamilbaziak.justdoneit.ui.components.FormModalBottomSheet
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
+import pl.kamilbaziak.justdoneit.ui.components.SheetFooterButtons
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.AssignWorkersSheetState
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AssignWorkersSheet(
     state: AssignWorkersSheetState,
@@ -50,15 +49,9 @@ fun AssignWorkersSheet(
 ) {
     if (!state.isVisible) return
 
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-    )
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+    FormModalBottomSheet(
+        isSubmitting = state.isSubmitting,
+        onDismiss = onDismiss
     ) {
         AssignWorkersSheetContent(
             state = state,
@@ -128,7 +121,7 @@ private fun AssignWorkersSheetContent(
                             .clickable(enabled = !state.isSubmitting) {
                                 onToggleWorker(member.id)
                             }
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -154,54 +147,20 @@ private fun AssignWorkersSheetContent(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedButton(
-                onClick = onDismiss,
-                enabled = !state.isSubmitting,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-            ) {
-                Text(
-                    text = stringResource(Res.string.common_cancel),
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-            Button(
-                onClick = onSubmit,
-                enabled = !state.isSubmitting && !state.isLoadingMembers && state.availableMembers.isNotEmpty(),
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-            ) {
-                if (state.isSubmitting) {
-                    CircularProgressIndicator(
-                        color = colors.onPrimary,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
-                } else {
-                    Text(
-                        text = stringResource(Res.string.assign_workers_submit),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            }
-        }
+        SheetFooterButtons(
+            submitLabel = stringResource(Res.string.assign_workers_submit),
+            isSubmitting = state.isSubmitting,
+            submitEnabled = !state.isLoadingMembers && state.availableMembers.isNotEmpty(),
+            onDismiss = onDismiss,
+            onSubmit = onSubmit
+        )
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun AssignWorkersSheetLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
+private fun AssignWorkersSheetPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.surface) {
             AssignWorkersSheetContent(
                 state = AssignWorkersSheetState(
@@ -211,24 +170,6 @@ private fun AssignWorkersSheetLightPreview() {
                         ProjectDetailPreviewFixtures.sampleSupervisor
                     ),
                     selectedUserIds = setOf(ProjectDetailPreviewFixtures.sampleWorker.id)
-                ),
-                onToggleWorker = {},
-                onSubmit = {},
-                onDismiss = {}
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun AssignWorkersSheetDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
-        Surface(color = MaterialTheme.colorScheme.surface) {
-            AssignWorkersSheetContent(
-                state = AssignWorkersSheetState(
-                    isVisible = true,
-                    availableMembers = listOf(ProjectDetailPreviewFixtures.sampleWorker)
                 ),
                 onToggleWorker = {},
                 onSubmit = {},

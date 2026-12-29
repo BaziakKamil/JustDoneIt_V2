@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.common
 
 private const val BYTES_PER_KILOBYTE = 1024L

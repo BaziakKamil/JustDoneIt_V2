@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.material3.SnackbarHostState
@@ -6,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.LocalPlatformContext
 import justdoneit.shared.generated.resources.Res
@@ -46,6 +52,7 @@ fun ProjectDetailRoute(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val currentOnProjectMutated by rememberUpdatedState(onProjectMutated)
 
     val filePicker = rememberAttachmentFilePicker(
         maxBytes = MAX_ATTACHMENT_SIZE_BYTES,
@@ -63,7 +70,7 @@ fun ProjectDetailRoute(
         }
         launch {
             viewModel.projectMutatedEvents.collect {
-                onProjectMutated()
+                currentOnProjectMutated()
             }
         }
     }

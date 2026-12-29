@@ -1,13 +1,14 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.di
 
-import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
-import org.koin.mp.KoinPlatformTools
 import pl.kamilbaziak.justdoneit.auth.SessionManager
-import pl.kamilbaziak.justdoneit.di.sharedKmpModules
-import pl.kamilbaziak.justdoneit.network.ApiClientConfig
 import pl.kamilbaziak.justdoneit.ui.theme.InMemoryThemePreferenceStorage
 import pl.kamilbaziak.justdoneit.ui.theme.ThemePreferenceStorage
 import pl.kamilbaziak.justdoneit.ui.viewmodel.ChangePasswordViewModel
@@ -43,24 +44,3 @@ fun sharedUiModule(
 }
 
 val sharedUiModule: Module = sharedUiModule()
-
-/**
- * Idempotently boots Koin with shared KMP and UI modules for non-Android entry points
- * (iOS `MainViewController` and Web `main`).
- */
-fun ensureJustDoneItKoinStarted(
-    apiBaseUrl: String,
-    allowCleartextHttp: Boolean = false
-) {
-    if (KoinPlatformTools.defaultContext().getOrNull() != null) return
-    startKoin {
-        modules(
-            sharedKmpModules(
-                config = ApiClientConfig(
-                    baseUrl = apiBaseUrl,
-                    allowCleartextHttp = allowCleartextHttp
-                )
-            ) + sharedUiModule + projectDetailUiModule()
-        )
-    }
-}

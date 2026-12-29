@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.platform
 
 import pl.kamilbaziak.justdoneit.model.AttachmentType
@@ -24,12 +29,15 @@ enum class AttachmentValidationFailure {
     INVALID_FILE_SIGNATURE
 }
 
-fun allowedMimeTypesFor(type: AttachmentType): List<String> = when (type) {
-    AttachmentType.PLAN_PDF -> ALLOWED_PDF_MIME_TYPES.toList()
+private fun allowedMimeTypeSetFor(type: AttachmentType): Set<String> = when (type) {
+    AttachmentType.PLAN_PDF -> ALLOWED_PDF_MIME_TYPES
     AttachmentType.SITE_PHOTO,
     AttachmentType.STAGE_PHOTO,
-    AttachmentType.OTHER -> ALLOWED_IMAGE_MIME_TYPES.toList()
+    AttachmentType.OTHER -> ALLOWED_IMAGE_MIME_TYPES
 }
+
+fun allowedMimeTypesFor(type: AttachmentType): List<String> =
+    allowedMimeTypeSetFor(type).toList()
 
 fun normalizeAttachmentMimeType(rawMimeType: String?): String =
     rawMimeType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
@@ -46,13 +54,7 @@ fun validateAttachmentPayload(
         return AttachmentValidationFailure.FILE_TOO_LARGE
     }
     val normalizedMime = normalizeAttachmentMimeType(payload.mimeType)
-    val allowedMimes = when (type) {
-        AttachmentType.PLAN_PDF -> ALLOWED_PDF_MIME_TYPES
-        AttachmentType.SITE_PHOTO,
-        AttachmentType.STAGE_PHOTO,
-        AttachmentType.OTHER -> ALLOWED_IMAGE_MIME_TYPES
-    }
-    if (normalizedMime !in allowedMimes) {
+    if (normalizedMime !in allowedMimeTypeSetFor(type)) {
         return AttachmentValidationFailure.UNSUPPORTED_MIME_TYPE
     }
     if (!matchesMagicBytes(normalizedMime, payload.bytes)) {

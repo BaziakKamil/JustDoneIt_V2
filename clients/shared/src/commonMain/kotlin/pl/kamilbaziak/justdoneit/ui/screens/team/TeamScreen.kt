@@ -1,73 +1,61 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.team
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.LockReset
-import androidx.compose.material.icons.rounded.PersonOff
-import androidx.compose.material.icons.rounded.PersonOutline
-import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.team_empty_description
+import justdoneit.shared.generated.resources.team_empty_filtered_description
+import justdoneit.shared.generated.resources.team_empty_title
+import justdoneit.shared.generated.resources.team_filter_role_all
+import justdoneit.shared.generated.resources.team_filter_status_active
+import justdoneit.shared.generated.resources.team_filter_status_all
+import justdoneit.shared.generated.resources.team_filter_status_inactive
+import justdoneit.shared.generated.resources.team_search_placeholder
+import justdoneit.shared.generated.resources.team_supervisor_readonly_banner
+import org.jetbrains.compose.resources.stringResource
+import pl.kamilbaziak.justdoneit.domain.RolePermissions
 import pl.kamilbaziak.justdoneit.domain.TeamUiState
 import pl.kamilbaziak.justdoneit.model.UserProfile
 import pl.kamilbaziak.justdoneit.model.UserRole
-import pl.kamilbaziak.justdoneit.ui.common.toPolishLabel
-import pl.kamilbaziak.justdoneit.ui.common.toPolishMessage
-import pl.kamilbaziak.justdoneit.ui.common.userInitials
-import pl.kamilbaziak.justdoneit.ui.components.ActiveStatusPill
+import pl.kamilbaziak.justdoneit.ui.common.asString
+import pl.kamilbaziak.justdoneit.ui.common.labelResource
+import pl.kamilbaziak.justdoneit.ui.common.toUiText
 import pl.kamilbaziak.justdoneit.ui.components.CardListSkeleton
 import pl.kamilbaziak.justdoneit.ui.components.EmptyStateCard
 import pl.kamilbaziak.justdoneit.ui.components.ErrorStateCard
+import pl.kamilbaziak.justdoneit.ui.components.InfiniteScrollEffect
 import pl.kamilbaziak.justdoneit.ui.components.InlineInfoBanner
 import pl.kamilbaziak.justdoneit.ui.components.LoadMoreFooterButton
-import pl.kamilbaziak.justdoneit.ui.components.RoleBadge
 import pl.kamilbaziak.justdoneit.ui.components.SearchBarField
+import pl.kamilbaziak.justdoneit.ui.components.rememberScrolledPastTop
 import pl.kamilbaziak.justdoneit.ui.platform.AdaptiveFilterChipRow
 import pl.kamilbaziak.justdoneit.ui.platform.FilterChipOption
-import pl.kamilbaziak.justdoneit.ui.theme.tabular
-
-private val roleFilterOptions = listOf(
-    FilterChipOption<UserRole?>(null, "Wszyscy"),
-    FilterChipOption<UserRole?>(UserRole.ADMIN, UserRole.ADMIN.toPolishLabel()),
-    FilterChipOption<UserRole?>(UserRole.SUPERVISOR, UserRole.SUPERVISOR.toPolishLabel()),
-    FilterChipOption<UserRole?>(UserRole.WORKER, UserRole.WORKER.toPolishLabel())
-)
-
-private val activeFilterOptions = listOf(
-    FilterChipOption<Boolean?>(null, "Wszystkie statusy"),
-    FilterChipOption<Boolean?>(true, "Aktywni"),
-    FilterChipOption<Boolean?>(false, "Nieaktywni")
-)
+import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,6 +73,44 @@ fun TeamScreen(
     modifier: Modifier = Modifier
 ) {
     val canManage = uiState.permissions.canManageTeam
+    val allRolesLabel = stringResource(Res.string.team_filter_role_all)
+    val adminLabel = stringResource(UserRole.ADMIN.labelResource())
+    val supervisorLabel = stringResource(UserRole.SUPERVISOR.labelResource())
+    val workerLabel = stringResource(UserRole.WORKER.labelResource())
+    val roleFilterOptions = remember(allRolesLabel, adminLabel, supervisorLabel, workerLabel) {
+        listOf(
+            FilterChipOption<UserRole?>(null, allRolesLabel),
+            FilterChipOption<UserRole?>(UserRole.ADMIN, adminLabel),
+            FilterChipOption<UserRole?>(UserRole.SUPERVISOR, supervisorLabel),
+            FilterChipOption<UserRole?>(UserRole.WORKER, workerLabel)
+        )
+    }
+    val allStatusesLabel = stringResource(Res.string.team_filter_status_all)
+    val activeLabel = stringResource(Res.string.team_filter_status_active)
+    val inactiveLabel = stringResource(Res.string.team_filter_status_inactive)
+    val activeFilterOptions = remember(allStatusesLabel, activeLabel, inactiveLabel) {
+        listOf(
+            FilterChipOption<Boolean?>(null, allStatusesLabel),
+            FilterChipOption<Boolean?>(true, activeLabel),
+            FilterChipOption<Boolean?>(false, inactiveLabel)
+        )
+    }
+
+    val listState = rememberLazyListState()
+    val showTopDivider = rememberScrolledPastTop(listState)
+    LaunchedEffect(uiState.roleFilter, uiState.activeFilter) {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
+        }
+    }
+    InfiniteScrollEffect(
+        listState = listState,
+        hasMore = uiState.hasMore,
+        isLoading = uiState.isLoading,
+        isLoadingMore = uiState.isLoadingMore,
+        actionError = uiState.actionError,
+        onLoadNextPage = onLoadNextPage
+    )
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -92,7 +118,7 @@ fun TeamScreen(
     ) {
         if (!canManage) {
             InlineInfoBanner(
-                message = "Tryb podglądu: widzisz wyłącznie aktywnych członków zespołu.",
+                message = stringResource(Res.string.team_supervisor_readonly_banner),
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
             )
         }
@@ -101,7 +127,7 @@ fun TeamScreen(
             query = uiState.searchQuery,
             onQueryChange = onSearchQueryChanged,
             onSearchSubmit = onSearchSubmit,
-            placeholder = "Szukaj po imieniu, loginie lub specjalizacji...",
+            placeholder = stringResource(Res.string.team_search_placeholder),
             modifier = Modifier.padding(
                 start = 16.dp,
                 end = 16.dp,
@@ -123,6 +149,10 @@ fun TeamScreen(
             )
         }
 
+        if (showTopDivider) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+
         PullToRefreshBox(
             isRefreshing = uiState.isLoading && uiState.items.isNotEmpty(),
             onRefresh = onRefresh,
@@ -132,12 +162,12 @@ fun TeamScreen(
         ) {
             when {
                 uiState.isLoading && uiState.items.isEmpty() -> {
-                    CardListSkeleton(itemCount = 4)
+                    CardListSkeleton()
                 }
 
                 uiState.error != null && uiState.items.isEmpty() -> {
                     ErrorStateCard(
-                        message = uiState.error.toPolishMessage(),
+                        message = uiState.error.toUiText().asString(),
                         onRetryClick = onRefresh
                     )
                 }
@@ -145,17 +175,20 @@ fun TeamScreen(
                 uiState.items.isEmpty() -> {
                     EmptyStateCard(
                         icon = Icons.Rounded.Group,
-                        title = "Brak użytkowników",
-                        description = if (uiState.searchQuery.isNotBlank()) {
-                            "Żadne konto nie pasuje do podanych filtrów."
-                        } else {
-                            "Lista zespołu jest obecnie pusta."
-                        }
+                        title = stringResource(Res.string.team_empty_title),
+                        description = stringResource(
+                            if (uiState.searchQuery.isNotBlank()) {
+                                Res.string.team_empty_filtered_description
+                            } else {
+                                Res.string.team_empty_description
+                            }
+                        )
                     )
                 }
 
                 else -> {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -163,7 +196,7 @@ fun TeamScreen(
                             top = 4.dp,
                             bottom = 24.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(
                             items = uiState.items,
@@ -196,193 +229,26 @@ fun TeamScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@PreviewLightDark
 @Composable
-private fun TeamMemberCard(
-    user: UserProfile,
-    isSelf: Boolean,
-    canManage: Boolean,
-    isMutating: Boolean,
-    onEditClick: () -> Unit,
-    onResetPasswordClick: () -> Unit,
-    onToggleActiveClick: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = colors.primaryContainer,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = userInitials(user.fullName),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.onPrimaryContainer
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = if (isSelf) "${user.fullName} (Ty)" else user.fullName,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.onSurface
-                    )
-                    Text(
-                        text = "@${user.username}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant
-                    )
-                }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                RoleBadge(role = user.role)
-                if (canManage) {
-                    ActiveStatusPill(isActive = user.isActive)
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (user.specialization.isNotBlank()) {
-                    MemberInfoLine(
-                        icon = Icons.Rounded.Build,
-                        text = user.specialization,
-                        tabular = false
-                    )
-                }
-                user.email?.takeIf { it.isNotBlank() }?.let { email ->
-                    MemberInfoLine(
-                        icon = Icons.Rounded.AlternateEmail,
-                        text = email,
-                        tabular = false
-                    )
-                }
-                user.phone?.takeIf { it.isNotBlank() }?.let { phone ->
-                    MemberInfoLine(
-                        icon = Icons.Rounded.Phone,
-                        text = phone,
-                        tabular = true
-                    )
-                }
-            }
-
-            if (canManage) {
-                HorizontalDivider(color = colors.outlineVariant)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    TextButton(
-                        onClick = onEditClick,
-                        enabled = !isMutating,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Edytuj",
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(start = 6.dp)
-                        )
-                    }
-                    TextButton(
-                        onClick = onResetPasswordClick,
-                        enabled = !isMutating && user.isActive,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LockReset,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Resetuj hasło",
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(start = 6.dp)
-                        )
-                    }
-                    if (!isSelf) {
-                        TextButton(
-                            onClick = onToggleActiveClick,
-                            enabled = !isMutating,
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (user.isActive) {
-                                    Icons.Rounded.PersonOff
-                                } else {
-                                    Icons.Rounded.PersonOutline
-                                },
-                                contentDescription = null,
-                                tint = if (user.isActive) colors.error else colors.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (user.isActive) "Dezaktywuj" else "Aktywuj",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (user.isActive) colors.error else colors.primary,
-                                modifier = Modifier.padding(start = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
+private fun TeamScreenPreview() {
+    JustDoneItTheme {
+        Surface {
+            TeamScreen(
+                uiState = TeamUiState(
+                    items = listOf(previewTeamMember),
+                    permissions = RolePermissions(canViewTeam = true, canManageTeam = true)
+                ),
+                onSearchQueryChanged = {},
+                onSearchSubmit = {},
+                onRoleFilterSelected = {},
+                onActiveFilterSelected = {},
+                onRefresh = {},
+                onLoadNextPage = {},
+                onEditUserClick = {},
+                onResetPasswordClick = {},
+                onToggleActiveClick = {}
+            )
         }
-    }
-}
-
-@Composable
-private fun MemberInfoLine(
-    icon: ImageVector,
-    text: String,
-    tabular: Boolean
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colors.onSurfaceVariant,
-            modifier = Modifier.size(16.dp)
-        )
-        Text(
-            text = text,
-            style = if (tabular) {
-                MaterialTheme.typography.bodyMedium.tabular()
-            } else {
-                MaterialTheme.typography.bodyMedium
-            },
-            color = colors.onSurfaceVariant
-        )
     }
 }

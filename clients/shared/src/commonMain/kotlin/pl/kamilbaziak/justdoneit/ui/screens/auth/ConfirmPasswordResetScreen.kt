@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.auth
 
 import androidx.compose.foundation.BorderStroke
@@ -37,10 +42,25 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import pl.kamilbaziak.justdoneit.ui.common.PasswordChecklistCard
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.change_password_confirm_label
+import justdoneit.shared.generated.resources.change_password_new_label
+import justdoneit.shared.generated.resources.common_back
+import justdoneit.shared.generated.resources.confirm_reset_code_label
+import justdoneit.shared.generated.resources.confirm_reset_code_placeholder
+import justdoneit.shared.generated.resources.confirm_reset_step_description
+import justdoneit.shared.generated.resources.confirm_reset_step_title
+import justdoneit.shared.generated.resources.confirm_reset_submit
+import justdoneit.shared.generated.resources.confirm_reset_title
+import justdoneit.shared.generated.resources.forgot_password_identifier_label
+import org.jetbrains.compose.resources.stringResource
+import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
+import pl.kamilbaziak.justdoneit.ui.components.PasswordChecklistCard
 import pl.kamilbaziak.justdoneit.ui.components.PasswordTextField
+import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 import pl.kamilbaziak.justdoneit.ui.theme.tabular
 import pl.kamilbaziak.justdoneit.ui.viewmodel.PasswordRecoveryUiState
 
@@ -68,7 +88,7 @@ fun ConfirmPasswordResetScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Ustaw nowe hasło",
+                        text = stringResource(Res.string.confirm_reset_title),
                         style = MaterialTheme.typography.titleMedium
                     )
                 },
@@ -76,7 +96,7 @@ fun ConfirmPasswordResetScreen(
                     IconButton(onClick = onBackClick) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Wróć"
+                            contentDescription = stringResource(Res.string.common_back)
                         )
                     }
                 },
@@ -94,7 +114,7 @@ fun ConfirmPasswordResetScreen(
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
@@ -112,12 +132,12 @@ fun ConfirmPasswordResetScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Krok 2 z 2 — Wpisz kod resetu",
+                            text = stringResource(Res.string.confirm_reset_step_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.onSurface
                         )
                         Text(
-                            text = "Wprowadź otrzymany 8-znakowy kod (maks. 5 prób) i ustaw nowe hasło.",
+                            text = stringResource(Res.string.confirm_reset_step_description),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant
                         )
@@ -125,7 +145,7 @@ fun ConfirmPasswordResetScreen(
                         OutlinedTextField(
                             value = uiState.identifier,
                             onValueChange = onIdentifierChanged,
-                            label = { Text("E-mail lub numer telefonu") },
+                            label = { Text(stringResource(Res.string.forgot_password_identifier_label)) },
                             singleLine = true,
                             enabled = !uiState.isConfirmingReset,
                             shape = MaterialTheme.shapes.small,
@@ -142,8 +162,10 @@ fun ConfirmPasswordResetScreen(
                         OutlinedTextField(
                             value = uiState.resetCode,
                             onValueChange = onResetCodeChanged,
-                            label = { Text("Kod resetu (XXXX-XXXX)") },
-                            placeholder = { Text("AB2C-DEF3") },
+                            label = { Text(stringResource(Res.string.confirm_reset_code_label)) },
+                            placeholder = {
+                                Text(stringResource(Res.string.confirm_reset_code_placeholder))
+                            },
                             singleLine = true,
                             enabled = !uiState.isConfirmingReset,
                             textStyle = MaterialTheme.typography.titleMedium.tabular(),
@@ -163,18 +185,17 @@ fun ConfirmPasswordResetScreen(
                         PasswordTextField(
                             value = uiState.newPassword,
                             onValueChange = onNewPasswordChanged,
-                            label = "Nowe hasło",
+                            label = stringResource(Res.string.change_password_new_label),
                             visible = uiState.isNewPasswordVisible,
                             onToggleVisibility = onToggleNewPasswordVisibility,
                             enabled = !uiState.isConfirmingReset,
-                            imeAction = ImeAction.Next,
                             onImeAction = { focusManager.moveFocus(FocusDirection.Down) }
                         )
 
                         PasswordTextField(
                             value = uiState.confirmPassword,
                             onValueChange = onConfirmPasswordChanged,
-                            label = "Powtórz nowe hasło",
+                            label = stringResource(Res.string.change_password_confirm_label),
                             visible = uiState.isConfirmPasswordVisible,
                             onToggleVisibility = onToggleConfirmPasswordVisibility,
                             enabled = !uiState.isConfirmingReset,
@@ -187,8 +208,9 @@ fun ConfirmPasswordResetScreen(
 
                         PasswordChecklistCard(checklist = uiState.checklist)
 
-                        if (uiState.confirmError != null) {
-                            InlineErrorBanner(message = uiState.confirmError)
+                        val confirmError = uiState.confirmError?.asString()
+                        if (confirmError != null) {
+                            InlineErrorBanner(message = confirmError)
                         }
 
                         Button(
@@ -200,7 +222,7 @@ fun ConfirmPasswordResetScreen(
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 50.dp)
+                                .heightIn(min = 48.dp)
                         ) {
                             if (uiState.isConfirmingReset) {
                                 CircularProgressIndicator(
@@ -210,7 +232,7 @@ fun ConfirmPasswordResetScreen(
                                 )
                             } else {
                                 Text(
-                                    text = "Ustaw nowe hasło",
+                                    text = stringResource(Res.string.confirm_reset_submit),
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
@@ -219,5 +241,23 @@ fun ConfirmPasswordResetScreen(
                 }
             }
         }
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun ConfirmPasswordResetScreenPreview() {
+    JustDoneItTheme {
+        ConfirmPasswordResetScreen(
+            uiState = PasswordRecoveryUiState(identifier = "jan@firma.pl", resetCode = "AB2C-DEF3"),
+            onIdentifierChanged = {},
+            onResetCodeChanged = {},
+            onNewPasswordChanged = {},
+            onConfirmPasswordChanged = {},
+            onToggleNewPasswordVisibility = {},
+            onToggleConfirmPasswordVisibility = {},
+            onSubmitConfirm = {},
+            onBackClick = {}
+        )
     }
 }

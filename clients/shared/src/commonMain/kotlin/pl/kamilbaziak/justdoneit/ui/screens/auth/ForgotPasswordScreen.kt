@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.auth
 
 import androidx.compose.foundation.BorderStroke
@@ -38,7 +43,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.forgot_password_admin_hint
+import justdoneit.shared.generated.resources.forgot_password_back_description
+import justdoneit.shared.generated.resources.forgot_password_have_code
+import justdoneit.shared.generated.resources.forgot_password_identifier_label
+import justdoneit.shared.generated.resources.forgot_password_identifier_placeholder
+import justdoneit.shared.generated.resources.forgot_password_sent_icon_description
+import justdoneit.shared.generated.resources.forgot_password_step_description
+import justdoneit.shared.generated.resources.forgot_password_step_title
+import justdoneit.shared.generated.resources.forgot_password_submit
+import justdoneit.shared.generated.resources.forgot_password_title
+import org.jetbrains.compose.resources.stringResource
+import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
 import pl.kamilbaziak.justdoneit.ui.components.InlineInfoBanner
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
@@ -64,7 +83,7 @@ fun ForgotPasswordScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Odzyskiwanie hasła",
+                        text = stringResource(Res.string.forgot_password_title),
                         style = MaterialTheme.typography.titleMedium
                     )
                 },
@@ -72,7 +91,7 @@ fun ForgotPasswordScreen(
                     IconButton(onClick = onBackClick) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Wróć do logowania"
+                            contentDescription = stringResource(Res.string.forgot_password_back_description)
                         )
                     }
                 },
@@ -90,7 +109,7 @@ fun ForgotPasswordScreen(
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
@@ -108,12 +127,12 @@ fun ForgotPasswordScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Krok 1 z 2 — Wyślij kod resetu",
+                            text = stringResource(Res.string.forgot_password_step_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.onSurface
                         )
                         Text(
-                            text = "Podaj e-mail lub numer telefonu przypisany do Twojego konta. Jeśli dane pasują do aktywnego konta, otrzymasz jednorazowy 8-znakowy kod ważny przez 15 minut.",
+                            text = stringResource(Res.string.forgot_password_step_description),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant
                         )
@@ -121,8 +140,10 @@ fun ForgotPasswordScreen(
                         OutlinedTextField(
                             value = uiState.identifier,
                             onValueChange = onIdentifierChanged,
-                            label = { Text("E-mail lub numer telefonu") },
-                            placeholder = { Text("np. jan@firma.pl lub +48 601 234 567") },
+                            label = { Text(stringResource(Res.string.forgot_password_identifier_label)) },
+                            placeholder = {
+                                Text(stringResource(Res.string.forgot_password_identifier_placeholder))
+                            },
                             singleLine = true,
                             enabled = !uiState.isRequestingCode,
                             shape = MaterialTheme.shapes.small,
@@ -139,8 +160,9 @@ fun ForgotPasswordScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        if (uiState.requestError != null) {
-                            InlineErrorBanner(message = uiState.requestError)
+                        val requestError = uiState.requestError?.asString()
+                        if (requestError != null) {
+                            InlineErrorBanner(message = requestError)
                         }
 
                         Button(
@@ -152,7 +174,7 @@ fun ForgotPasswordScreen(
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 50.dp)
+                                .heightIn(min = 48.dp)
                         ) {
                             if (uiState.isRequestingCode) {
                                 CircularProgressIndicator(
@@ -162,13 +184,14 @@ fun ForgotPasswordScreen(
                                 )
                             } else {
                                 Text(
-                                    text = "Wyślij kod resetu",
+                                    text = stringResource(Res.string.forgot_password_submit),
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
                         }
 
-                        if (uiState.requestSubmitted && uiState.requestConfirmationMessage != null) {
+                        val confirmationMessage = uiState.requestConfirmationMessage?.asString()
+                        if (uiState.requestSubmitted && confirmationMessage != null) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = MaterialTheme.shapes.small,
@@ -180,17 +203,19 @@ fun ForgotPasswordScreen(
                             ) {
                                 Row(
                                     modifier = Modifier.padding(12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.MarkEmailRead,
-                                        contentDescription = "Wysłano żądanie",
+                                        contentDescription = stringResource(
+                                            Res.string.forgot_password_sent_icon_description
+                                        ),
                                         tint = JustDoneItTheme.extendedColors.statusCompleted.content,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Text(
-                                        text = uiState.requestConfirmationMessage,
+                                        text = confirmationMessage,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = JustDoneItTheme.extendedColors.statusCompleted.content
                                     )
@@ -206,7 +231,7 @@ fun ForgotPasswordScreen(
                                 .heightIn(min = 48.dp)
                         ) {
                             Text(
-                                text = "Mam już kod — przejdź dalej",
+                                text = stringResource(Res.string.forgot_password_have_code),
                                 style = MaterialTheme.typography.labelLarge
                             )
                         }
@@ -214,9 +239,23 @@ fun ForgotPasswordScreen(
                 }
 
                 InlineInfoBanner(
-                    message = "Jeśli Twoje konto nie ma przypisanego adresu e-mail ani numeru telefonu, poproś administratora firmy o reset hasła."
+                    message = stringResource(Res.string.forgot_password_admin_hint)
                 )
             }
         }
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun ForgotPasswordScreenPreview() {
+    JustDoneItTheme {
+        ForgotPasswordScreen(
+            uiState = PasswordRecoveryUiState(identifier = "jan@firma.pl"),
+            onIdentifierChanged = {},
+            onSubmitRequest = {},
+            onProceedToConfirm = {},
+            onBackClick = {}
+        )
     }
 }

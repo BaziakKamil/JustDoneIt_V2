@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.platform
 
 import androidx.compose.foundation.BorderStroke
@@ -10,44 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-
-/**
- * Top bar `+` creation action shared across Android M3 and iOS (never a floating FAB).
- */
-@Composable
-fun AdaptiveTopBarCreateAction(
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    IconButton(
-        onClick = onClick,
-        modifier = modifier.size(48.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Add,
-            contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onBackground
-        )
-    }
-}
-
-data class FilterChipOption<T>(
-    val value: T,
-    val label: String
-)
+import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 
 /**
  * Horizontally scrollable row of M3 filter chips using DESIGN.md tokens.
@@ -104,7 +84,26 @@ fun <T> AdaptiveFilterChipRow(
                     selectedLabelColor = colors.onSecondaryContainer,
                     selectedLeadingIconColor = colors.onSecondaryContainer
                 ),
-                modifier = Modifier.heightIn(min = 40.dp)
+                modifier = Modifier.heightIn(min = 48.dp)
+            )
+        }
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun AdaptiveFilterChipRowPreview() {
+    JustDoneItTheme {
+        Surface {
+            AdaptiveFilterChipRow(
+                options = listOf(
+                    FilterChipOption("ACTIVE", "Aktywne"),
+                    FilterChipOption("POOL", "Wolna pula"),
+                    FilterChipOption("COMPLETED", "Do odbioru")
+                ),
+                selected = "ACTIVE",
+                onSelected = {},
+                modifier = Modifier.padding(vertical = 8.dp)
             )
         }
     }

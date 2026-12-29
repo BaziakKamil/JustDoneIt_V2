@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.di
 
 import io.ktor.client.engine.mock.MockEngine
@@ -8,13 +13,20 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.koinApplication
 import pl.kamilbaziak.justdoneit.auth.SessionManager
@@ -29,11 +41,28 @@ import pl.kamilbaziak.justdoneit.network.ApiClientConfig
 import pl.kamilbaziak.justdoneit.network.ApiResult
 import pl.kamilbaziak.justdoneit.security.InMemoryTokenStorage
 import pl.kamilbaziak.justdoneit.ui.di.projectDetailUiModule
+import pl.kamilbaziak.justdoneit.ui.di.sharedUiModule
 import pl.kamilbaziak.justdoneit.ui.platform.AttachmentImageLoaderHolder
 import pl.kamilbaziak.justdoneit.ui.platform.AttachmentOpenResult
 import pl.kamilbaziak.justdoneit.ui.platform.PlatformFileBridge
+import pl.kamilbaziak.justdoneit.ui.viewmodel.ChangePasswordViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.LoginViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.NotificationsViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.PasswordRecoveryViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.PoolViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.ProfileViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.ProjectDetailViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.ProjectsListViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.SessionViewModel
+import pl.kamilbaziak.justdoneit.ui.viewmodel.TeamViewModel
 
 class SharedKoinModulesTest {
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun koinGraphWiresAuthDataDomainResetsNotificationsOnLogoutAndGuardsSessionGeneration() = runTest {
@@ -167,6 +196,53 @@ class SharedKoinModulesTest {
             triggerPasswordChangeOnProjects = true
             assertIs<ApiResult.Failure>(projectsList.refresh())
             assertIs<SessionState.MustChangePassword>(sessionManager.sessionState.value)
+        } finally {
+            koinApp.close()
+            engine.close()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun sharedUiModuleResolvesEveryViewModelAfterSplit() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val engine = MockEngine {
+            respondJson("""{"content":[],"page":0,"size":20,"totalElements":0,"totalPages":0}""")
+        }
+        val noopBridge = object : PlatformFileBridge {
+            override val isFilePickerSupported: Boolean = false
+            override suspend fun openDownloadedAttachment(
+                attachmentId: String,
+                downloadedAttachment: DownloadedAttachment,
+                fallbackFileName: String,
+                fallbackMimeType: String
+            ): AttachmentOpenResult = AttachmentOpenResult.Opened
+
+            override fun clearCachedAttachments() = Unit
+        }
+        val koinApp = koinApplication {
+            modules(
+                sharedKmpModules(
+                    config = ApiClientConfig(baseUrl = "https://api.justdoneit.test/api/v1"),
+                    tokenStorage = InMemoryTokenStorage(),
+                    engine = engine
+                ) + sharedUiModule() + projectDetailUiModule(platformFileBridge = noopBridge)
+            )
+        }
+        try {
+            val koin = koinApp.koin
+            assertIs<SessionViewModel>(koin.get<SessionViewModel>())
+            assertIs<LoginViewModel>(koin.get<LoginViewModel>())
+            assertIs<PasswordRecoveryViewModel>(koin.get<PasswordRecoveryViewModel>())
+            assertIs<ChangePasswordViewModel>(koin.get<ChangePasswordViewModel>())
+            assertIs<ProfileViewModel>(koin.get<ProfileViewModel>())
+            assertIs<ProjectsListViewModel>(koin.get<ProjectsListViewModel>())
+            assertIs<PoolViewModel>(koin.get<PoolViewModel>())
+            assertIs<NotificationsViewModel>(koin.get<NotificationsViewModel>())
+            assertIs<TeamViewModel>(koin.get<TeamViewModel>())
+            assertIs<ProjectDetailViewModel>(koin.get<ProjectDetailViewModel> { parametersOf("p-1") })
+            runCurrent()
         } finally {
             koinApp.close()
             engine.close()

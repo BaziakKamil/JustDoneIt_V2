@@ -1,8 +1,14 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.viewmodel
 
-import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.login_validation_empty
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.Job
@@ -16,26 +22,9 @@ import pl.kamilbaziak.justdoneit.auth.SessionManager
 import pl.kamilbaziak.justdoneit.network.ApiError
 import pl.kamilbaziak.justdoneit.network.ApiResult
 import pl.kamilbaziak.justdoneit.ui.common.ErrorContext
-import pl.kamilbaziak.justdoneit.ui.common.toPolishMessage
-
-@Immutable
-data class LoginUiState(
-    val username: String = "",
-    val password: String = "",
-    val isPasswordVisible: Boolean = false,
-    val isSubmitting: Boolean = false,
-    val errorMessage: String? = null,
-    val rateLimitRemainingSeconds: Long = 0L
-) {
-    val canSubmit: Boolean
-        get() = !isSubmitting &&
-            rateLimitRemainingSeconds <= 0L &&
-            username.isNotBlank() &&
-            password.isNotEmpty()
-
-    override fun toString(): String =
-        "LoginUiState(username=***, password=***, isSubmitting=$isSubmitting, rateLimitRemainingSeconds=$rateLimitRemainingSeconds)"
-}
+import pl.kamilbaziak.justdoneit.ui.common.MAX_RETRY_AFTER_SECONDS
+import pl.kamilbaziak.justdoneit.ui.common.UiText
+import pl.kamilbaziak.justdoneit.ui.common.toUiText
 
 class LoginViewModel(
     private val sessionManager: SessionManager,
@@ -65,7 +54,9 @@ class LoginViewModel(
         val normalizedUsername = snapshot.username.trim().lowercase()
         if (snapshot.isSubmitting || snapshot.rateLimitRemainingSeconds > 0L) return
         if (normalizedUsername.isEmpty() || snapshot.password.isEmpty()) {
-            _uiState.update { it.copy(errorMessage = "Wpisz login i hasło.") }
+            _uiState.update {
+                it.copy(errorMessage = UiText.StringResourceText(Res.string.login_validation_empty))
+            }
             return
         }
 
@@ -100,12 +91,12 @@ class LoginViewModel(
                         val httpError = result.error as? ApiError.Http
                         val retryAfter = httpError?.retryAfterSeconds
                             ?.takeIf { httpError.statusCode == HTTP_TOO_MANY_REQUESTS && it > 0L }
-                            ?.coerceAtMost(MAX_RATE_LIMIT_SECONDS)
+                            ?.coerceAtMost(MAX_RETRY_AFTER_SECONDS)
                             ?: 0L
                         _uiState.update {
                             it.copy(
                                 isSubmitting = false,
-                                errorMessage = result.error.toPolishMessage(ErrorContext.LOGIN),
+                                errorMessage = result.error.toUiText(ErrorContext.LOGIN),
                                 rateLimitRemainingSeconds = retryAfter
                             )
                         }
@@ -147,6 +138,5 @@ class LoginViewModel(
 
     private companion object {
         const val HTTP_TOO_MANY_REQUESTS = 429
-        const val MAX_RATE_LIMIT_SECONDS = 900L
     }
 }

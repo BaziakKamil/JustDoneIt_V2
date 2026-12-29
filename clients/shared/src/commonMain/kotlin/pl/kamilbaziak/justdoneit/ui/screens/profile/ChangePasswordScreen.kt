@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.profile
 
 import androidx.compose.foundation.layout.Arrangement
@@ -9,11 +14,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.change_password_current_label
+import justdoneit.shared.generated.resources.change_password_description
+import justdoneit.shared.generated.resources.change_password_submit
+import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.ui.components.ChangePasswordFormCard
+import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 import pl.kamilbaziak.justdoneit.ui.viewmodel.ChangePasswordUiState
 
 @Composable
@@ -33,7 +46,7 @@ fun ChangePasswordScreen(
             .fillMaxSize()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
@@ -42,9 +55,9 @@ fun ChangePasswordScreen(
         ) {
             ChangePasswordFormCard(
                 uiState = uiState,
-                currentPasswordLabel = "Aktualne hasło",
-                submitLabel = "Zapisz nowe hasło",
-                helperText = "Po zmianie hasła pozostałe urządzenia zostaną wylogowane, a bieżąca sesja zostanie odświeżona.",
+                currentPasswordLabel = stringResource(Res.string.change_password_current_label),
+                submitLabel = stringResource(Res.string.change_password_submit),
+                helperText = stringResource(Res.string.change_password_description),
                 onCurrentPasswordChanged = onCurrentPasswordChanged,
                 onNewPasswordChanged = onNewPasswordChanged,
                 onConfirmPasswordChanged = onConfirmPasswordChanged,
@@ -52,6 +65,25 @@ fun ChangePasswordScreen(
                 onToggleNewPasswordVisibility = onToggleNewPasswordVisibility,
                 onToggleConfirmPasswordVisibility = onToggleConfirmPasswordVisibility,
                 onSubmit = onSubmit
+            )
+        }
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun ChangePasswordScreenPreview() {
+    JustDoneItTheme {
+        Surface {
+            ChangePasswordScreen(
+                uiState = ChangePasswordUiState(),
+                onCurrentPasswordChanged = {},
+                onNewPasswordChanged = {},
+                onConfirmPasswordChanged = {},
+                onToggleCurrentPasswordVisibility = {},
+                onToggleNewPasswordVisibility = {},
+                onToggleConfirmPasswordVisibility = {},
+                onSubmit = {}
             )
         }
     }

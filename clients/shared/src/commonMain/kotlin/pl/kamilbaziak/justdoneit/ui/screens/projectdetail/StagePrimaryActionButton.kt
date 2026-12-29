@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.screens.projectdetail
 
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.stage_action_claim
@@ -161,34 +166,14 @@ fun StagePrimaryActionButton(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun StagePrimaryActionButtonLightPreview() {
-    JustDoneItTheme(darkTheme = false) {
+private fun StagePrimaryActionButtonPreview() {
+    JustDoneItTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             StagePrimaryActionButton(
                 permissions = ProjectDetailPreviewFixtures.sampleManagerPermissions,
                 stagePermissions = StagePermissions(canComplete = true),
-                isMutating = false,
-                onClaimClick = {},
-                onStartClick = {},
-                onCompleteClick = {},
-                onStatusActionClick = {},
-                onCloseProjectClick = {},
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun StagePrimaryActionButtonDarkPreview() {
-    JustDoneItTheme(darkTheme = true) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            StagePrimaryActionButton(
-                permissions = ProjectDetailPreviewFixtures.sampleManagerPermissions,
-                stagePermissions = StagePermissions(canStart = true),
                 isMutating = false,
                 onClaimClick = {},
                 onStartClick = {},

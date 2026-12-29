@@ -1,8 +1,18 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.viewmodel
 
-import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.confirm_reset_validation_code
+import justdoneit.shared.generated.resources.confirm_reset_validation_identifier
+import justdoneit.shared.generated.resources.confirm_reset_validation_password
+import justdoneit.shared.generated.resources.forgot_password_default_confirmation
+import justdoneit.shared.generated.resources.forgot_password_validation_identifier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,46 +21,11 @@ import kotlinx.coroutines.launch
 import pl.kamilbaziak.justdoneit.auth.SessionManager
 import pl.kamilbaziak.justdoneit.network.ApiResult
 import pl.kamilbaziak.justdoneit.ui.common.ErrorContext
-import pl.kamilbaziak.justdoneit.ui.common.PasswordChecklistState
 import pl.kamilbaziak.justdoneit.ui.common.PasswordPolicyLimits
-import pl.kamilbaziak.justdoneit.ui.common.evaluatePassword
+import pl.kamilbaziak.justdoneit.ui.common.UiText
 import pl.kamilbaziak.justdoneit.ui.common.formatResetCodeDisplay
 import pl.kamilbaziak.justdoneit.ui.common.normalizeResetCodeInput
-import pl.kamilbaziak.justdoneit.ui.common.toPolishMessage
-
-@Immutable
-data class PasswordRecoveryUiState(
-    val identifier: String = "",
-    val isRequestingCode: Boolean = false,
-    val requestSubmitted: Boolean = false,
-    val requestConfirmationMessage: String? = null,
-    val requestError: String? = null,
-    val resetCode: String = "",
-    val newPassword: String = "",
-    val confirmPassword: String = "",
-    val isNewPasswordVisible: Boolean = false,
-    val isConfirmPasswordVisible: Boolean = false,
-    val isConfirmingReset: Boolean = false,
-    val confirmError: String? = null,
-    val resetCompleted: Boolean = false
-) {
-    val checklist: PasswordChecklistState
-        get() = evaluatePassword(newPassword = newPassword, confirmation = confirmPassword)
-
-    val canRequestCode: Boolean
-        get() = !isRequestingCode && identifier.trim().isNotEmpty()
-
-    val canConfirmReset: Boolean
-        get() = !isConfirmingReset &&
-            identifier.trim().isNotEmpty() &&
-            normalizeResetCodeInput(resetCode).length == PasswordPolicyLimits.RESET_CODE_LENGTH &&
-            checklist.isValid
-
-    override fun toString(): String =
-        "PasswordRecoveryUiState(identifier=***, resetCode=***, newPassword=***, confirmPassword=***, " +
-            "requestSubmitted=$requestSubmitted, isRequestingCode=$isRequestingCode, " +
-            "isConfirmingReset=$isConfirmingReset, resetCompleted=$resetCompleted)"
-}
+import pl.kamilbaziak.justdoneit.ui.common.toUiText
 
 class PasswordRecoveryViewModel(
     private val sessionManager: SessionManager
@@ -99,7 +74,11 @@ class PasswordRecoveryViewModel(
         val identifier = snapshot.identifier.trim()
         if (snapshot.isRequestingCode) return
         if (identifier.isEmpty()) {
-            _uiState.update { it.copy(requestError = "Wpisz e-mail lub numer telefonu przypisany do konta.") }
+            _uiState.update {
+                it.copy(
+                    requestError = UiText.StringResourceText(Res.string.forgot_password_validation_identifier)
+                )
+            }
             return
         }
 
@@ -118,13 +97,17 @@ class PasswordRecoveryViewModel(
             try {
                 when (val result = sessionManager.forgotPassword(identifier)) {
                     is ApiResult.Success -> {
-                        val message = result.data.message.takeIf { it.isNotBlank() }
-                            ?: DEFAULT_FORGOT_PASSWORD_MESSAGE
+                        val serverMessage = result.data.message.takeIf { it.isNotBlank() }
+                        val confirmation = if (serverMessage != null) {
+                            UiText.DynamicText(serverMessage)
+                        } else {
+                            UiText.StringResourceText(Res.string.forgot_password_default_confirmation)
+                        }
                         _uiState.update {
                             it.copy(
                                 isRequestingCode = false,
                                 requestSubmitted = true,
-                                requestConfirmationMessage = message,
+                                requestConfirmationMessage = confirmation,
                                 requestError = null
                             )
                         }
@@ -133,7 +116,7 @@ class PasswordRecoveryViewModel(
                         _uiState.update {
                             it.copy(
                                 isRequestingCode = false,
-                                requestError = result.error.toPolishMessage(ErrorContext.FORGOT_PASSWORD)
+                                requestError = result.error.toUiText(ErrorContext.FORGOT_PASSWORD)
                             )
                         }
                     }
@@ -152,15 +135,27 @@ class PasswordRecoveryViewModel(
         val formattedCode = formatResetCodeDisplay(current.resetCode)
         if (current.isConfirmingReset) return
         if (identifier.isEmpty()) {
-            _uiState.update { it.copy(confirmError = "Wpisz e-mail lub numer telefonu.") }
+            _uiState.update {
+                it.copy(
+                    confirmError = UiText.StringResourceText(Res.string.confirm_reset_validation_identifier)
+                )
+            }
             return
         }
         if (normalizeResetCodeInput(formattedCode).length != PasswordPolicyLimits.RESET_CODE_LENGTH) {
-            _uiState.update { it.copy(confirmError = "Wpisz pełny 8-znakowy kod resetu.") }
+            _uiState.update {
+                it.copy(
+                    confirmError = UiText.StringResourceText(Res.string.confirm_reset_validation_code)
+                )
+            }
             return
         }
         if (!current.checklist.isValid) {
-            _uiState.update { it.copy(confirmError = "Nowe hasło nie spełnia wszystkich wymagań.") }
+            _uiState.update {
+                it.copy(
+                    confirmError = UiText.StringResourceText(Res.string.confirm_reset_validation_password)
+                )
+            }
             return
         }
 
@@ -192,7 +187,7 @@ class PasswordRecoveryViewModel(
                         _uiState.update {
                             it.copy(
                                 isConfirmingReset = false,
-                                confirmError = result.error.toPolishMessage(ErrorContext.CONFIRM_RESET)
+                                confirmError = result.error.toUiText(ErrorContext.CONFIRM_RESET)
                             )
                         }
                     }
@@ -211,10 +206,5 @@ class PasswordRecoveryViewModel(
 
     fun clear() {
         _uiState.value = PasswordRecoveryUiState()
-    }
-
-    private companion object {
-        const val DEFAULT_FORGOT_PASSWORD_MESSAGE =
-            "Jeśli podane dane są przypisane do aktywnego konta, wysłaliśmy 8-znakowy kod resetu."
     }
 }

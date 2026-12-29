@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kamil Baziak. All rights reserved.
+ * Proprietary software. See LICENSE for terms.
+ */
+
 package pl.kamilbaziak.justdoneit.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
@@ -12,7 +17,8 @@ import pl.kamilbaziak.justdoneit.auth.SessionState
 import pl.kamilbaziak.justdoneit.auth.UnauthenticatedReason
 import pl.kamilbaziak.justdoneit.network.ApiResult
 import pl.kamilbaziak.justdoneit.ui.common.ErrorContext
-import pl.kamilbaziak.justdoneit.ui.common.toPolishMessage
+import pl.kamilbaziak.justdoneit.ui.common.UiText
+import pl.kamilbaziak.justdoneit.ui.common.toUiText
 
 class SessionViewModel(
     private val sessionManager: SessionManager,
@@ -21,8 +27,8 @@ class SessionViewModel(
 
     val sessionState: StateFlow<SessionState> = sessionManager.sessionState
 
-    private val _restoreError = MutableStateFlow<String?>(null)
-    val restoreError: StateFlow<String?> = _restoreError.asStateFlow()
+    private val _restoreError = MutableStateFlow<UiText?>(null)
+    val restoreError: StateFlow<UiText?> = _restoreError.asStateFlow()
 
     private val _isRestoring = MutableStateFlow(false)
     val isRestoring: StateFlow<Boolean> = _isRestoring.asStateFlow()
@@ -79,7 +85,7 @@ class SessionViewModel(
                     is ApiResult.Success -> _restoreError.value = null
                     is ApiResult.Failure -> {
                         if (sessionManager.sessionState.value is SessionState.Loading) {
-                            _restoreError.value = result.error.toPolishMessage(ErrorContext.SESSION_RESTORE)
+                            _restoreError.value = result.error.toUiText(ErrorContext.SESSION_RESTORE)
                         }
                     }
                 }
