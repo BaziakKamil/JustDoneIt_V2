@@ -57,6 +57,7 @@ import justdoneit.shared.generated.resources.confirm_reset_title
 import justdoneit.shared.generated.resources.forgot_password_identifier_label
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.ui.common.asString
+import pl.kamilbaziak.justdoneit.ui.components.CompanySlugTextField
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
 import pl.kamilbaziak.justdoneit.ui.components.PasswordChecklistCard
 import pl.kamilbaziak.justdoneit.ui.components.PasswordTextField
@@ -68,6 +69,7 @@ import pl.kamilbaziak.justdoneit.ui.viewmodel.PasswordRecoveryUiState
 @Composable
 fun ConfirmPasswordResetScreen(
     uiState: PasswordRecoveryUiState,
+    onCompanySlugChanged: (String) -> Unit,
     onIdentifierChanged: (String) -> Unit,
     onResetCodeChanged: (String) -> Unit,
     onNewPasswordChanged: (String) -> Unit,
@@ -140,6 +142,13 @@ fun ConfirmPasswordResetScreen(
                             text = stringResource(Res.string.confirm_reset_step_description),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant
+                        )
+
+                        CompanySlugTextField(
+                            value = uiState.companySlug,
+                            onValueChange = onCompanySlugChanged,
+                            enabled = !uiState.isConfirmingReset,
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
                         )
 
                         OutlinedTextField(
@@ -249,7 +258,12 @@ fun ConfirmPasswordResetScreen(
 private fun ConfirmPasswordResetScreenPreview() {
     JustDoneItTheme {
         ConfirmPasswordResetScreen(
-            uiState = PasswordRecoveryUiState(identifier = "jan@firma.pl", resetCode = "AB2C-DEF3"),
+            uiState = PasswordRecoveryUiState(
+                companySlug = "justdoneit",
+                identifier = "jan@firma.pl",
+                resetCode = "AB2C-DEF3"
+            ),
+            onCompanySlugChanged = {},
             onIdentifierChanged = {},
             onResetCodeChanged = {},
             onNewPasswordChanged = {},

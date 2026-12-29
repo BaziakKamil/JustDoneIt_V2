@@ -17,10 +17,13 @@ data class UserProfile(
     val specialization: String,
     val role: UserRole,
     val mustChangePassword: Boolean,
-    val isActive: Boolean
+    val isActive: Boolean,
+    val companyId: String? = null,
+    val companySlug: String? = null,
+    val companyName: String? = null
 ) {
     override fun toString(): String =
-        "UserProfile(id=$id, role=$role, mustChangePassword=$mustChangePassword, isActive=$isActive)"
+        "UserProfile(id=$id, companyId=$companyId, role=$role, mustChangePassword=$mustChangePassword, isActive=$isActive)"
 }
 
 @Serializable
@@ -53,9 +56,10 @@ data class AuthSessionResponse(
 @Serializable
 data class LoginRequest(
     val username: String,
-    val password: String
+    val password: String,
+    val companySlug: String? = null
 ) {
-    override fun toString(): String = "LoginRequest(username=***, password=***)"
+    override fun toString(): String = "LoginRequest(companySlug=***, username=***, password=***)"
 }
 
 @Serializable
@@ -82,9 +86,10 @@ data class ChangePasswordRequest(
 
 @Serializable
 data class ForgotPasswordRequest(
-    val identifier: String
+    val identifier: String,
+    val companySlug: String? = null
 ) {
-    override fun toString(): String = "ForgotPasswordRequest(identifier=***)"
+    override fun toString(): String = "ForgotPasswordRequest(companySlug=***, identifier=***)"
 }
 
 @Serializable
@@ -96,8 +101,9 @@ data class ForgotPasswordResponse(
 data class ConfirmPasswordResetRequest(
     val identifier: String,
     val code: String,
-    val newPassword: String
+    val newPassword: String,
+    val companySlug: String? = null
 ) {
     override fun toString(): String =
-        "ConfirmPasswordResetRequest(identifier=***, code=***, newPassword=***)"
+        "ConfirmPasswordResetRequest(companySlug=***, identifier=***, code=***, newPassword=***)"
 }

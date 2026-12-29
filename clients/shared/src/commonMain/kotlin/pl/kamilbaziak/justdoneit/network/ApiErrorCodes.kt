@@ -7,7 +7,7 @@ package pl.kamilbaziak.justdoneit.network
 
 /**
  * Canonical RFC 9457 `ProblemDetail.code` constants matching the Spring Boot `/api/v1` backend 1:1
- * (40 codes across `ErrorCodes`, `AuthErrorCodes`, `UserErrorCodes`, `ProjectErrorCodes`,
+ * (across `ErrorCodes`, `AuthErrorCodes`, `CompanyErrorCodes`, `UserErrorCodes`, `ProjectErrorCodes`,
  * `MaterialRequestErrorCodes`, `AttachmentErrorCodes`, and `NotificationErrorCodes`).
  */
 object ApiErrorCodes {
@@ -22,9 +22,16 @@ object ApiErrorCodes {
     const val UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE"
     const val FILE_TOO_LARGE = "FILE_TOO_LARGE"
     const val TOO_MANY_REQUESTS = "TOO_MANY_REQUESTS"
+    const val PRECONDITION_FAILED = "PRECONDITION_FAILED"
     const val IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD =
         "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD"
     const val INTERNAL_ERROR = "INTERNAL_ERROR"
+
+    // Companies (CompanyErrorCodes)
+    const val COMPANY_NOT_FOUND = "COMPANY_NOT_FOUND"
+    const val COMPANY_SLUG_ALREADY_EXISTS = "COMPANY_SLUG_ALREADY_EXISTS"
+    const val COMPANY_USER_LIMIT_EXCEEDED = "COMPANY_USER_LIMIT_EXCEEDED"
+    const val COMPANY_PROJECT_LIMIT_EXCEEDED = "COMPANY_PROJECT_LIMIT_EXCEEDED"
 
     // Auth (AuthErrorCodes)
     const val INVALID_CREDENTIALS = "INVALID_CREDENTIALS"

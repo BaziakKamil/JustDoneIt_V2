@@ -279,6 +279,7 @@
     <string name="common_inactive">Nieaktywny</string>
 
     <!-- User roles & theme modes -->
+    <string name="role_super_admin">Administrator platformy</string>
     <string name="role_admin">Administrator</string>
     <string name="role_supervisor">Brygadzista</string>
     <string name="role_worker">Pracownik</string>
@@ -308,6 +309,8 @@
     <string name="auth_session_expired_snackbar">Twoja sesja wygasła. Zaloguj się ponownie.</string>
     <string name="auth_password_reset_success_snackbar">Hasło zostało zmienione. Możesz się zalogować.</string>
     <string name="auth_password_changed_snackbar">Hasło zostało zmienione. Pozostałe sesje zostały wylogowane.</string>
+    <string name="login_company_slug_label">Kod firmy</string>
+    <string name="login_company_slug_placeholder">np. justdoneit</string>
     <string name="login_username_label">Login (username)</string>
     <string name="login_username_placeholder">np. t.nowak</string>
     <string name="login_password_label">Hasło</string>
@@ -315,7 +318,13 @@
     <string name="login_forgot_password">Nie pamiętam hasła</string>
     <string name="login_rate_limit_icon_description">Limit prób logowania</string>
     <string name="login_rate_limit_message">Zbyt wiele nieudanych prób. Spróbuj ponownie za %1$d s.</string>
+    <string name="login_validation_company_slug_empty">Wpisz kod firmy.</string>
     <string name="login_validation_empty">Wpisz login i hasło.</string>
+    <string name="super_admin_web_only_title">Wymagana aplikacja Web</string>
+    <string name="super_admin_web_only_message">Panel zarządzania firmami jest dostępny wyłącznie w aplikacji Web.</string>
+    <string name="super_admin_web_only_icon_description">Panel zarządzania w przeglądarce</string>
+    <string name="super_admin_web_only_logout">Wyloguj się</string>
+    <string name="profile_label_company">Firma</string>
 
     <!-- Password recovery -->
     <string name="forgot_password_title">Odzyskiwanie hasła</string>
@@ -329,6 +338,7 @@
     <string name="forgot_password_default_confirmation">Jeśli podane dane są przypisane do aktywnego konta, wysłaliśmy 8-znakowy kod resetu.</string>
     <string name="forgot_password_have_code">Mam już kod — przejdź dalej</string>
     <string name="forgot_password_admin_hint">Jeśli Twoje konto nie ma przypisanego adresu e-mail ani numeru telefonu, skontaktuj się z administratorem, aby wygenerował hasło tymczasowe.</string>
+    <string name="forgot_password_validation_company_slug">Wpisz kod firmy.</string>
     <string name="forgot_password_validation_identifier">Wpisz e-mail lub numer telefonu przypisany do konta.</string>
 
     <string name="confirm_reset_title">Ustaw nowe hasło</string>
@@ -494,6 +504,9 @@
     <string name="error_invalid_reset_code">Nieprawidłowy lub wygasły kod resetu. Po 5 błędnych próbach kod jest unieważniany.</string>
     <string name="error_invalid_current_password">Aktualne hasło jest nieprawidłowe.</string>
     <string name="error_new_password_same_as_current">Nowe hasło musi różnić się od aktualnego.</string>
+    <string name="error_company_user_limit_exceeded">Osiągnięto limit użytkowników firmy.</string>
+    <string name="error_company_project_limit_exceeded">Osiągnięto limit projektów firmy.</string>
+    <string name="error_precondition_failed">Ten element został zmodyfikowany przez kogoś innego. Odśwież dane i spróbuj ponownie.</string>
 
     <!-- Plurals -->
     <plurals name="material_shortage_count">

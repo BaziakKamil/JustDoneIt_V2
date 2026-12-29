@@ -12,6 +12,8 @@ import justdoneit.shared.generated.resources.error_attachment_quota_exceeded
 import justdoneit.shared.generated.resources.error_cannot_change_own_role
 import justdoneit.shared.generated.resources.error_cannot_deactivate_self
 import justdoneit.shared.generated.resources.error_closure_reason_required
+import justdoneit.shared.generated.resources.error_company_project_limit_exceeded
+import justdoneit.shared.generated.resources.error_company_user_limit_exceeded
 import justdoneit.shared.generated.resources.error_email_already_exists
 import justdoneit.shared.generated.resources.error_file_too_large
 import justdoneit.shared.generated.resources.error_forbidden
@@ -30,6 +32,7 @@ import justdoneit.shared.generated.resources.error_new_password_same_as_current
 import justdoneit.shared.generated.resources.error_not_found
 import justdoneit.shared.generated.resources.error_password_change_required
 import justdoneit.shared.generated.resources.error_phone_already_exists
+import justdoneit.shared.generated.resources.error_precondition_failed
 import justdoneit.shared.generated.resources.error_project_closed
 import justdoneit.shared.generated.resources.error_project_not_in_pool
 import justdoneit.shared.generated.resources.error_serialization
@@ -87,6 +90,12 @@ private fun ApiError.Http.mapHttpErrorToUiText(context: ErrorContext): UiText = 
         UiText.StringResourceText(Res.string.error_user_inactive)
 
     code == ApiErrorCodes.PROJECT_CLOSED -> UiText.StringResourceText(Res.string.error_project_closed)
+    code == ApiErrorCodes.PRECONDITION_FAILED ->
+        UiText.StringResourceText(Res.string.error_precondition_failed)
+    code == ApiErrorCodes.COMPANY_USER_LIMIT_EXCEEDED ->
+        UiText.StringResourceText(Res.string.error_company_user_limit_exceeded)
+    code == ApiErrorCodes.COMPANY_PROJECT_LIMIT_EXCEEDED ->
+        UiText.StringResourceText(Res.string.error_company_project_limit_exceeded)
     code == ApiErrorCodes.CLOSURE_REASON_REQUIRED ->
         UiText.StringResourceText(Res.string.error_closure_reason_required)
     code == ApiErrorCodes.INVALID_STATUS_TRANSITION ->

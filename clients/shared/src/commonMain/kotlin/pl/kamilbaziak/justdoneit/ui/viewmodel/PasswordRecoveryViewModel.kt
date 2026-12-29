@@ -12,7 +12,10 @@ import justdoneit.shared.generated.resources.confirm_reset_validation_code
 import justdoneit.shared.generated.resources.confirm_reset_validation_identifier
 import justdoneit.shared.generated.resources.confirm_reset_validation_password
 import justdoneit.shared.generated.resources.forgot_password_default_confirmation
+import justdoneit.shared.generated.resources.forgot_password_validation_company_slug
 import justdoneit.shared.generated.resources.forgot_password_validation_identifier
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +23,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pl.kamilbaziak.justdoneit.auth.SessionManager
 import pl.kamilbaziak.justdoneit.network.ApiResult
+import pl.kamilbaziak.justdoneit.security.CompanySlugStorage
+import pl.kamilbaziak.justdoneit.security.normalizeCompanySlug
 import pl.kamilbaziak.justdoneit.ui.common.ErrorContext
 import pl.kamilbaziak.justdoneit.ui.common.PasswordPolicyLimits
 import pl.kamilbaziak.justdoneit.ui.common.UiText
@@ -27,12 +32,39 @@ import pl.kamilbaziak.justdoneit.ui.common.formatResetCodeDisplay
 import pl.kamilbaziak.justdoneit.ui.common.normalizeResetCodeInput
 import pl.kamilbaziak.justdoneit.ui.common.toUiText
 
+@OptIn(ExperimentalAtomicApi::class)
 class PasswordRecoveryViewModel(
-    private val sessionManager: SessionManager
+    private val sessionManager: SessionManager,
+    private val companySlugStorage: CompanySlugStorage
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PasswordRecoveryUiState())
     val uiState: StateFlow<PasswordRecoveryUiState> = _uiState.asStateFlow()
+
+    private val hasUserEditedCompanySlug = AtomicBoolean(false)
+
+    init {
+        viewModelScope.launch {
+            companySlugStorage.lastCompanySlug.collect { savedSlug ->
+                if (!hasUserEditedCompanySlug.load() && savedSlug.isNotBlank()) {
+                    _uiState.update { state ->
+                        if (hasUserEditedCompanySlug.load()) state else state.copy(companySlug = savedSlug)
+                    }
+                }
+            }
+        }
+    }
+
+    fun onCompanySlugChanged(value: String) {
+        hasUserEditedCompanySlug.store(true)
+        _uiState.update {
+            it.copy(
+                companySlug = value,
+                requestError = null,
+                confirmError = null
+            )
+        }
+    }
 
     fun onIdentifierChanged(value: String) {
         _uiState.update {
@@ -71,8 +103,17 @@ class PasswordRecoveryViewModel(
 
     fun submitForgotPassword() {
         val snapshot = _uiState.value
+        val normalizedCompanySlug = normalizeCompanySlug(snapshot.companySlug).orEmpty()
         val identifier = snapshot.identifier.trim()
         if (snapshot.isRequestingCode) return
+        if (normalizedCompanySlug.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    requestError = UiText.StringResourceText(Res.string.forgot_password_validation_company_slug)
+                )
+            }
+            return
+        }
         if (identifier.isEmpty()) {
             _uiState.update {
                 it.copy(
@@ -95,7 +136,7 @@ class PasswordRecoveryViewModel(
 
         viewModelScope.launch {
             try {
-                when (val result = sessionManager.forgotPassword(identifier)) {
+                when (val result = sessionManager.forgotPassword(identifier, normalizedCompanySlug)) {
                     is ApiResult.Success -> {
                         val serverMessage = result.data.message.takeIf { it.isNotBlank() }
                         val confirmation = if (serverMessage != null) {
@@ -131,9 +172,18 @@ class PasswordRecoveryViewModel(
 
     fun submitConfirmReset() {
         val current = _uiState.value
+        val normalizedCompanySlug = normalizeCompanySlug(current.companySlug).orEmpty()
         val identifier = current.identifier.trim()
         val formattedCode = formatResetCodeDisplay(current.resetCode)
         if (current.isConfirmingReset) return
+        if (normalizedCompanySlug.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    confirmError = UiText.StringResourceText(Res.string.forgot_password_validation_company_slug)
+                )
+            }
+            return
+        }
         if (identifier.isEmpty()) {
             _uiState.update {
                 it.copy(
@@ -177,11 +227,16 @@ class PasswordRecoveryViewModel(
                     val result = sessionManager.confirmPasswordReset(
                         identifier = identifier,
                         code = formattedCode,
-                        newPassword = current.newPassword
+                        newPassword = current.newPassword,
+                        companySlug = normalizedCompanySlug
                     )
                 ) {
                     is ApiResult.Success -> {
-                        _uiState.value = PasswordRecoveryUiState(resetCompleted = true)
+                        hasUserEditedCompanySlug.store(false)
+                        _uiState.value = PasswordRecoveryUiState(
+                            companySlug = companySlugStorage.lastCompanySlug.value,
+                            resetCompleted = true
+                        )
                     }
                     is ApiResult.Failure -> {
                         _uiState.update {
@@ -205,6 +260,9 @@ class PasswordRecoveryViewModel(
     }
 
     fun clear() {
-        _uiState.value = PasswordRecoveryUiState()
+        hasUserEditedCompanySlug.store(false)
+        _uiState.value = PasswordRecoveryUiState(
+            companySlug = companySlugStorage.lastCompanySlug.value
+        )
     }
 }

@@ -7,6 +7,7 @@ package pl.kamilbaziak.justdoneit.ui.common
 
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.role_admin
+import justdoneit.shared.generated.resources.role_super_admin
 import justdoneit.shared.generated.resources.role_supervisor
 import justdoneit.shared.generated.resources.role_worker
 import justdoneit.shared.generated.resources.theme_mode_dark
@@ -17,6 +18,7 @@ import pl.kamilbaziak.justdoneit.model.UserRole
 import pl.kamilbaziak.justdoneit.ui.theme.ThemeMode
 
 fun UserRole.labelResource(): StringResource = when (this) {
+    UserRole.SUPER_ADMIN -> Res.string.role_super_admin
     UserRole.ADMIN -> Res.string.role_admin
     UserRole.SUPERVISOR -> Res.string.role_supervisor
     UserRole.WORKER -> Res.string.role_worker

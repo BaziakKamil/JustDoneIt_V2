@@ -576,6 +576,71 @@ class AuthSessionIntegrationTest {
         }
     }
 
+    @Test
+    fun loginAndRecoveryForwardNormalizedCompanySlugAndCompanySwitchClearsSession() = runTest {
+        val capturedBodies = mutableMapOf<String, String>()
+        var nextCompanyId = "c-justdoneit"
+        var clearedCount = 0
+
+        withBundle(
+            handler = { request ->
+                val path = request.url.encodedPath
+                capturedBodies[path] = (request.body as TextContent).text
+                when {
+                    path.endsWith("/auth/login") -> respond(
+                        content = """{"accessToken":"AT-1","refreshToken":"RT-1","expiresInSeconds":900,"user":{"id":"u-same-id","username":"t.nowak","fullName":"Tomasz Nowak","specialization":"Tiler","role":"WORKER","mustChangePassword":false,"isActive":true,"companyId":"$nextCompanyId","companySlug":"justdoneit","companyName":"JustDoneIt"}}""",
+                        status = HttpStatusCode.OK,
+                        headers = jsonHeaders()
+                    )
+                    path.endsWith("/auth/forgot-password") -> respond(
+                        content = """{"message":"If matching, sent"}""",
+                        status = HttpStatusCode.Accepted,
+                        headers = jsonHeaders()
+                    )
+                    path.endsWith("/auth/reset-password/confirm") -> respond(
+                        content = "",
+                        status = HttpStatusCode.NoContent
+                    )
+                    else -> respond("", HttpStatusCode.NotFound)
+                }
+            }
+        ) { bundle ->
+            bundle.sessionManager.addOnSessionClearedListener { clearedCount += 1 }
+
+            assertIs<ApiResult.Success<*>>(
+                bundle.sessionManager.login("t.nowak", "Pass123!", companySlug = "  JustDoneIt ")
+            )
+            assertTrue(capturedBodies["/api/v1/auth/login"].orEmpty().contains(""""companySlug":"justdoneit""""))
+            assertEquals(0, clearedCount)
+
+            // Same userId in a different company MUST still fire session-cleared listeners
+            nextCompanyId = "c-budmax"
+            assertIs<ApiResult.Success<*>>(
+                bundle.sessionManager.login("t.nowak", "Pass123!", companySlug = "budmax")
+            )
+            assertEquals(1, clearedCount)
+
+            assertIs<ApiResult.Success<*>>(
+                bundle.sessionManager.forgotPassword("t.nowak@budmax.pl", companySlug = "  BudMax ")
+            )
+            assertTrue(
+                capturedBodies["/api/v1/auth/forgot-password"].orEmpty().contains(""""companySlug":"budmax"""")
+            )
+
+            assertIs<ApiResult.Success<*>>(
+                bundle.sessionManager.confirmPasswordReset(
+                    identifier = "t.nowak@budmax.pl",
+                    code = "A7K9-M2P4",
+                    newPassword = "NewPassword123!",
+                    companySlug = "  BudMax "
+                )
+            )
+            assertTrue(
+                capturedBodies["/api/v1/auth/reset-password/confirm"].orEmpty().contains(""""companySlug":"budmax"""")
+            )
+        }
+    }
+
     private fun userJson(mustChangePassword: Boolean, isActive: Boolean = true): String = """
         {
           "id": "550e8400-e29b-41d4-a716-446655440000",

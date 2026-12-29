@@ -8,26 +8,36 @@ package pl.kamilbaziak.justdoneit.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import justdoneit.shared.generated.resources.Res
+import justdoneit.shared.generated.resources.login_validation_company_slug_empty
 import justdoneit.shared.generated.resources.login_validation_empty
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import pl.kamilbaziak.justdoneit.auth.SessionManager
+import pl.kamilbaziak.justdoneit.model.UserRole
 import pl.kamilbaziak.justdoneit.network.ApiError
 import pl.kamilbaziak.justdoneit.network.ApiResult
+import pl.kamilbaziak.justdoneit.security.CompanySlugStorage
+import pl.kamilbaziak.justdoneit.security.normalizeCompanySlug
 import pl.kamilbaziak.justdoneit.ui.common.ErrorContext
 import pl.kamilbaziak.justdoneit.ui.common.MAX_RETRY_AFTER_SECONDS
 import pl.kamilbaziak.justdoneit.ui.common.UiText
 import pl.kamilbaziak.justdoneit.ui.common.toUiText
 
+@OptIn(ExperimentalAtomicApi::class)
 class LoginViewModel(
     private val sessionManager: SessionManager,
+    private val companySlugStorage: CompanySlugStorage,
     private val enableRateLimitTicker: Boolean = true,
     private val timeSource: TimeSource = TimeSource.Monotonic
 ) : ViewModel() {
@@ -36,6 +46,24 @@ class LoginViewModel(
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
 
     private var countdownJob: Job? = null
+    private val hasUserEditedCompanySlug = AtomicBoolean(false)
+
+    init {
+        viewModelScope.launch {
+            companySlugStorage.lastCompanySlug.collect { savedSlug ->
+                if (!hasUserEditedCompanySlug.load() && savedSlug.isNotBlank()) {
+                    _uiState.update { state ->
+                        if (hasUserEditedCompanySlug.load()) state else state.copy(companySlug = savedSlug)
+                    }
+                }
+            }
+        }
+    }
+
+    fun onCompanySlugChanged(value: String) {
+        hasUserEditedCompanySlug.store(true)
+        _uiState.update { it.copy(companySlug = value, errorMessage = null) }
+    }
 
     fun onUsernameChanged(value: String) {
         _uiState.update { it.copy(username = value, errorMessage = null) }
@@ -51,8 +79,17 @@ class LoginViewModel(
 
     fun submit() {
         val snapshot = _uiState.value
+        val normalizedCompanySlug = normalizeCompanySlug(snapshot.companySlug).orEmpty()
         val normalizedUsername = snapshot.username.trim().lowercase()
         if (snapshot.isSubmitting || snapshot.rateLimitRemainingSeconds > 0L) return
+        if (normalizedCompanySlug.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = UiText.StringResourceText(Res.string.login_validation_company_slug_empty)
+                )
+            }
+            return
+        }
         if (normalizedUsername.isEmpty() || snapshot.password.isEmpty()) {
             _uiState.update {
                 it.copy(errorMessage = UiText.StringResourceText(Res.string.login_validation_empty))
@@ -74,9 +111,16 @@ class LoginViewModel(
 
         viewModelScope.launch {
             try {
-                when (val result = sessionManager.login(normalizedUsername, snapshot.password)) {
+                when (
+                    val result = sessionManager.login(
+                        username = normalizedUsername,
+                        password = snapshot.password,
+                        companySlug = normalizedCompanySlug
+                    )
+                ) {
                     is ApiResult.Success -> {
                         stopCountdown()
+                        // Wipe password state BEFORE awaiting persistence so teardown never retains it.
                         _uiState.update {
                             it.copy(
                                 password = "",
@@ -85,6 +129,14 @@ class LoginViewModel(
                                 errorMessage = null,
                                 rateLimitRemainingSeconds = 0L
                             )
+                        }
+                        if (result.data.role != UserRole.SUPER_ADMIN) {
+                            val canonicalSlug = normalizeCompanySlug(result.data.companySlug)
+                                ?: normalizedCompanySlug
+                            // NonCancellable survives AuthNavHost ViewModelStore teardown on login.
+                            withContext(NonCancellable) {
+                                companySlugStorage.saveCompanySlug(canonicalSlug)
+                            }
                         }
                     }
                     is ApiResult.Failure -> {

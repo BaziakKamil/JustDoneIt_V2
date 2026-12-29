@@ -14,6 +14,7 @@ import pl.kamilbaziak.justdoneit.ui.common.normalizeResetCodeInput
 
 @Immutable
 data class PasswordRecoveryUiState(
+    val companySlug: String = "",
     val identifier: String = "",
     val isRequestingCode: Boolean = false,
     val requestSubmitted: Boolean = false,
@@ -32,16 +33,17 @@ data class PasswordRecoveryUiState(
         get() = evaluatePassword(newPassword = newPassword, confirmation = confirmPassword)
 
     val canRequestCode: Boolean
-        get() = !isRequestingCode && identifier.trim().isNotEmpty()
+        get() = !isRequestingCode && companySlug.isNotBlank() && identifier.isNotBlank()
 
     val canConfirmReset: Boolean
         get() = !isConfirmingReset &&
-            identifier.trim().isNotEmpty() &&
+            companySlug.isNotBlank() &&
+            identifier.isNotBlank() &&
             normalizeResetCodeInput(resetCode).length == PasswordPolicyLimits.RESET_CODE_LENGTH &&
             checklist.isValid
 
     override fun toString(): String =
-        "PasswordRecoveryUiState(identifier=***, resetCode=***, newPassword=***, confirmPassword=***, " +
+        "PasswordRecoveryUiState(companySlug=***, identifier=***, resetCode=***, newPassword=***, confirmPassword=***, " +
             "requestSubmitted=$requestSubmitted, isRequestingCode=$isRequestingCode, " +
             "isConfirmingReset=$isConfirmingReset, resetCompleted=$resetCompleted)"
 }

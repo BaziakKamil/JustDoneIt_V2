@@ -279,6 +279,7 @@
     <string name="common_inactive">Inactive</string>
 
     <!-- User roles & theme modes -->
+    <string name="role_super_admin">Platform admin</string>
     <string name="role_admin">Administrator</string>
     <string name="role_supervisor">Supervisor</string>
     <string name="role_worker">Worker</string>
@@ -308,6 +309,8 @@
     <string name="auth_session_expired_snackbar">Your session has expired. Please sign in again.</string>
     <string name="auth_password_reset_success_snackbar">Password changed. You can sign in now.</string>
     <string name="auth_password_changed_snackbar">Password changed. Other sessions have been signed out.</string>
+    <string name="login_company_slug_label">Company code</string>
+    <string name="login_company_slug_placeholder">e.g. justdoneit</string>
     <string name="login_username_label">Username</string>
     <string name="login_username_placeholder">e.g. t.nowak</string>
     <string name="login_password_label">Password</string>
@@ -315,7 +318,13 @@
     <string name="login_forgot_password">Forgot password</string>
     <string name="login_rate_limit_icon_description">Sign-in attempt limit</string>
     <string name="login_rate_limit_message">Too many failed attempts. Try again in %1$d s.</string>
+    <string name="login_validation_company_slug_empty">Enter your company code.</string>
     <string name="login_validation_empty">Enter your username and password.</string>
+    <string name="super_admin_web_only_title">Web app required</string>
+    <string name="super_admin_web_only_message">The company management panel is available exclusively in the Web app.</string>
+    <string name="super_admin_web_only_icon_description">Web management panel</string>
+    <string name="super_admin_web_only_logout">Sign out</string>
+    <string name="profile_label_company">Company</string>
 
     <!-- Password recovery -->
     <string name="forgot_password_title">Password recovery</string>
@@ -329,6 +338,7 @@
     <string name="forgot_password_default_confirmation">If the details provided are linked to an active account, we have sent an 8-character reset code.</string>
     <string name="forgot_password_have_code">I already have a code — continue</string>
     <string name="forgot_password_admin_hint">If your account has no e-mail or phone number attached, contact an administrator to generate a temporary password.</string>
+    <string name="forgot_password_validation_company_slug">Enter your company code.</string>
     <string name="forgot_password_validation_identifier">Enter the e-mail or phone number linked to your account.</string>
 
     <string name="confirm_reset_title">Set new password</string>
@@ -494,6 +504,9 @@
     <string name="error_invalid_reset_code">Invalid or expired reset code. The code is invalidated after 5 failed attempts.</string>
     <string name="error_invalid_current_password">Current password is incorrect.</string>
     <string name="error_new_password_same_as_current">The new password must be different from the current password.</string>
+    <string name="error_company_user_limit_exceeded">Company user limit has been reached.</string>
+    <string name="error_company_project_limit_exceeded">Company project limit has been reached.</string>
+    <string name="error_precondition_failed">This item was modified by someone else. Refresh and try again.</string>
 
     <!-- Plurals -->
     <plurals name="material_shortage_count">

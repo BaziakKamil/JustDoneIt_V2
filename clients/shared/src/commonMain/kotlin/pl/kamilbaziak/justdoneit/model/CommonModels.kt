@@ -9,9 +9,14 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class UserRole {
+    SUPER_ADMIN,
     ADMIN,
     SUPERVISOR,
-    WORKER
+    WORKER;
+
+    companion object {
+        val COMPANY_ROLES: List<UserRole> = listOf(ADMIN, SUPERVISOR, WORKER)
+    }
 }
 
 @Serializable

@@ -105,9 +105,15 @@ class SessionManager(
         }
     }
 
-    suspend fun login(username: String, password: String): ApiResult<UserProfile> {
-        val previousUserId = currentUser()?.id
-        return when (val result = authRepository.login(username, password)) {
+    suspend fun login(
+        username: String,
+        password: String,
+        companySlug: String? = null
+    ): ApiResult<UserProfile> {
+        val previousUser = currentUser()
+        val previousUserId = previousUser?.id
+        val previousCompanyId = previousUser?.companyId
+        return when (val result = authRepository.login(username, password, companySlug)) {
             is ApiResult.Success -> {
                 // Guard against a concurrent logout() clearing TokenStorage right after login stored tokens.
                 if (!authRepository.hasStoredSession()) {
@@ -122,7 +128,9 @@ class SessionManager(
                 }
                 val newGeneration = authRepository.currentSessionGeneration()
                 advanceAppliedGeneration(newGeneration)
-                if (previousUserId != null && previousUserId != result.data.user.id) {
+                if (previousUserId != null &&
+                    (previousUserId != result.data.user.id || previousCompanyId != result.data.user.companyId)
+                ) {
                     notifySessionCleared()
                 }
                 applyAuthenticatedUser(result.data.user)
@@ -177,14 +185,17 @@ class SessionManager(
         }
     }
 
-    suspend fun forgotPassword(identifier: String): ApiResult<ForgotPasswordResponse> =
-        authRepository.forgotPassword(identifier)
+    suspend fun forgotPassword(
+        identifier: String,
+        companySlug: String? = null
+    ): ApiResult<ForgotPasswordResponse> = authRepository.forgotPassword(identifier, companySlug)
 
     suspend fun confirmPasswordReset(
         identifier: String,
         code: String,
-        newPassword: String
-    ): ApiResult<Unit> = authRepository.confirmPasswordReset(identifier, code, newPassword)
+        newPassword: String,
+        companySlug: String? = null
+    ): ApiResult<Unit> = authRepository.confirmPasswordReset(identifier, code, newPassword, companySlug)
 
     /**
      * Immediately clears local tokens and transitions [sessionState] to [UnauthenticatedReason.SIGNED_OUT]
