@@ -64,5 +64,8 @@ class StageEntity(
 
     @Version
     @Column(name = "version", nullable = false)
-    var version: Long = 0L
+    var version: Long = 0L,
+
+    @Column(name = "updated_at", nullable = false)
+    var updatedAt: Instant = completedAt ?: startedAt ?: Instant.now()
 ) : BaseUuidEntity(id)

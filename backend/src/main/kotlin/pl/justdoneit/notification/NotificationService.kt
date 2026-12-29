@@ -4,9 +4,11 @@ import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import pl.justdoneit.shared.AuthenticatedUser
+import pl.justdoneit.shared.InputValidation
 import pl.justdoneit.shared.PageRequestFactory
 import pl.justdoneit.shared.ResourceNotFoundException
 import java.time.Clock
+import java.time.Instant
 import java.util.UUID
 
 @Service
@@ -18,6 +20,7 @@ class NotificationService(
     fun listNotifications(
         actor: AuthenticatedUser,
         unreadOnly: Boolean?,
+        updatedSince: Instant? = null,
         page: Int?,
         size: Int?,
         sort: String?
@@ -31,20 +34,20 @@ class NotificationService(
             allowedSortFields = ALLOWED_SORT_FIELDS
         )
 
-        val resultPage = if (unreadOnly == true) {
-            notificationRepository.findAllByCompanyIdAndRecipientUserIdAndIsReadFalse(
-                companyId,
-                actor.userId,
-                pageable
-            )
-        } else {
-            notificationRepository.findAllByCompanyIdAndRecipientUserId(
-                companyId,
-                actor.userId,
-                pageable
-            )
-        }
-        val unreadCount = if (unreadOnly == true) {
+        val validatedUpdatedSince = InputValidation.validateUpdatedSince(updatedSince)
+
+        // Capture sync cursor before querying so concurrent writes are caught on the next delta sync.
+        val serverTime = clock.instant()
+        val filterUnreadOnly = unreadOnly == true
+        val resultPage = notificationRepository.findVisibleNotifications(
+            companyId = companyId,
+            recipientUserId = actor.userId,
+            unreadOnly = filterUnreadOnly,
+            hasUpdatedSince = validatedUpdatedSince != null,
+            updatedSince = validatedUpdatedSince ?: Instant.EPOCH,
+            pageable = pageable
+        )
+        val unreadCount = if (filterUnreadOnly && validatedUpdatedSince == null) {
             resultPage.totalElements
         } else {
             notificationRepository.countByCompanyIdAndRecipientUserIdAndIsReadFalse(companyId, actor.userId)
@@ -56,7 +59,8 @@ class NotificationService(
             page = resultPage.number,
             size = resultPage.size,
             totalElements = resultPage.totalElements,
-            totalPages = resultPage.totalPages
+            totalPages = resultPage.totalPages,
+            serverTime = serverTime
         )
     }
 
@@ -70,8 +74,10 @@ class NotificationService(
         ) ?: throw ResourceNotFoundException("Notification not found", NotificationErrorCodes.NOTIFICATION_NOT_FOUND)
 
         if (!notification.isRead) {
+            val now = clock.instant()
             notification.isRead = true
-            notification.readAt = clock.instant()
+            notification.readAt = now
+            notification.updatedAt = now
             notificationRepository.save(notification)
         }
         return notification.toResponse()
@@ -85,6 +91,6 @@ class NotificationService(
 
     companion object {
         private val DEFAULT_SORT: Sort = Sort.by(Sort.Order.desc("createdAt"))
-        private val ALLOWED_SORT_FIELDS: Set<String> = setOf("createdAt")
+        private val ALLOWED_SORT_FIELDS: Set<String> = setOf("createdAt", "updatedAt")
     }
 }

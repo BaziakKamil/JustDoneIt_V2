@@ -2,22 +2,30 @@ package pl.justdoneit.attachment
 
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Sort
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
-import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.multipart.MultipartFile
 import pl.justdoneit.project.ProjectAccessGuard
+import pl.justdoneit.project.ProjectEntity
 import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.ForbiddenException
+import pl.justdoneit.shared.HttpPreconditions
+import pl.justdoneit.shared.IdempotencyService
+import pl.justdoneit.shared.IdempotentExecutionResult
 import pl.justdoneit.shared.PageRequestFactory
 import pl.justdoneit.shared.PageResponse
+import pl.justdoneit.shared.PayloadTooLargeException
 import pl.justdoneit.shared.ResourceNotFoundException
 import pl.justdoneit.shared.UserDisplayLookup
+import pl.justdoneit.shared.ValidationException
 import pl.justdoneit.shared.toPageResponse
+import java.security.MessageDigest
 import java.time.Clock
+import java.util.HexFormat
 import java.util.UUID
 
 @Service
@@ -28,7 +36,7 @@ class AttachmentService(
     private val attachmentFileValidator: AttachmentFileValidator,
     private val fileStorageService: FileStorageService,
     private val storageProperties: StorageProperties,
-    private val transactionTemplate: TransactionTemplate,
+    private val idempotencyService: IdempotencyService,
     private val clock: Clock
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -67,62 +75,100 @@ class AttachmentService(
         projectId: UUID,
         type: AttachmentType,
         stageId: UUID?,
-        file: MultipartFile
-    ): AttachmentResponse {
+        file: MultipartFile,
+        idempotencyKey: String? = null
+    ): IdempotentExecutionResult<AttachmentResponse> {
+        val endpoint = "POST /api/v1/projects/$projectId/attachments"
+        val normalizedKey = idempotencyKey?.let { idempotencyService.validateKey(it) }
+
         // Fast read-only authorization & validation before performing up to 15 MB of disk I/O outside any DB transaction
         val preCheckedProject = projectAccessGuard.requireVisibleProject(actor, projectId)
-        projectAccessGuard.requireParticipantOrManager(actor, preCheckedProject)
-        projectAccessGuard.assertNotClosed(preCheckedProject)
-        if (type == AttachmentType.PLAN_PDF && !projectAccessGuard.isManager(actor, preCheckedProject)) {
-            throw ForbiddenException("Only ADMIN or project SUPERVISOR can upload PLAN_PDF attachments")
-        }
-        if (stageId != null) {
-            projectAccessGuard.requireStageInProject(preCheckedProject.id, stageId)
+        authorizeUpload(actor, preCheckedProject, type, stageId)
+        val validated = attachmentFileValidator.validateAndInspect(file, type)
+
+        // Avoid disk writes on legitimate idempotent replays (including after project is CLOSED or full).
+        if (normalizedKey != null && idempotencyService.hasActiveRecord(actor.userId, endpoint, normalizedKey)) {
+            val hashed = hashStreamBounded(file, AttachmentFileValidator.MAX_FILE_SIZE_BYTES)
+            val replayPayload = ValidatedAttachmentUploadPayload(
+                type = type,
+                stageId = stageId,
+                fileName = validated.sanitizedFileName,
+                mimeType = validated.detectedMimeType,
+                fileSizeBytes = hashed.bytesWritten,
+                contentSha256 = hashed.sha256Hex
+            )
+            idempotencyService.tryReplay(
+                userId = actor.userId,
+                endpoint = endpoint,
+                rawKey = normalizedKey,
+                requestPayload = replayPayload,
+                responseType = AttachmentResponse::class.java
+            )?.let { return it }
         }
 
-        val validated = attachmentFileValidator.validateAndInspect(file, type)
+        // Fast-fail before disk I/O when no active idempotency record exists (prevents disk-write amplification).
+        projectAccessGuard.assertNotClosed(preCheckedProject)
         assertProjectQuotaAvailable(preCheckedProject.id, validated.fileSizeBytes)
 
         val attachmentId = UUID.randomUUID()
         val storageKey = "${preCheckedProject.companyId}/${preCheckedProject.id}/$attachmentId"
 
-        val storedSize = file.inputStream.use { input ->
+        val stored = file.inputStream.use { input ->
             fileStorageService.store(storageKey, input, AttachmentFileValidator.MAX_FILE_SIZE_BYTES)
         }
 
-        return try {
-            checkNotNull(
-                transactionTemplate.execute {
-                    // Re-verify all invariants under FOR UPDATE lock to eliminate TOCTOU races (CLOSED, supervisor change, quota)
-                    val lockedProject = projectAccessGuard.requireVisibleProjectForUpdate(actor, projectId)
-                    projectAccessGuard.requireParticipantOrManager(actor, lockedProject)
-                    projectAccessGuard.assertNotClosed(lockedProject)
-                    if (type == AttachmentType.PLAN_PDF && !projectAccessGuard.isManager(actor, lockedProject)) {
-                        throw ForbiddenException("Only ADMIN or project SUPERVISOR can upload PLAN_PDF attachments")
-                    }
-                    if (stageId != null) {
-                        projectAccessGuard.requireStageInProject(lockedProject.id, stageId)
-                    }
-                    assertProjectQuotaAvailable(lockedProject.id, storedSize)
+        val payload = ValidatedAttachmentUploadPayload(
+            type = type,
+            stageId = stageId,
+            fileName = validated.sanitizedFileName,
+            mimeType = validated.detectedMimeType,
+            fileSizeBytes = stored.bytesWritten,
+            contentSha256 = stored.sha256Hex
+        )
 
-                    val saved = attachmentRepository.saveAndFlush(
-                        AttachmentEntity(
-                            id = attachmentId,
-                            projectId = lockedProject.id,
-                            stageId = stageId,
-                            type = type,
-                            fileName = validated.sanitizedFileName,
-                            mimeType = validated.detectedMimeType,
-                            fileSizeBytes = storedSize,
-                            storageKey = storageKey,
-                            uploadedById = actor.userId,
-                            createdAt = clock.instant()
-                        )
-                    )
-                    val usersById = userDisplayLookup.findByIds(listOf(saved.uploadedById))
-                    saved.toResponse(usersById)
+        return try {
+            val result = idempotencyService.execute(
+                userId = actor.userId,
+                endpoint = endpoint,
+                rawKey = normalizedKey,
+                requestPayload = payload,
+                responseType = AttachmentResponse::class.java,
+                successStatus = HttpStatus.CREATED.value(),
+                preCheck = {
+                    val visibleProject = projectAccessGuard.requireVisibleProject(actor, projectId)
+                    authorizeUpload(actor, visibleProject, type, stageId)
                 }
-            )
+            ) {
+                // Re-verify all invariants under FOR UPDATE lock to eliminate TOCTOU races (CLOSED, supervisor change, quota)
+                val lockedProject = projectAccessGuard.requireVisibleProjectForUpdate(actor, projectId)
+                authorizeUpload(actor, lockedProject, type, stageId)
+                projectAccessGuard.assertNotClosed(lockedProject)
+                assertProjectQuotaAvailable(lockedProject.id, stored.bytesWritten)
+
+                val now = clock.instant()
+                val saved = attachmentRepository.saveAndFlush(
+                    AttachmentEntity(
+                        id = attachmentId,
+                        projectId = lockedProject.id,
+                        stageId = stageId,
+                        type = type,
+                        fileName = validated.sanitizedFileName,
+                        mimeType = validated.detectedMimeType,
+                        fileSizeBytes = stored.bytesWritten,
+                        storageKey = storageKey,
+                        contentSha256 = stored.sha256Hex,
+                        uploadedById = actor.userId,
+                        createdAt = now
+                    )
+                )
+                projectAccessGuard.touchProject(lockedProject, now)
+                val usersById = userDisplayLookup.findByIds(listOf(saved.uploadedById))
+                saved.toResponse(usersById)
+            }
+            if (result.body.id != attachmentId) {
+                deleteQuietly(storageKey)
+            }
+            result
         } catch (ex: Exception) {
             deleteQuietly(storageKey)
             throw ex
@@ -133,20 +179,30 @@ class AttachmentService(
     fun getAttachmentContent(
         actor: AuthenticatedUser,
         projectId: UUID,
-        attachmentId: UUID
-    ): AttachmentContent {
+        attachmentId: UUID,
+        ifNoneMatch: String? = null
+    ): AttachmentDownloadResult {
+        // Enforce tenant & participant visibility before evaluating ETag so 304 never leaks existence.
         val project = projectAccessGuard.requireVisibleProject(actor, projectId)
         projectAccessGuard.requireParticipantOrManager(actor, project)
 
         val attachment = attachmentRepository.findByIdAndProjectId(attachmentId, project.id)
             ?: throw ResourceNotFoundException("Attachment not found", AttachmentErrorCodes.ATTACHMENT_NOT_FOUND)
 
+        val etag = HttpPreconditions.attachmentEtag(attachment.id, attachment.contentSha256)
+        if (HttpPreconditions.matchesIfNoneMatch(ifNoneMatch, etag)) {
+            return AttachmentDownloadResult(etag = etag, content = null)
+        }
+
         val resource = fileStorageService.loadAsResource(attachment.storageKey)
-        return AttachmentContent(
-            fileName = attachment.fileName,
-            mimeType = attachment.mimeType,
-            fileSizeBytes = attachment.fileSizeBytes,
-            resource = resource
+        return AttachmentDownloadResult(
+            etag = etag,
+            content = AttachmentContent(
+                fileName = attachment.fileName,
+                mimeType = attachment.mimeType,
+                fileSizeBytes = attachment.fileSizeBytes,
+                resource = resource
+            )
         )
     }
 
@@ -170,8 +226,50 @@ class AttachmentService(
         val storageKey = attachment.storageKey
         attachmentRepository.delete(attachment)
         attachmentRepository.flush()
+        projectAccessGuard.touchProject(project, clock.instant())
 
         registerAfterCommitDelete(storageKey)
+    }
+
+    private fun authorizeUpload(
+        actor: AuthenticatedUser,
+        project: ProjectEntity,
+        type: AttachmentType,
+        stageId: UUID?
+    ) {
+        projectAccessGuard.requireParticipantOrManager(actor, project)
+        if (type == AttachmentType.PLAN_PDF && !projectAccessGuard.isManager(actor, project)) {
+            throw ForbiddenException("Only ADMIN or project SUPERVISOR can upload PLAN_PDF attachments")
+        }
+        if (stageId != null) {
+            projectAccessGuard.requireStageInProject(project.id, stageId)
+        }
+    }
+
+    private fun hashStreamBounded(file: MultipartFile, maxBytes: Long): StoredFileResult {
+        val digest = MessageDigest.getInstance(SHA_256)
+        val buffer = ByteArray(HASH_BUFFER_SIZE)
+        var total = 0L
+        file.inputStream.use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                total += read
+                if (total > maxBytes) {
+                    throw PayloadTooLargeException(
+                        message = "Uploaded file exceeds the maximum allowed size of 15 MB"
+                    )
+                }
+                digest.update(buffer, 0, read)
+            }
+        }
+        if (total == 0L) {
+            throw ValidationException(mapOf("file" to "Uploaded file must not be empty"))
+        }
+        return StoredFileResult(
+            bytesWritten = total,
+            sha256Hex = HexFormat.of().formatHex(digest.digest())
+        )
     }
 
     private fun assertProjectQuotaAvailable(projectId: UUID, incomingBytes: Long) {
@@ -213,7 +311,18 @@ class AttachmentService(
         }
     }
 
+    private data class ValidatedAttachmentUploadPayload(
+        val type: AttachmentType,
+        val stageId: UUID?,
+        val fileName: String,
+        val mimeType: String,
+        val fileSizeBytes: Long,
+        val contentSha256: String
+    )
+
     companion object {
+        private const val SHA_256 = "SHA-256"
+        private const val HASH_BUFFER_SIZE = 8_192
         private val DEFAULT_SORT: Sort = Sort.by(Sort.Order.desc("createdAt"))
         private val ALLOWED_SORT_FIELDS: Set<String> = setOf("createdAt", "fileName", "fileSizeBytes", "type")
     }

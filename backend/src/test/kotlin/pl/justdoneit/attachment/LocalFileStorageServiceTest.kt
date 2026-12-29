@@ -7,12 +7,15 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import pl.justdoneit.shared.CryptoHashing
 import pl.justdoneit.shared.PayloadTooLargeException
 import pl.justdoneit.shared.ResourceNotFoundException
 import pl.justdoneit.shared.ValidationException
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
+import java.util.HexFormat
 
 class LocalFileStorageServiceTest {
 
@@ -22,8 +25,13 @@ class LocalFileStorageServiceTest {
         val payload = "hello-attachment".toByteArray()
         val key = "attachments/proj-1/att-1"
 
-        val storedSize = service.store(key, ByteArrayInputStream(payload))
-        assertEquals(payload.size.toLong(), storedSize)
+        val stored = service.store(key, ByteArrayInputStream(payload))
+        assertEquals(payload.size.toLong(), stored.bytesWritten)
+        val expectedSha256 = HexFormat.of().formatHex(
+            MessageDigest.getInstance("SHA-256").digest(payload)
+        )
+        assertEquals(expectedSha256, stored.sha256Hex)
+        assertEquals(CryptoHashing.sha256Hex("hello-attachment"), stored.sha256Hex)
 
         val resource = service.loadAsResource(key)
         assertArrayEquals(payload, resource.inputStream.use { it.readAllBytes() })

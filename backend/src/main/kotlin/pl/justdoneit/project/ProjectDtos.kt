@@ -118,6 +118,7 @@ data class ProjectSummaryResponse(
     val mainStageId: UUID? = null,
     val activeAssignmentsCount: Int = 0,
     val openMaterialRequestsCount: Int = 0,
+    val version: Long = 0L,
     val createdAt: Instant,
     val updatedAt: Instant
 )
@@ -146,6 +147,8 @@ data class StageResponse(
     val completedAt: Instant?,
     val completionSummary: String?,
     val sortOrder: Int,
+    val version: Long = 0L,
+    val updatedAt: Instant,
     val assignments: List<StageAssignmentResponse>
 )
 
@@ -171,10 +174,17 @@ data class ProjectDetailsResponse(
     val closedAt: Instant?,
     val closedById: UUID?,
     val closedByFullName: String? = null,
+    val version: Long = 0L,
     val createdAt: Instant,
     val updatedAt: Instant,
     val stages: List<StageResponse>,
     val counters: ProjectCountersResponse
+)
+
+data class ConditionalProjectDetailsResult(
+    val etag: String,
+    val serverTime: Instant,
+    val details: ProjectDetailsResponse?
 )
 
 fun ProjectEntity.toSummaryResponse(
@@ -194,6 +204,7 @@ fun ProjectEntity.toSummaryResponse(
     mainStageId = mainStageId,
     activeAssignmentsCount = activeAssignmentsCount,
     openMaterialRequestsCount = openMaterialRequestsCount,
+    version = version,
     createdAt = createdAt,
     updatedAt = updatedAt
 )
@@ -218,6 +229,7 @@ fun ProjectEntity.toDetailsResponse(
     closedAt = closedAt,
     closedById = closedById,
     closedByFullName = closedById?.let { usersById[it]?.fullName },
+    version = version,
     createdAt = createdAt,
     updatedAt = updatedAt,
     stages = stages,
@@ -256,5 +268,7 @@ fun StageEntity.toResponse(
     completedAt = completedAt,
     completionSummary = completionSummary,
     sortOrder = sortOrder,
+    version = version,
+    updatedAt = updatedAt,
     assignments = assignments.map { it.toResponse(usersById) }
 )

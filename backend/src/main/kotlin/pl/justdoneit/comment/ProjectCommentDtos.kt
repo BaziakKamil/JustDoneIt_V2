@@ -18,7 +18,8 @@ data class ProjectCommentResponse(
     val authorId: UUID,
     val authorFullName: String? = null,
     val content: String,
-    val createdAt: Instant
+    val createdAt: Instant,
+    val updatedAt: Instant = createdAt
 )
 
 fun ProjectCommentEntity.toResponse(
@@ -29,5 +30,6 @@ fun ProjectCommentEntity.toResponse(
     authorId = authorId,
     authorFullName = usersById[authorId]?.fullName,
     content = content,
-    createdAt = createdAt
+    createdAt = createdAt,
+    updatedAt = createdAt
 )

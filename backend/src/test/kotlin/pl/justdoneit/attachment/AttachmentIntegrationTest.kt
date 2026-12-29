@@ -330,12 +330,13 @@ class AttachmentIntegrationTest : IntegrationTestBase() {
             jsonPath("$.code") { value(ProjectErrorCodes.PROJECT_CLOSED) }
         }
 
-        // Transition project to CLOSED -> deleting existing attachment fails with 409 PROJECT_CLOSED, download still works
-        project.status = ProjectStatus.CLOSED
-        project.closureReason = "Done"
-        project.closedAt = clock.instant()
-        project.closedById = admin.id
-        projectRepository.save(project)
+        // Transition project to CLOSED (reload after attachment upload bumped version/updatedAt)
+        val projectToClose = projectRepository.findById(project.id).orElseThrow()
+        projectToClose.status = ProjectStatus.CLOSED
+        projectToClose.closureReason = "Done"
+        projectToClose.closedAt = clock.instant()
+        projectToClose.closedById = admin.id
+        projectRepository.save(projectToClose)
 
         mockMvc.delete("/api/v1/projects/${project.id}/attachments/${attachment.id}") {
             header(HttpHeaders.AUTHORIZATION, "Bearer $adminToken")

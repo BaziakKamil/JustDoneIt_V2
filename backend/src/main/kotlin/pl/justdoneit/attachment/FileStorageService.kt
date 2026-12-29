@@ -14,14 +14,21 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.HexFormat
 import java.util.UUID
+
+data class StoredFileResult(
+    val bytesWritten: Long,
+    val sha256Hex: String
+)
 
 interface FileStorageService {
     fun store(
         storageKey: String,
         inputStream: InputStream,
         maxBytes: Long = AttachmentFileValidator.MAX_FILE_SIZE_BYTES
-    ): Long
+    ): StoredFileResult
 
     fun loadAsResource(storageKey: String): Resource
     fun deleteIfExists(storageKey: String)
@@ -36,7 +43,7 @@ class LocalFileStorageService(
         Path.of(storageProperties.rootPath).toAbsolutePath().normalize()
     ).toRealPath()
 
-    override fun store(storageKey: String, inputStream: InputStream, maxBytes: Long): Long {
+    override fun store(storageKey: String, inputStream: InputStream, maxBytes: Long): StoredFileResult {
         val target = resolveSafePath(storageKey)
         val parent = checkNotNull(target.parent) { "Storage target must have a parent directory" }
         Files.createDirectories(parent)
@@ -45,13 +52,13 @@ class LocalFileStorageService(
 
         val tempFile = Files.createTempFile(realParent, ".upload-", "-${UUID.randomUUID()}.tmp")
         try {
-            val writtenBytes = copyBounded(inputStream, tempFile, maxBytes)
-            if (writtenBytes == 0L) {
+            val stored = copyBoundedAndHash(inputStream, tempFile, maxBytes)
+            if (stored.bytesWritten == 0L) {
                 throw ValidationException(mapOf("file" to "Uploaded file must not be empty"))
             }
             val safeTarget = realParent.resolve(target.fileName)
             moveReplacing(tempFile, safeTarget)
-            return writtenBytes
+            return stored
         } catch (ex: Exception) {
             runCatching { Files.deleteIfExists(tempFile) }.onFailure { ex.addSuppressed(it) }
             throw ex
@@ -83,9 +90,10 @@ class LocalFileStorageService(
         cleanupEmptyParents(realParent)
     }
 
-    private fun copyBounded(inputStream: InputStream, destination: Path, maxBytes: Long): Long {
+    private fun copyBoundedAndHash(inputStream: InputStream, destination: Path, maxBytes: Long): StoredFileResult {
         var total = 0L
         val buffer = ByteArray(COPY_BUFFER_SIZE)
+        val digest = MessageDigest.getInstance(SHA_256)
         Files.newOutputStream(destination).use { output ->
             while (true) {
                 val read = inputStream.read(buffer)
@@ -96,10 +104,14 @@ class LocalFileStorageService(
                         message = "Uploaded file exceeds the maximum allowed size of 15 MB"
                     )
                 }
+                digest.update(buffer, 0, read)
                 output.write(buffer, 0, read)
             }
         }
-        return total
+        return StoredFileResult(
+            bytesWritten = total,
+            sha256Hex = HexFormat.of().formatHex(digest.digest())
+        )
     }
 
     private fun moveReplacing(source: Path, target: Path) {
@@ -139,5 +151,6 @@ class LocalFileStorageService(
 
     companion object {
         private const val COPY_BUFFER_SIZE = 8_192
+        private const val SHA_256 = "SHA-256"
     }
 }

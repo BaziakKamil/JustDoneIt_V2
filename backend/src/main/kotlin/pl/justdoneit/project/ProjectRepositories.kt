@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
+import java.time.Instant
 import java.util.UUID
 
 interface ProjectRepository : JpaRepository<ProjectEntity, UUID> {
@@ -76,6 +77,7 @@ interface ProjectRepository : JpaRepository<ProjectEntity, UUID> {
             OR LOWER(p.address) LIKE :searchPattern ESCAPE '\'
             OR LOWER(p.description) LIKE :searchPattern ESCAPE '\'
         )
+        AND (:hasUpdatedSince = FALSE OR p.updatedAt >= :updatedSince)
         """
     )
     fun searchVisibleProjects(
@@ -90,6 +92,8 @@ interface ProjectRepository : JpaRepository<ProjectEntity, UUID> {
         supervisorId: UUID?,
         hasSearch: Boolean,
         searchPattern: String,
+        hasUpdatedSince: Boolean,
+        updatedSince: Instant,
         pageable: Pageable
     ): Page<ProjectEntity>
 }

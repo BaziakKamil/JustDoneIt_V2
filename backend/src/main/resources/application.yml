@@ -68,6 +68,8 @@ springdoc:
 app:
   storage:
     root-path: ${STORAGE_ROOT_PATH:./storage}
+  idempotency:
+    ttl: ${IDEMPOTENCY_RECORD_TTL:7d}
   openapi:
     enabled: ${OPENAPI_ENABLED:false}
   cors:

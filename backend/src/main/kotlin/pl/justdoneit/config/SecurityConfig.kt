@@ -29,6 +29,7 @@ import pl.justdoneit.auth.JwtService
 import pl.justdoneit.auth.MustChangePasswordFilter
 import pl.justdoneit.auth.UserAuthStateCache
 import pl.justdoneit.shared.ErrorCodes
+import pl.justdoneit.shared.HttpPreconditions
 import pl.justdoneit.shared.ProblemDetailResponseWriter
 
 @Configuration
@@ -182,13 +183,17 @@ class SecurityConfig(
             HttpHeaders.AUTHORIZATION,
             HttpHeaders.CONTENT_TYPE,
             HttpHeaders.ACCEPT,
+            HttpHeaders.IF_NONE_MATCH,
+            HttpHeaders.IF_MATCH,
             "Idempotency-Key",
             "X-Requested-With",
             "X-Auth-Refresh-Transport"
         )
         private val EXPOSED_CORS_HEADERS = listOf(
             HttpHeaders.RETRY_AFTER,
-            HttpHeaders.CONTENT_DISPOSITION
+            HttpHeaders.CONTENT_DISPOSITION,
+            HttpHeaders.ETAG,
+            HttpPreconditions.SERVER_TIME_HEADER
         )
     }
 }

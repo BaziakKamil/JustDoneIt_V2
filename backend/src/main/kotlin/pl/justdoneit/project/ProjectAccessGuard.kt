@@ -8,6 +8,7 @@ import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.ForbiddenException
 import pl.justdoneit.shared.ResourceNotFoundException
 import pl.justdoneit.shared.UserRole
+import java.time.Instant
 import java.util.UUID
 
 @Component
@@ -57,6 +58,16 @@ class ProjectAccessGuard(
                 message = "Closed project cannot be modified"
             )
         }
+    }
+
+    fun touchProject(project: ProjectEntity, now: Instant) {
+        // Advance monotonically past PostgreSQL microsecond truncation so Hibernate bumps @Version/ETag.
+        project.updatedAt = if (!now.isAfter(project.updatedAt)) {
+            project.updatedAt.plusNanos(1_000L)
+        } else {
+            now
+        }
+        projectRepository.save(project)
     }
 
     fun isInPool(project: ProjectEntity): Boolean =

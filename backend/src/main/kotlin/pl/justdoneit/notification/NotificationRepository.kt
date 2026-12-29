@@ -14,15 +14,21 @@ interface NotificationRepository : JpaRepository<NotificationEntity, UUID> {
         recipientUserId: UUID
     ): List<NotificationEntity>
 
-    fun findAllByCompanyIdAndRecipientUserId(
+    @Query(
+        """
+        SELECT n FROM NotificationEntity n
+        WHERE n.companyId = :companyId
+          AND n.recipientUserId = :recipientUserId
+          AND (:unreadOnly = FALSE OR n.isRead = FALSE)
+          AND (:hasUpdatedSince = FALSE OR n.updatedAt >= :updatedSince)
+        """
+    )
+    fun findVisibleNotifications(
         companyId: UUID,
         recipientUserId: UUID,
-        pageable: Pageable
-    ): Page<NotificationEntity>
-
-    fun findAllByCompanyIdAndRecipientUserIdAndIsReadFalse(
-        companyId: UUID,
-        recipientUserId: UUID,
+        unreadOnly: Boolean,
+        hasUpdatedSince: Boolean,
+        updatedSince: Instant,
         pageable: Pageable
     ): Page<NotificationEntity>
 
@@ -41,7 +47,7 @@ interface NotificationRepository : JpaRepository<NotificationEntity, UUID> {
     @Query(
         """
         UPDATE NotificationEntity n
-        SET n.isRead = TRUE, n.readAt = :readAt
+        SET n.isRead = TRUE, n.readAt = :readAt, n.updatedAt = :readAt
         WHERE n.companyId = :companyId AND n.recipientUserId = :recipientUserId AND n.isRead = FALSE
         """
     )

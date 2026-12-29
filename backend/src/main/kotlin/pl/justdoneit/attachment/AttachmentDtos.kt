@@ -13,9 +13,11 @@ data class AttachmentResponse(
     val fileName: String,
     val mimeType: String,
     val fileSizeBytes: Long,
+    val contentSha256: String? = null,
     val uploadedById: UUID,
     val uploadedByFullName: String? = null,
-    val createdAt: Instant
+    val createdAt: Instant,
+    val updatedAt: Instant = createdAt
 )
 
 data class AttachmentContent(
@@ -23,6 +25,11 @@ data class AttachmentContent(
     val mimeType: String,
     val fileSizeBytes: Long,
     val resource: Resource
+)
+
+data class AttachmentDownloadResult(
+    val etag: String,
+    val content: AttachmentContent?
 )
 
 fun AttachmentEntity.toResponse(
@@ -35,7 +42,9 @@ fun AttachmentEntity.toResponse(
     fileName = fileName,
     mimeType = mimeType,
     fileSizeBytes = fileSizeBytes,
+    contentSha256 = contentSha256,
     uploadedById = uploadedById,
     uploadedByFullName = usersById[uploadedById]?.fullName,
-    createdAt = createdAt
+    createdAt = createdAt,
+    updatedAt = createdAt
 )

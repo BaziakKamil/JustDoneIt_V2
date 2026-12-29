@@ -54,5 +54,8 @@ class MaterialRequestEntity(
     var resolvedAt: Instant? = null,
 
     @Column(name = "resolved_by_id")
-    var resolvedById: UUID? = null
+    var resolvedById: UUID? = null,
+
+    @Column(name = "updated_at", nullable = false)
+    var updatedAt: Instant = resolvedAt ?: createdAt
 ) : BaseUuidEntity(id)

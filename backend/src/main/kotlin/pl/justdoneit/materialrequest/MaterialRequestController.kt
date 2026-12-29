@@ -42,7 +42,7 @@ class MaterialRequestController(
         @RequestParam(required = false) page: Int?,
         @Parameter(description = "Page size between 1 and 100 (default 20)")
         @RequestParam(required = false) size: Int?,
-        @Parameter(description = "Sort format 'field,asc|desc' (default createdAt,desc). Allowed: createdAt, status, itemName")
+        @Parameter(description = "Sort format 'field,asc|desc' (default createdAt,desc). Allowed: createdAt, updatedAt, status, itemName")
         @RequestParam(required = false) sort: String?
     ): PageResponse<MaterialRequestResponse> = materialRequestService.listMaterialRequests(
         actor = principal,
@@ -66,7 +66,7 @@ class MaterialRequestController(
     fun createMaterialRequest(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @PathVariable projectId: UUID,
-        @Parameter(description = "Optional idempotency key (max 255 chars, 24h TTL)")
+        @Parameter(description = "Optional idempotency key (max 255 chars, 7d TTL)")
         @RequestHeader(name = "Idempotency-Key", required = false) idempotencyKey: String?,
         @Valid @RequestBody request: CreateMaterialRequestRequest
     ): ResponseEntity<MaterialRequestResponse> {
