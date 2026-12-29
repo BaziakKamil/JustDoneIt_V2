@@ -14,6 +14,7 @@ import pl.justdoneit.project.stage.StageStatus
 import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.ForbiddenException
+import pl.justdoneit.shared.HttpPreconditions
 import pl.justdoneit.shared.InputValidation
 import pl.justdoneit.shared.PageRequestFactory
 import pl.justdoneit.shared.PageResponse
@@ -26,6 +27,7 @@ import pl.justdoneit.shared.ValidationException
 import pl.justdoneit.shared.toPageResponse
 import pl.justdoneit.user.UserRepository
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -51,6 +53,7 @@ class ProjectService(
         assignedToMe: Boolean?,
         supervisorId: UUID?,
         search: String?,
+        updatedSince: Instant? = null,
         page: Int?,
         size: Int?,
         sort: String?
@@ -64,6 +67,7 @@ class ProjectService(
         )
 
         val trimmedSearch = InputValidation.validateSearchQuery(search)
+        val validatedUpdatedSince = InputValidation.validateUpdatedSince(updatedSince)
         val resolvedView = view ?: ProjectView.ALL
         val poolOnly = resolvedView == ProjectView.POOL
         val statuses = statusesForView(resolvedView)
@@ -71,6 +75,8 @@ class ProjectService(
         val hasSearch = trimmedSearch.isNotEmpty()
         val searchPattern = if (hasSearch) SqlLikeUtils.containsPattern(trimmedSearch) else ""
 
+        // Capture sync cursor before querying so concurrent writes are caught on the next delta sync.
+        val serverTime = clock.instant()
         val companyId = actor.requireCompanyId()
         val projectsPage = projectRepository.searchVisibleProjects(
             companyId = companyId,
@@ -84,12 +90,14 @@ class ProjectService(
             supervisorId = supervisorId,
             hasSearch = hasSearch,
             searchPattern = searchPattern,
+            hasUpdatedSince = validatedUpdatedSince != null,
+            updatedSince = validatedUpdatedSince ?: Instant.EPOCH,
             pageable = pageable
         )
 
         val projectIds = projectsPage.content.map { it.id }
         if (projectIds.isEmpty()) {
-            return projectsPage.map { it.toSummaryResponse() }.toPageResponse()
+            return projectsPage.map { it.toSummaryResponse() }.toPageResponse(serverTime = serverTime)
         }
 
         val supervisorsById = userDisplayLookup.findByIds(projectsPage.content.map { it.supervisorId })
@@ -128,13 +136,27 @@ class ProjectService(
                 activeAssignmentsCount = activeCount,
                 openMaterialRequestsCount = openMaterialCountsByProjectId[project.id] ?: 0
             )
-        }.toPageResponse()
+        }.toPageResponse(serverTime = serverTime)
     }
 
     @Transactional(readOnly = true)
-    fun getProjectDetails(actor: AuthenticatedUser, projectId: UUID): ProjectDetailsResponse {
+    fun getProjectDetails(
+        actor: AuthenticatedUser,
+        projectId: UUID,
+        ifNoneMatch: String? = null
+    ): ConditionalProjectDetailsResult {
+        val serverTime = clock.instant()
+        // Always enforce tenant & visibility checks before evaluating ETag so 304 never leaks existence.
         val project = projectAccessGuard.requireVisibleProject(actor, projectId)
-        return projectDetailsAssembler.buildDetailsResponse(project)
+        val etag = HttpPreconditions.projectEtag(project.version)
+        if (HttpPreconditions.matchesIfNoneMatch(ifNoneMatch, etag)) {
+            return ConditionalProjectDetailsResult(etag = etag, serverTime = serverTime, details = null)
+        }
+        return ConditionalProjectDetailsResult(
+            etag = etag,
+            serverTime = serverTime,
+            details = projectDetailsAssembler.buildDetailsResponse(project)
+        )
     }
 
     @Transactional
@@ -159,7 +181,7 @@ class ProjectService(
         val validated = validateCreateRequest(companyId, request)
         val now = clock.instant()
 
-        val project = projectRepository.save(
+        val project = projectRepository.saveAndFlush(
             ProjectEntity(
                 companyId = companyId,
                 title = validated.title,
@@ -186,14 +208,15 @@ class ProjectService(
             )
         )
 
-        val mainStage = stageRepository.save(
+        val mainStage = stageRepository.saveAndFlush(
             StageEntity(
                 projectId = project.id,
                 title = validated.mainStageTitle,
                 description = validated.mainStageDescription,
                 toolsToBring = validated.toolsToBring.toMutableList(),
                 status = StageStatus.PENDING,
-                sortOrder = 1
+                sortOrder = 1,
+                updatedAt = now
             )
         )
 
@@ -209,9 +232,11 @@ class ProjectService(
     fun updateProject(
         actor: AuthenticatedUser,
         projectId: UUID,
-        request: UpdateProjectRequest
+        request: UpdateProjectRequest,
+        ifMatch: String? = null
     ): ProjectDetailsResponse {
         val project = projectAccessGuard.requireEditableProjectForUpdate(actor, projectId)
+        HttpPreconditions.assertIfMatch(ifMatch, HttpPreconditions.projectEtag(project.version))
         val supervisorChanged = request.supervisorId != null && request.supervisorId != project.supervisorId
         if (supervisorChanged && actor.role != UserRole.ADMIN) {
             throw ForbiddenException(
@@ -227,7 +252,7 @@ class ProjectService(
         if (changed) {
             val now = clock.instant()
             project.updatedAt = now
-            projectRepository.save(project)
+            projectRepository.saveAndFlush(project)
 
             if (supervisorChanged) {
                 projectStatusHistoryRepository.save(
@@ -264,11 +289,17 @@ class ProjectService(
         actor: AuthenticatedUser,
         projectId: UUID,
         stageId: UUID,
-        request: UpdateStageRequest
+        request: UpdateStageRequest,
+        ifMatch: String? = null
     ): StageResponse {
         val project = projectAccessGuard.requireEditableProjectForUpdate(actor, projectId)
         val stage = stageRepository.findByIdAndProjectIdForUpdate(stageId, projectId)
             ?: throw ResourceNotFoundException("Stage not found", ProjectErrorCodes.STAGE_NOT_FOUND)
+        HttpPreconditions.assertIfMatch(
+            ifMatch,
+            HttpPreconditions.stageEtag(stage.version),
+            HttpPreconditions.projectEtag(project.version)
+        )
 
         val errors = mutableMapOf<String, String>()
         val newTitle = request.title?.let { InputValidation.validateRequiredText("title", it, "Stage title", errors) }
@@ -298,9 +329,11 @@ class ProjectService(
 
         if (changed) {
             // Bump parent project's updatedAt/version so concurrent CLOSED transition fails with 409 Conflict
-            project.updatedAt = clock.instant()
-            projectRepository.save(project)
-            stageRepository.save(stage)
+            val now = clock.instant()
+            stage.updatedAt = now
+            project.updatedAt = now
+            projectRepository.saveAndFlush(project)
+            stageRepository.saveAndFlush(stage)
         }
 
         val activeAssignments = stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)

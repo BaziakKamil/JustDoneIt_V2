@@ -15,7 +15,8 @@ data class NotificationResponse(
     val projectId: UUID?,
     val isRead: Boolean,
     val readAt: Instant?,
-    val createdAt: Instant
+    val createdAt: Instant,
+    val updatedAt: Instant = createdAt
 )
 
 data class NotificationListResponse(
@@ -24,7 +25,8 @@ data class NotificationListResponse(
     val page: Int,
     val size: Int,
     val totalElements: Long,
-    val totalPages: Int
+    val totalPages: Int,
+    val serverTime: Instant? = null
 )
 
 fun NotificationEntity.toResponse(): NotificationResponse = NotificationResponse(
@@ -35,5 +37,6 @@ fun NotificationEntity.toResponse(): NotificationResponse = NotificationResponse
     projectId = projectId,
     isRead = isRead,
     readAt = readAt,
-    createdAt = createdAt
+    createdAt = createdAt,
+    updatedAt = updatedAt
 )

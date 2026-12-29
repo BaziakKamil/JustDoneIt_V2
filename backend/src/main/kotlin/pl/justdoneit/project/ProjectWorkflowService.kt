@@ -1,5 +1,6 @@
 package pl.justdoneit.project
 
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import pl.justdoneit.notification.NotificationPublisher
@@ -13,6 +14,9 @@ import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.BadRequestException
 import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.ForbiddenException
+import pl.justdoneit.shared.HttpPreconditions
+import pl.justdoneit.shared.IdempotencyService
+import pl.justdoneit.shared.IdempotentExecutionResult
 import pl.justdoneit.shared.InputValidation
 import pl.justdoneit.shared.ResourceNotFoundException
 import pl.justdoneit.shared.UserDisplayLookup
@@ -31,82 +35,91 @@ class ProjectWorkflowService(
     private val projectDetailsAssembler: ProjectDetailsAssembler,
     private val userDisplayLookup: UserDisplayLookup,
     private val notificationPublisher: NotificationPublisher,
+    private val idempotencyService: IdempotencyService,
     private val clock: Clock
 ) {
-    @Transactional
-    fun startStage(actor: AuthenticatedUser, projectId: UUID, stageId: UUID): StageResponse {
-        val project = projectAccessGuard.requireVisibleProjectForUpdate(actor, projectId)
-        projectAccessGuard.assertNotClosed(project)
+    fun startStage(
+        actor: AuthenticatedUser,
+        projectId: UUID,
+        stageId: UUID,
+        idempotencyKey: String? = null,
+        ifMatch: String? = null
+    ): IdempotentExecutionResult<StageResponse> {
+        val endpoint = "POST /api/v1/projects/$projectId/stages/$stageId/start"
+        val payload = StartStageIdempotencyPayload(projectId = projectId, stageId = stageId)
 
-        val stage = stageRepository.findByIdAndProjectIdForUpdate(stageId, projectId)
-            ?: throw ResourceNotFoundException("Stage not found", ProjectErrorCodes.STAGE_NOT_FOUND)
+        return idempotencyService.execute(
+            userId = actor.userId,
+            endpoint = endpoint,
+            rawKey = idempotencyKey,
+            requestPayload = payload,
+            responseType = StageResponse::class.java,
+            successStatus = HttpStatus.OK.value(),
+            preCheck = { preCheckStageAction(actor, projectId, stageId) }
+        ) {
+            val project = projectAccessGuard.requireVisibleProjectForUpdate(actor, projectId)
+            projectAccessGuard.assertNotClosed(project)
 
-        val activeAssignment = requireStageExecutorOrManager(actor, project, stage)
+            val stage = stageRepository.findByIdAndProjectIdForUpdate(stageId, projectId)
+                ?: throw ResourceNotFoundException("Stage not found", ProjectErrorCodes.STAGE_NOT_FOUND)
 
-        if (stage.status == StageStatus.COMPLETED) {
-            throw ConflictException(
-                code = ProjectErrorCodes.STAGE_ALREADY_COMPLETED,
-                message = "Completed stage cannot be started"
+            val activeAssignment = requireStageExecutorOrManager(actor, project, stage)
+            HttpPreconditions.assertIfMatch(
+                ifMatch,
+                HttpPreconditions.stageEtag(stage.version),
+                HttpPreconditions.projectEtag(project.version)
             )
-        }
 
-        val now = clock.instant()
-        var changed = false
-        if (stage.status == StageStatus.PENDING) {
-            stage.status = StageStatus.IN_PROGRESS
-            stage.startedAt = stage.startedAt ?: now
-            stageRepository.save(stage)
-            changed = true
-        }
+            if (stage.status == StageStatus.COMPLETED) {
+                throw ConflictException(
+                    code = ProjectErrorCodes.STAGE_ALREADY_COMPLETED,
+                    message = "Completed stage cannot be started"
+                )
+            }
 
-        if (activeAssignment != null && activeAssignment.startedAt == null) {
-            activeAssignment.startedAt = now
-            stageAssignmentRepository.save(activeAssignment)
-            changed = true
-        }
+            val now = clock.instant()
+            var changed = false
+            if (stage.status == StageStatus.PENDING) {
+                stage.status = StageStatus.IN_PROGRESS
+                stage.startedAt = stage.startedAt ?: now
+                changed = true
+            }
 
-        // First stage start moves project PLANNED -> IN_PROGRESS; DELAYED stays DELAYED
-        if (project.status == ProjectStatus.PLANNED) {
-            transitionProjectStatus(project, ProjectStatus.IN_PROGRESS, actor.userId, "Stage started", now)
-        } else if (changed) {
-            project.updatedAt = now
-            projectRepository.save(project)
-        }
+            if (activeAssignment != null && activeAssignment.startedAt == null) {
+                activeAssignment.startedAt = now
+                stageAssignmentRepository.save(activeAssignment)
+                changed = true
+            }
 
-        val activeAssignments = stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)
-        val usersById = userDisplayLookup.findByIds(
-            activeAssignments.flatMap { listOfNotNull(it.userId, it.assignedById) }
-        )
-        return stage.toResponse(activeAssignments, usersById)
+            if (changed) {
+                stage.updatedAt = now
+                stageRepository.saveAndFlush(stage)
+            }
+
+            // First stage start moves project PLANNED -> IN_PROGRESS; DELAYED stays DELAYED
+            if (project.status == ProjectStatus.PLANNED) {
+                transitionProjectStatus(project, ProjectStatus.IN_PROGRESS, actor.userId, "Stage started", now)
+            } else if (changed) {
+                project.updatedAt = now
+                projectRepository.saveAndFlush(project)
+            }
+
+            val activeAssignments = stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)
+            val usersById = userDisplayLookup.findByIds(
+                activeAssignments.flatMap { listOfNotNull(it.userId, it.assignedById) }
+            )
+            stage.toResponse(activeAssignments, usersById)
+        }
     }
 
-    @Transactional
     fun completeStage(
         actor: AuthenticatedUser,
         projectId: UUID,
         stageId: UUID,
-        request: CompleteStageRequest?
-    ): StageResponse {
-        val project = projectAccessGuard.requireVisibleProjectForUpdate(actor, projectId)
-        projectAccessGuard.assertNotClosed(project)
-
-        val stage = stageRepository.findByIdAndProjectIdForUpdate(stageId, projectId)
-            ?: throw ResourceNotFoundException("Stage not found", ProjectErrorCodes.STAGE_NOT_FOUND)
-
-        requireStageExecutorOrManager(actor, project, stage)
-
-        when (stage.status) {
-            StageStatus.PENDING -> throw ConflictException(
-                code = ProjectErrorCodes.INVALID_STAGE_TRANSITION,
-                message = "Stage must be started before it can be completed"
-            )
-            StageStatus.COMPLETED -> throw ConflictException(
-                code = ProjectErrorCodes.STAGE_ALREADY_COMPLETED,
-                message = "Stage is already completed"
-            )
-            StageStatus.IN_PROGRESS -> Unit
-        }
-
+        request: CompleteStageRequest?,
+        idempotencyKey: String? = null,
+        ifMatch: String? = null
+    ): IdempotentExecutionResult<StageResponse> {
         val errors = mutableMapOf<String, String>()
         val summary = request?.completionSummary?.let {
             InputValidation.validateOptionalText("completionSummary", it, "Completion summary", errors)
@@ -115,34 +128,75 @@ class ProjectWorkflowService(
             throw ValidationException(errors)
         }
 
-        val now = clock.instant()
-        stage.status = StageStatus.COMPLETED
-        stage.completedAt = now
-        stage.completionSummary = summary
-        stageRepository.saveAndFlush(stage)
+        val endpoint = "POST /api/v1/projects/$projectId/stages/$stageId/complete"
+        val payload = ValidatedCompleteStagePayload(completionSummary = summary)
 
-        val allStagesCompleted = !stageRepository.existsByProjectIdAndStatusNot(project.id, StageStatus.COMPLETED)
-        if (allStagesCompleted && project.status != ProjectStatus.COMPLETED) {
-            transitionProjectStatus(project, ProjectStatus.COMPLETED, actor.userId, "All stages completed", now)
-        } else {
-            project.updatedAt = now
-            projectRepository.save(project)
+        return idempotencyService.execute(
+            userId = actor.userId,
+            endpoint = endpoint,
+            rawKey = idempotencyKey,
+            requestPayload = payload,
+            responseType = StageResponse::class.java,
+            successStatus = HttpStatus.OK.value(),
+            preCheck = { preCheckStageAction(actor, projectId, stageId) }
+        ) {
+            val project = projectAccessGuard.requireVisibleProjectForUpdate(actor, projectId)
+            projectAccessGuard.assertNotClosed(project)
+
+            val stage = stageRepository.findByIdAndProjectIdForUpdate(stageId, projectId)
+                ?: throw ResourceNotFoundException("Stage not found", ProjectErrorCodes.STAGE_NOT_FOUND)
+
+            requireStageExecutorOrManager(actor, project, stage)
+            HttpPreconditions.assertIfMatch(
+                ifMatch,
+                HttpPreconditions.stageEtag(stage.version),
+                HttpPreconditions.projectEtag(project.version)
+            )
+
+            when (stage.status) {
+                StageStatus.PENDING -> throw ConflictException(
+                    code = ProjectErrorCodes.INVALID_STAGE_TRANSITION,
+                    message = "Stage must be started before it can be completed"
+                )
+                StageStatus.COMPLETED -> throw ConflictException(
+                    code = ProjectErrorCodes.STAGE_ALREADY_COMPLETED,
+                    message = "Stage is already completed"
+                )
+                StageStatus.IN_PROGRESS -> Unit
+            }
+
+            val now = clock.instant()
+            stage.status = StageStatus.COMPLETED
+            stage.completedAt = now
+            stage.updatedAt = now
+            stage.completionSummary = summary
+            stageRepository.saveAndFlush(stage)
+
+            val allStagesCompleted = !stageRepository.existsByProjectIdAndStatusNot(project.id, StageStatus.COMPLETED)
+            if (allStagesCompleted && project.status != ProjectStatus.COMPLETED) {
+                transitionProjectStatus(project, ProjectStatus.COMPLETED, actor.userId, "All stages completed", now)
+            } else {
+                project.updatedAt = now
+                projectRepository.saveAndFlush(project)
+            }
+
+            val activeAssignments = stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)
+            val usersById = userDisplayLookup.findByIds(
+                activeAssignments.flatMap { listOfNotNull(it.userId, it.assignedById) }
+            )
+            stage.toResponse(activeAssignments, usersById)
         }
-
-        val activeAssignments = stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(stage.id)
-        val usersById = userDisplayLookup.findByIds(
-            activeAssignments.flatMap { listOfNotNull(it.userId, it.assignedById) }
-        )
-        return stage.toResponse(activeAssignments, usersById)
     }
 
     @Transactional
     fun changeProjectStatus(
         actor: AuthenticatedUser,
         projectId: UUID,
-        request: ChangeProjectStatusRequest
+        request: ChangeProjectStatusRequest,
+        ifMatch: String? = null
     ): ProjectDetailsResponse {
         val project = projectAccessGuard.requireEditableProjectForUpdate(actor, projectId)
+        HttpPreconditions.assertIfMatch(ifMatch, HttpPreconditions.projectEtag(project.version))
         val now = clock.instant()
 
         when (request.status) {
@@ -215,7 +269,8 @@ class ProjectWorkflowService(
                 val stageToReopen = resolveStageToReopen(project.id, request.stageId)
                 stageToReopen.status = StageStatus.IN_PROGRESS
                 stageToReopen.completedAt = null
-                stageRepository.save(stageToReopen)
+                stageToReopen.updatedAt = now
+                stageRepository.saveAndFlush(stageToReopen)
                 transitionProjectStatus(project, ProjectStatus.IN_PROGRESS, actor.userId, cleanReason, now)
             }
             else -> throw ConflictException(
@@ -298,6 +353,13 @@ class ProjectWorkflowService(
         return mainStage
     }
 
+    private fun preCheckStageAction(actor: AuthenticatedUser, projectId: UUID, stageId: UUID) {
+        val visibleProject = projectAccessGuard.requireVisibleProject(actor, projectId)
+        val visibleStage = stageRepository.findByIdAndProjectId(stageId, visibleProject.id)
+            ?: throw ResourceNotFoundException("Stage not found", ProjectErrorCodes.STAGE_NOT_FOUND)
+        requireStageExecutorOrManager(actor, visibleProject, visibleStage)
+    }
+
     private fun requireStageExecutorOrManager(
         actor: AuthenticatedUser,
         project: ProjectEntity,
@@ -320,7 +382,7 @@ class ProjectWorkflowService(
         val previousStatus = project.status
         project.status = targetStatus
         project.updatedAt = now
-        projectRepository.save(project)
+        projectRepository.saveAndFlush(project)
 
         projectStatusHistoryRepository.save(
             ProjectStatusHistoryEntity(
@@ -343,4 +405,13 @@ class ProjectWorkflowService(
         }
         return clean
     }
+
+    private data class StartStageIdempotencyPayload(
+        val projectId: UUID,
+        val stageId: UUID
+    )
+
+    private data class ValidatedCompleteStagePayload(
+        val completionSummary: String?
+    )
 }

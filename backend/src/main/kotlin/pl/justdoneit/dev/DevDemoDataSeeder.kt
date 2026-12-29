@@ -1007,7 +1007,7 @@ class DevDemoDataSeeder(
     ) {
         val attachmentId = UUID.randomUUID()
         val storageKey = "$companyId/$projectId/$attachmentId"
-        val storedSize = fileStorageService.store(
+        val stored = fileStorageService.store(
             storageKey = storageKey,
             inputStream = ByteArrayInputStream(bytes),
             maxBytes = AttachmentFileValidator.MAX_FILE_SIZE_BYTES
@@ -1021,8 +1021,9 @@ class DevDemoDataSeeder(
                 type = type,
                 fileName = fileName,
                 mimeType = mimeType,
-                fileSizeBytes = storedSize,
+                fileSizeBytes = stored.bytesWritten,
                 storageKey = storageKey,
+                contentSha256 = stored.sha256Hex,
                 uploadedById = uploadedById,
                 createdAt = createdAt
             )

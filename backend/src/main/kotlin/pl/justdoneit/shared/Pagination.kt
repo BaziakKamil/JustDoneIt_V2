@@ -4,21 +4,24 @@ import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
+import java.time.Instant
 
 data class PageResponse<T>(
     val content: List<T>,
     val page: Int,
     val size: Int,
     val totalElements: Long,
-    val totalPages: Int
+    val totalPages: Int,
+    val serverTime: Instant? = null
 )
 
-fun <T : Any> Page<T>.toPageResponse(): PageResponse<T> = PageResponse(
+fun <T : Any> Page<T>.toPageResponse(serverTime: Instant? = null): PageResponse<T> = PageResponse(
     content = content,
     page = number,
     size = size,
     totalElements = totalElements,
-    totalPages = totalPages
+    totalPages = totalPages,
+    serverTime = serverTime
 )
 
 object PageRequestFactory {

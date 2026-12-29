@@ -62,7 +62,7 @@ class ProjectCommentController(
     fun createComment(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @PathVariable projectId: UUID,
-        @Parameter(description = "Optional idempotency key (max 255 chars, 24h TTL)")
+        @Parameter(description = "Optional idempotency key (max 255 chars, 7d TTL)")
         @RequestHeader(name = "Idempotency-Key", required = false) idempotencyKey: String?,
         @Valid @RequestBody request: CreateProjectCommentRequest
     ): ResponseEntity<ProjectCommentResponse> {

@@ -49,3 +49,8 @@ class PayloadTooLargeException(
     code: String = ErrorCodes.FILE_TOO_LARGE,
     message: String = "File exceeds maximum allowed size"
 ) : ApiException(HttpStatus.CONTENT_TOO_LARGE, code, message)
+
+class PreconditionFailedException(
+    message: String = "Resource version does not match If-Match precondition",
+    code: String = ErrorCodes.PRECONDITION_FAILED
+) : ApiException(HttpStatus.PRECONDITION_FAILED, code, message)

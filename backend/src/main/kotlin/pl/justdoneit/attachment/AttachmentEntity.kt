@@ -49,6 +49,9 @@ class AttachmentEntity(
     @Column(name = "storage_key", nullable = false, unique = true, updatable = false, length = 512)
     val storageKey: String,
 
+    @Column(name = "content_sha256", updatable = false, length = 64)
+    val contentSha256: String? = null,
+
     @Column(name = "uploaded_by_id", nullable = false, updatable = false)
     val uploadedById: UUID,
 

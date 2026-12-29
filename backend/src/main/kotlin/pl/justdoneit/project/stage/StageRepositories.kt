@@ -11,6 +11,8 @@ interface StageRepository : JpaRepository<StageEntity, UUID> {
     @EntityGraph(attributePaths = ["toolsToBring"])
     fun findAllByProjectIdOrderBySortOrderAsc(projectId: UUID): List<StageEntity>
 
+    fun findByIdAndProjectId(id: UUID, projectId: UUID): StageEntity?
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM StageEntity s WHERE s.id = :id AND s.projectId = :projectId")
     fun findByIdAndProjectIdForUpdate(id: UUID, projectId: UUID): StageEntity?

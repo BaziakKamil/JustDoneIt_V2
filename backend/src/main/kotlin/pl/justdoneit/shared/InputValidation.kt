@@ -1,7 +1,21 @@
 package pl.justdoneit.shared
 
+import java.time.Instant
+
 object InputValidation {
     const val MAX_SEARCH_LENGTH = 100
+    private val MIN_SYNC_TIMESTAMP: Instant = Instant.parse("1970-01-01T00:00:00Z")
+    private val MAX_SYNC_TIMESTAMP: Instant = Instant.parse("9999-12-31T23:59:59Z")
+
+    fun validateUpdatedSince(updatedSince: Instant?): Instant? {
+        if (updatedSince == null) return null
+        if (updatedSince.isBefore(MIN_SYNC_TIMESTAMP) || updatedSince.isAfter(MAX_SYNC_TIMESTAMP)) {
+            throw ValidationException(
+                mapOf("updatedSince" to "updatedSince must be between 1970-01-01T00:00:00Z and 9999-12-31T23:59:59Z")
+            )
+        }
+        return updatedSince
+    }
 
     fun validateRequiredText(
         fieldName: String,

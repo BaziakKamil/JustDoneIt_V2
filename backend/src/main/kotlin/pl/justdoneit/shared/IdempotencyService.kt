@@ -6,7 +6,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
-import java.time.Duration
 import java.util.UUID
 
 data class IdempotentExecutionResult<T>(
@@ -19,8 +18,38 @@ class IdempotencyService(
     private val idempotencyRecordRepository: IdempotencyRecordRepository,
     private val objectMapper: ObjectMapper,
     private val transactionTemplate: TransactionTemplate,
-    private val clock: Clock
+    private val clock: Clock,
+    private val idempotencyProperties: IdempotencyProperties
 ) {
+    fun hasActiveRecord(userId: UUID, endpoint: String, rawKey: String): Boolean {
+        val normalizedKey = validateKey(rawKey)
+        val existing = idempotencyRecordRepository.findByUserIdAndEndpointAndIdempotencyKey(
+            userId = userId,
+            endpoint = endpoint,
+            idempotencyKey = normalizedKey
+        ) ?: return false
+        return existing.expiresAt.isAfter(clock.instant())
+    }
+
+    fun <T : Any> tryReplay(
+        userId: UUID,
+        endpoint: String,
+        rawKey: String,
+        requestPayload: Any,
+        responseType: Class<T>
+    ): IdempotentExecutionResult<T>? {
+        val normalizedKey = validateKey(rawKey)
+        val existing = idempotencyRecordRepository.findByUserIdAndEndpointAndIdempotencyKey(
+            userId = userId,
+            endpoint = endpoint,
+            idempotencyKey = normalizedKey
+        ) ?: return null
+        if (!existing.expiresAt.isAfter(clock.instant())) {
+            return null
+        }
+        val requestHash = sha256Hex(objectMapper.writeValueAsString(requestPayload))
+        return replayOrThrow(existing, requestHash, responseType)
+    }
     fun <T : Any> execute(
         userId: UUID,
         endpoint: String,
@@ -72,7 +101,7 @@ class IdempotencyService(
                             requestHash = requestHash,
                             responseStatus = successStatus,
                             responseBody = objectMapper.writeValueAsString(body),
-                            expiresAt = now.plus(RECORD_TTL),
+                            expiresAt = now.plus(idempotencyProperties.ttl),
                             createdAt = now
                         )
                     )
@@ -105,7 +134,7 @@ class IdempotencyService(
         return IdempotentExecutionResult(body, existing.responseStatus)
     }
 
-    private fun validateKey(rawKey: String): String {
+    fun validateKey(rawKey: String): String {
         val trimmed = rawKey.trim()
         if (trimmed.isEmpty()) {
             throw ValidationException(mapOf("Idempotency-Key" to "Idempotency-Key header must not be blank"))
@@ -123,6 +152,5 @@ class IdempotencyService(
 
     companion object {
         private const val MAX_KEY_LENGTH = 255
-        private val RECORD_TTL: Duration = Duration.ofHours(24)
     }
 }

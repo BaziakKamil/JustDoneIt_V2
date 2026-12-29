@@ -100,9 +100,11 @@ class MaterialRequestService(
                     itemName = validated.itemName,
                     quantityNote = validated.quantityNote,
                     status = MaterialRequestStatus.OPEN,
-                    createdAt = now
+                    createdAt = now,
+                    updatedAt = now
                 )
             )
+            projectAccessGuard.touchProject(project, now)
 
             if (project.supervisorId != actor.userId) {
                 val noteSuffix = validated.quantityNote?.let { " ($it)" } ?: ""
@@ -147,11 +149,13 @@ class MaterialRequestService(
 
         val now = clock.instant()
         materialRequest.status = request.status
+        materialRequest.updatedAt = now
         if (request.status == MaterialRequestStatus.RESOLVED) {
             materialRequest.resolvedAt = now
             materialRequest.resolvedById = actor.userId
         }
         materialRequestRepository.save(materialRequest)
+        projectAccessGuard.touchProject(project, now)
 
         if (materialRequest.requestedById != actor.userId) {
             notificationPublisher.publish(
@@ -201,6 +205,6 @@ class MaterialRequestService(
 
     companion object {
         private val DEFAULT_SORT: Sort = Sort.by(Sort.Order.desc("createdAt"))
-        private val ALLOWED_SORT_FIELDS: Set<String> = setOf("createdAt", "status", "itemName")
+        private val ALLOWED_SORT_FIELDS: Set<String> = setOf("createdAt", "updatedAt", "status", "itemName")
     }
 }

@@ -80,7 +80,7 @@ class StageAssignmentService(
         }
 
         project.updatedAt = clock.instant()
-        projectRepository.save(project)
+        projectRepository.saveAndFlush(project)
 
         val usersById = userDisplayLookup.findByIds(listOfNotNull(assignment.userId, assignment.assignedById))
         return assignment.toResponse(usersById)
@@ -138,7 +138,7 @@ class StageAssignmentService(
         if (newlyAssignedUserIds.isNotEmpty()) {
             val now = clock.instant()
             project.updatedAt = now
-            projectRepository.save(project)
+            projectRepository.saveAndFlush(project)
 
             newlyAssignedUserIds
                 .filter { it != actor.userId }
@@ -179,7 +179,7 @@ class StageAssignmentService(
         stageAssignmentRepository.save(activeAssignment)
 
         project.updatedAt = now
-        projectRepository.save(project)
+        projectRepository.saveAndFlush(project)
     }
 
     private fun requireMutableStageForUpdate(projectId: UUID, stageId: UUID, completedMessage: String): StageEntity {

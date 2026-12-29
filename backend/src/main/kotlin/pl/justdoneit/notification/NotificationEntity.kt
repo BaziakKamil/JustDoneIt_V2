@@ -48,5 +48,8 @@ class NotificationEntity(
     var readAt: Instant? = null,
 
     @Column(name = "created_at", nullable = false, updatable = false)
-    val createdAt: Instant = Instant.now()
+    val createdAt: Instant = Instant.now(),
+
+    @Column(name = "updated_at", nullable = false)
+    var updatedAt: Instant = readAt ?: createdAt
 ) : BaseUuidEntity(id)

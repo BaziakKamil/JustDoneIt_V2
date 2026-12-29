@@ -36,6 +36,7 @@ data class MaterialRequestResponse(
     val quantityNote: String?,
     val status: MaterialRequestStatus,
     val createdAt: Instant,
+    val updatedAt: Instant = createdAt,
     val resolvedAt: Instant?,
     val resolvedById: UUID?,
     val resolvedByFullName: String? = null
@@ -55,6 +56,7 @@ fun MaterialRequestEntity.toResponse(
     quantityNote = quantityNote,
     status = status,
     createdAt = createdAt,
+    updatedAt = updatedAt,
     resolvedAt = resolvedAt,
     resolvedById = resolvedById,
     resolvedByFullName = resolvedById?.let { usersById[it]?.fullName }

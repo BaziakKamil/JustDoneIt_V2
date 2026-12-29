@@ -80,14 +80,16 @@ class ProjectCommentService(
             projectAccessGuard.requireParticipantOrManager(actor, project)
             projectAccessGuard.assertNotClosed(project)
 
+            val now = clock.instant()
             val saved = projectCommentRepository.save(
                 ProjectCommentEntity(
                     projectId = project.id,
                     authorId = actor.userId,
                     content = validatedPayload.content,
-                    createdAt = clock.instant()
+                    createdAt = now
                 )
             )
+            projectAccessGuard.touchProject(project, now)
             val usersById = userDisplayLookup.findByIds(listOf(saved.authorId))
             saved.toResponse(usersById)
         }
