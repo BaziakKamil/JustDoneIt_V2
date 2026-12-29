@@ -24,7 +24,8 @@ import javax.crypto.spec.SecretKeySpec
 data class ParsedAccessToken(
     val userId: UUID,
     val role: UserRole,
-    val tokenVersion: Long
+    val tokenVersion: Long,
+    val companyId: UUID? = null
 )
 
 @Service
@@ -45,17 +46,19 @@ class JwtService(
 
     fun generateAccessToken(user: UserEntity): String {
         val now = clock.instant()
-        val claims = JwtClaimsSet.builder()
+        val claimsBuilder = JwtClaimsSet.builder()
             .issuer(jwtProperties.issuer)
             .subject(user.id.toString())
             .issuedAt(now)
             .expiresAt(now.plus(jwtProperties.accessTokenTtl))
             .claim(ROLE_CLAIM, user.role.name)
             .claim(TOKEN_VERSION_CLAIM, user.tokenVersion)
-            .build()
+        if (user.companyId != null) {
+            claimsBuilder.claim(COMPANY_ID_CLAIM, user.companyId.toString())
+        }
 
         val header = JwsHeader.with(MacAlgorithm.HS256).build()
-        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).tokenValue
+        return jwtEncoder.encode(JwtEncoderParameters.from(header, claimsBuilder.build())).tokenValue
     }
 
     fun parseAccessToken(token: String): ParsedAccessToken? = try {
@@ -66,10 +69,18 @@ class JwtService(
             val subject = jwt.subject ?: return null
             val roleClaim = jwt.getClaimAsString(ROLE_CLAIM) ?: return null
             val tokenVersion = (jwt.claims[TOKEN_VERSION_CLAIM] as? Number)?.toLong() ?: return null
+            val hasCompanyClaim = jwt.claims.containsKey(COMPANY_ID_CLAIM)
+            val companyId = if (hasCompanyClaim) {
+                val rawCompanyId = jwt.getClaimAsString(COMPANY_ID_CLAIM) ?: return null
+                UUID.fromString(rawCompanyId)
+            } else {
+                null
+            }
             ParsedAccessToken(
                 userId = UUID.fromString(subject),
                 role = UserRole.valueOf(roleClaim),
-                tokenVersion = tokenVersion
+                tokenVersion = tokenVersion,
+                companyId = companyId
             )
         }
     } catch (_: JwtException) {
@@ -84,6 +95,7 @@ class JwtService(
         private const val HMAC_ALGORITHM = "HmacSHA256"
         private const val ROLE_CLAIM = "role"
         private const val TOKEN_VERSION_CLAIM = "tv"
+        private const val COMPANY_ID_CLAIM = "cid"
         private val CLOCK_SKEW: Duration = Duration.ofSeconds(10)
     }
 }

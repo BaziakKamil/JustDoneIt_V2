@@ -51,3 +51,51 @@ class EmailNormalizer {
             Regex("^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
     }
 }
+
+@Component
+class CompanySlugNormalizer {
+    fun normalizeOrNull(rawSlug: String?): String? {
+        if (rawSlug == null || rawSlug.contains('\u0000')) {
+            return null
+        }
+        val normalized = rawSlug.trim().lowercase(Locale.ROOT)
+        return normalized.takeIf { SLUG_REGEX.matches(it) }
+    }
+
+    fun isReserved(slug: String): Boolean = slug in RESERVED_SLUGS
+
+    fun normalize(rawSlug: String): String =
+        normalizeOrNull(rawSlug)
+            ?: throw IllegalArgumentException(INVALID_MESSAGE)
+
+    companion object {
+        const val MIN_LENGTH = 3
+        const val MAX_LENGTH = 63
+        const val INVALID_MESSAGE =
+            "Company slug must be 3-63 characters, start and end with a lowercase letter or digit, and contain only lowercase letters, digits, or '-'"
+        const val RESERVED_MESSAGE = "This company slug is reserved and cannot be used"
+        private val SLUG_REGEX = Regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
+        private val RESERVED_SLUGS = setOf(
+            "admin",
+            "api",
+            "app",
+            "auth",
+            "billing",
+            "health",
+            "help",
+            "internal",
+            "login",
+            "logout",
+            "mail",
+            "platform",
+            "public",
+            "root",
+            "static",
+            "status",
+            "superadmin",
+            "support",
+            "system",
+            "www"
+        )
+    }
+}

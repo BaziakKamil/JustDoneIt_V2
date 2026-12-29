@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import pl.justdoneit.IntegrationTestBase
+import pl.justdoneit.company.CompanyEntity
 import pl.justdoneit.shared.UserRole
 import pl.justdoneit.user.UserEntity
 import pl.justdoneit.user.UserRepository
@@ -69,15 +70,17 @@ class AuthIntegrationTest : IntegrationTestBase() {
 
     private lateinit var activeUser: UserEntity
 
+    private lateinit var testCompany: CompanyEntity
+
     @BeforeEach
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
         resetDatabase()
+        testCompany = ensureTestCompany()
 
         activeUser = userRepository.save(
-            UserEntity(
-                username = USER_USERNAME,
+            UserEntity(companyId = testCompany.id, username = USER_USERNAME,
                 fullName = "Marek Nowak",
                 email = USER_EMAIL,
                 phone = USER_PHONE,
@@ -96,7 +99,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                LoginRequest(username = "  M.Nowak  ", password = INITIAL_PASSWORD)
+                LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = "  M.Nowak  ", password = INITIAL_PASSWORD)
             )
         }.andExpect {
             status { isOk() }
@@ -120,8 +123,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
     @Test
     fun `returns identical neutral 401 for wrong password, unknown username, invalid username, and inactive account`() {
         val inactiveUser = userRepository.save(
-            UserEntity(
-                username = "inactive.worker",
+            UserEntity(companyId = testCompany.id, username = "inactive.worker",
                 fullName = "Nieaktywny Pracownik",
                 phone = "+48509999888",
                 specialization = "elektryk",
@@ -133,10 +135,10 @@ class AuthIntegrationTest : IntegrationTestBase() {
         )
 
         val invalidAttempts = listOf(
-            LoginRequest(username = USER_USERNAME, password = "WrongPassword123!"),
-            LoginRequest(username = "unknown.user", password = INITIAL_PASSWORD),
-            LoginRequest(username = "bad username!", password = INITIAL_PASSWORD),
-            LoginRequest(username = inactiveUser.username, password = INITIAL_PASSWORD)
+            LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = USER_USERNAME, password = "WrongPassword123!"),
+            LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = "unknown.user", password = INITIAL_PASSWORD),
+            LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = "bad username!", password = INITIAL_PASSWORD),
+            LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = inactiveUser.username, password = INITIAL_PASSWORD)
         )
 
         val responses = invalidAttempts.map { request ->
@@ -483,7 +485,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
         // Old password no longer works
         mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = USER_USERNAME, password = INITIAL_PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = USER_USERNAME, password = INITIAL_PASSWORD))
         }.andExpect {
             status { isUnauthorized() }
             jsonPath("$.code") { value("INVALID_CREDENTIALS") }
@@ -557,8 +559,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
     fun `rejects login with password exceeding 72 UTF-8 bytes even if 72-byte prefix matches`() {
         val exact72BytePassword = "ą".repeat(36)
         userRepository.save(
-            UserEntity(
-                username = "z.lis",
+            UserEntity(companyId = testCompany.id, username = "z.lis",
                 fullName = "Zofia Lis",
                 phone = "+48501200399",
                 specialization = "malarz",
@@ -576,7 +577,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
         mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                LoginRequest(username = "z.lis", password = exact72BytePassword + "ą")
+                LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = "z.lis", password = exact72BytePassword + "ą")
             )
         }.andExpect {
             status { isUnauthorized() }
@@ -588,7 +589,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
     fun `validates blank auth DTO fields and password length boundaries`() {
         mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = " ", password = ""))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = " ", password = ""))
         }.andExpect {
             status { isBadRequest() }
             jsonPath("$.code") { value("VALIDATION_ERROR") }
@@ -706,7 +707,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
         mockMvc.post("/api/v1/auth/login") {
             header(WebRefreshCookieHelper.HEADER_REFRESH_TRANSPORT, WebRefreshCookieHelper.TRANSPORT_COOKIE)
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(USER_USERNAME, INITIAL_PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = USER_USERNAME, password = INITIAL_PASSWORD))
         }.andExpect {
             status { isForbidden() }
             jsonPath("$.code") { value("FORBIDDEN") }
@@ -726,7 +727,7 @@ class AuthIntegrationTest : IntegrationTestBase() {
     private fun login(username: String, password: String): AuthTokenResponse {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = password))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = username, password = password))
         }.andExpect {
             status { isOk() }
         }.andReturn()

@@ -4,9 +4,14 @@ import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import pl.justdoneit.company.CompanyEntity
+import pl.justdoneit.company.CompanyRepository
+import pl.justdoneit.shared.CompanySlugNormalizer
 import pl.justdoneit.shared.PasswordPolicy
+import pl.justdoneit.shared.UserRole
 import pl.justdoneit.shared.UserSessionInvalidator
 import pl.justdoneit.shared.UsernameNormalizer
+import pl.justdoneit.user.UserEntity
 import pl.justdoneit.user.UserRepository
 import pl.justdoneit.user.toProfileResponse
 import java.time.Clock
@@ -16,10 +21,12 @@ import java.util.UUID
 
 @Service
 class AuthService(
+    private val companyRepository: CompanyRepository,
     private val userRepository: UserRepository,
     private val refreshTokenRepository: RefreshTokenRepository,
     private val passwordEncoder: PasswordEncoder,
     private val usernameNormalizer: UsernameNormalizer,
+    private val companySlugNormalizer: CompanySlugNormalizer,
     private val jwtService: JwtService,
     private val refreshTokenGenerator: RefreshTokenGenerator,
     private val jwtProperties: JwtProperties,
@@ -32,53 +39,80 @@ class AuthService(
         checkNotNull(passwordEncoder.encode("justdoneit-timing-equalizer-placeholder"))
 
     fun login(request: LoginRequest, clientIp: String): AuthTokenResponse {
+        val rawCompanySlug = request.companySlug
+        val isPlatformLogin = rawCompanySlug.isNullOrBlank()
+        val normalizedSlug = if (isPlatformLogin) null else companySlugNormalizer.normalizeOrNull(rawCompanySlug)
+        val tenantKey = when {
+            isPlatformLogin -> LoginRateLimiter.PLATFORM_TENANT_KEY
+            normalizedSlug != null -> normalizedSlug
+            else -> LoginRateLimiter.INVALID_TENANT_KEY
+        }
+
         val normalizedUsername = usernameNormalizer.normalizeOrNull(request.username)
-        val isNormalizedUsername = normalizedUsername != null
+        val isNormalizedUsername = normalizedUsername != null && (isPlatformLogin || normalizedSlug != null)
         val rateLimitUsernameKey = normalizedUsername ?: request.username.trim().lowercase(Locale.ROOT)
-        loginRateLimiter.acquireLoginPermit(clientIp, rateLimitUsernameKey, isNormalizedUsername)
+        loginRateLimiter.acquireLoginPermit(clientIp, rateLimitUsernameKey, isNormalizedUsername, tenantKey)
 
         var permitSettled = false
         try {
-            val user = normalizedUsername?.let { userRepository.findByUsername(it) }
+            val resolved = resolveLoginCandidate(isPlatformLogin, normalizedSlug, normalizedUsername)
+            val user = resolved?.first
+            val company = resolved?.second
 
             if (user == null || PasswordPolicy.exceedsBcryptByteLimit(request.password)) {
                 passwordEncoder.matches("timing-equalizer", dummyPasswordHash)
-                loginRateLimiter.recordLoginFailure(clientIp, rateLimitUsernameKey, isNormalizedUsername)
+                loginRateLimiter.recordLoginFailure(clientIp, rateLimitUsernameKey, isNormalizedUsername, tenantKey)
                 permitSettled = true
                 throw InvalidCredentialsException()
             }
 
             if (!passwordEncoder.matches(request.password, user.passwordHash) || !user.isActive) {
-                loginRateLimiter.recordLoginFailure(clientIp, rateLimitUsernameKey, isNormalizedUsername)
+                loginRateLimiter.recordLoginFailure(clientIp, rateLimitUsernameKey, isNormalizedUsername, tenantKey)
                 permitSettled = true
                 throw InvalidCredentialsException()
             }
 
-            loginRateLimiter.recordLoginSuccess(clientIp, rateLimitUsernameKey, isNormalizedUsername)
-            permitSettled = true
-
             val now = clock.instant()
-            val (freshUser, rawRefreshToken) = checkNotNull(
-                transactionTemplate.execute {
-                    val lockedUser = userRepository.findByIdForUpdate(user.id)
-                        ?: throw InvalidCredentialsException()
-                    if (!lockedUser.isActive || lockedUser.tokenVersion != user.tokenVersion) {
-                        throw InvalidCredentialsException()
-                    }
-                    lockedUser to issueRefreshToken(lockedUser.id, familyId = UUID.randomUUID(), now = now)
+            val txResult = transactionTemplate.execute {
+                val lockedUser = userRepository.findByIdForUpdate(user.id)
+                    ?: return@execute null
+                if (!lockedUser.isActive || lockedUser.tokenVersion != user.tokenVersion) {
+                    return@execute null
                 }
-            )
+                val lockedCompany = lockedUser.companyId?.let { companyId ->
+                    companyRepository.findById(companyId).orElse(null)?.takeIf { it.isActive }
+                        ?: return@execute null
+                }
+                Triple(
+                    lockedUser,
+                    lockedCompany ?: company,
+                    issueRefreshToken(lockedUser.id, familyId = UUID.randomUUID(), now = now)
+                )
+            }
+            if (txResult == null) {
+                loginRateLimiter.recordLoginFailure(clientIp, rateLimitUsernameKey, isNormalizedUsername, tenantKey)
+                permitSettled = true
+                throw InvalidCredentialsException()
+            }
+            val (freshUser, freshCompany, rawRefreshToken) = txResult
+            loginRateLimiter.recordLoginSuccess(clientIp, rateLimitUsernameKey, isNormalizedUsername, tenantKey)
+            permitSettled = true
             val accessToken = jwtService.generateAccessToken(freshUser)
 
             return AuthTokenResponse(
                 accessToken = accessToken,
                 refreshToken = rawRefreshToken,
                 expiresInSeconds = jwtService.accessTokenExpiresInSeconds(),
-                user = freshUser.toProfileResponse()
+                user = freshUser.toProfileResponse(freshCompany)
             )
         } finally {
             if (!permitSettled) {
-                loginRateLimiter.releaseLoginOnUnexpectedError(clientIp, rateLimitUsernameKey, isNormalizedUsername)
+                loginRateLimiter.releaseLoginOnUnexpectedError(
+                    clientIp,
+                    rateLimitUsernameKey,
+                    isNormalizedUsername,
+                    tenantKey
+                )
             }
         }
     }
@@ -109,7 +143,7 @@ class AuthService(
             throw InvalidTokenException()
         }
 
-        if (user == null || !user.isActive) {
+        if (user == null || !user.isActive || !isCompanyActive(user.companyId)) {
             userSessionInvalidator.invalidateUserSessions(storedToken.userId, now)
             throw InvalidTokenException()
         }
@@ -141,7 +175,7 @@ class AuthService(
         var permitSettled = false
         try {
             val user = userRepository.findById(userId).orElseThrow { InvalidCredentialsException() }
-            if (!user.isActive) {
+            if (!user.isActive || !isCompanyActive(user.companyId)) {
                 throw InvalidCredentialsException()
             }
             if (PasswordPolicy.exceedsBcryptByteLimit(request.currentPassword) ||
@@ -166,7 +200,7 @@ class AuthService(
                 transactionTemplate.execute {
                     val managedUser = userRepository.findByIdForUpdate(userId)
                         ?: throw InvalidCredentialsException()
-                    if (!managedUser.isActive) {
+                    if (!managedUser.isActive || !isCompanyActive(managedUser.companyId)) {
                         throw InvalidCredentialsException()
                     }
                     managedUser.passwordHash = encodedNewPassword
@@ -191,6 +225,28 @@ class AuthService(
             }
         }
     }
+
+    private fun resolveLoginCandidate(
+        isPlatformLogin: Boolean,
+        normalizedSlug: String?,
+        normalizedUsername: String?
+    ): Pair<UserEntity, CompanyEntity?>? {
+        if (normalizedUsername == null) return null
+        return if (isPlatformLogin) {
+            val platformUser = userRepository.findByCompanyIdIsNullAndUsername(normalizedUsername)
+                ?.takeIf { it.role == UserRole.SUPER_ADMIN }
+                ?: return null
+            platformUser to null
+        } else {
+            val slug = normalizedSlug ?: return null
+            val company = companyRepository.findBySlug(slug)?.takeIf { it.isActive } ?: return null
+            val companyUser = userRepository.findByCompanyIdAndUsername(company.id, normalizedUsername) ?: return null
+            companyUser to company
+        }
+    }
+
+    private fun isCompanyActive(companyId: UUID?): Boolean =
+        companyId == null || companyRepository.findById(companyId).orElse(null)?.isActive == true
 
     private fun issueRefreshToken(userId: UUID, familyId: UUID, now: Instant): String {
         val rawToken = refreshTokenGenerator.generateRawToken()

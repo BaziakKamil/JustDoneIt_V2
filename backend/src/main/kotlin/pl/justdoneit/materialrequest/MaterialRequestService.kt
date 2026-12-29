@@ -107,6 +107,7 @@ class MaterialRequestService(
             if (project.supervisorId != actor.userId) {
                 val noteSuffix = validated.quantityNote?.let { " ($it)" } ?: ""
                 notificationPublisher.publish(
+                    companyId = project.companyId,
                     recipientUserId = project.supervisorId,
                     type = NotificationType.MATERIAL_REQUEST_CREATED,
                     title = "Material needed: ${validated.itemName}",
@@ -154,6 +155,7 @@ class MaterialRequestService(
 
         if (materialRequest.requestedById != actor.userId) {
             notificationPublisher.publish(
+                companyId = project.companyId,
                 recipientUserId = materialRequest.requestedById,
                 type = NotificationType.MATERIAL_REQUEST_STATUS_CHANGED,
                 title = "Material request updated: ${materialRequest.itemName}",

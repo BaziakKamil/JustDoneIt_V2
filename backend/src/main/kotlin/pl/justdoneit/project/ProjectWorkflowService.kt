@@ -259,6 +259,7 @@ class ProjectWorkflowService(
             .filter { it != actor.userId }
             .forEach { recipientId ->
                 notificationPublisher.publish(
+                    companyId = project.companyId,
                     recipientUserId = recipientId,
                     type = NotificationType.PROJECT_CLOSED,
                     title = "Project closed: ${project.title}",

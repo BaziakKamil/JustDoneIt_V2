@@ -15,6 +15,15 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.TransactionCallback
 import org.springframework.transaction.support.TransactionTemplate
+import pl.justdoneit.platform.CompanyStatsResponse
+import pl.justdoneit.platform.CreateCompanyAdminRequest
+import pl.justdoneit.platform.CreateCompanyRequest
+import pl.justdoneit.platform.CreateCompanyResponse
+import pl.justdoneit.platform.UpdateCompanyRequest
+import pl.justdoneit.platform.toResponse
+import pl.justdoneit.company.CompanyEntity
+import pl.justdoneit.company.CompanyRepository
+import pl.justdoneit.shared.CompanySlugNormalizer
 import pl.justdoneit.shared.CryptoHashing
 import pl.justdoneit.shared.EmailNormalizer
 import pl.justdoneit.shared.PhoneNumberNormalizer
@@ -23,6 +32,7 @@ import pl.justdoneit.shared.UserRole
 import pl.justdoneit.shared.UserSessionInvalidator
 import pl.justdoneit.shared.UsernameNormalizer
 import pl.justdoneit.user.BootstrapAdminProperties
+import pl.justdoneit.user.BootstrapSuperAdminProperties
 import pl.justdoneit.user.CreateUserRequest
 import pl.justdoneit.user.CreateUserResponse
 import pl.justdoneit.user.ResetPasswordResponse
@@ -49,6 +59,7 @@ class PasswordResetServiceUnitTest {
             override fun withZone(zone: java.time.ZoneId?) = this
             override fun instant(): Instant = currentNow
         }
+        val companyRepository = mock(CompanyRepository::class.java)
         val userRepository = mock(UserRepository::class.java)
         val tokenRepository = mock(PasswordResetTokenRepository::class.java)
         val sessionInvalidator = mock(UserSessionInvalidator::class.java)
@@ -62,7 +73,9 @@ class PasswordResetServiceUnitTest {
         val dispatchedTasks = mutableListOf<Runnable>()
         var failDelivery = false
 
+        val company = CompanyEntity(slug = "justdoneit", name = "JustDoneIt", isActive = true)
         val user = UserEntity(
+            companyId = company.id,
             username = "t.nowak",
             fullName = "Tomasz Nowak",
             email = "t.nowak@justdoneit.pl",
@@ -75,7 +88,9 @@ class PasswordResetServiceUnitTest {
             createdAt = now
         )
 
-        `when`(userRepository.findIdByEmail("t.nowak@justdoneit.pl")).thenReturn(user.id)
+        `when`(companyRepository.findBySlug("justdoneit")).thenReturn(company)
+        `when`(companyRepository.findById(company.id)).thenReturn(java.util.Optional.of(company))
+        `when`(userRepository.findIdByCompanyIdAndEmail(company.id, "t.nowak@justdoneit.pl")).thenReturn(user.id)
         `when`(userRepository.findByIdForUpdate(user.id)).thenReturn(user)
         `when`(userRepository.save(user)).thenReturn(user)
         `when`(tokenRepository.save(any(PasswordResetTokenEntity::class.java))).thenAnswer { invocation ->
@@ -113,6 +128,7 @@ class PasswordResetServiceUnitTest {
         val capturingExecutor = Executor { runnable -> dispatchedTasks.add(runnable) }
 
         val service = PasswordResetService(
+            companyRepository = companyRepository,
             userRepository = userRepository,
             passwordResetTokenRepository = tokenRepository,
             passwordResetCodeGenerator = codeGenerator,
@@ -121,6 +137,7 @@ class PasswordResetServiceUnitTest {
                 cooldown = Duration.ofSeconds(60),
                 maxRequestsPerDay = 2
             ),
+            companySlugNormalizer = CompanySlugNormalizer(),
             emailNormalizer = EmailNormalizer(),
             phoneNumberNormalizer = PhoneNumberNormalizer(),
             passwordEncoder = passwordEncoder,
@@ -132,7 +149,10 @@ class PasswordResetServiceUnitTest {
         )
 
         // 1. Happy path: delivery is queued on async executor AFTER DB commit
-        val response = service.requestPasswordReset(ForgotPasswordRequest("T.Nowak@JustDoneIt.pl"), "10.0.0.1")
+        val response = service.requestPasswordReset(
+            ForgotPasswordRequest(companySlug = "justdoneit", identifier = "T.Nowak@JustDoneIt.pl"),
+            "10.0.0.1"
+        )
         assertEquals(PasswordResetService.NEUTRAL_RESPONSE, response)
         assertEquals(0, delivered.size)
         assertEquals(1, dispatchedTasks.size)
@@ -147,7 +167,10 @@ class PasswordResetServiceUnitTest {
 
         // 2. Request within 60s cooldown is silently suppressed (202 neutral, no new token/delivery)
         currentNow = now.plusSeconds(30)
-        val cooldownResp = service.requestPasswordReset(ForgotPasswordRequest("t.nowak@justdoneit.pl"), "10.0.0.2")
+        val cooldownResp = service.requestPasswordReset(
+            ForgotPasswordRequest(companySlug = "justdoneit", identifier = "t.nowak@justdoneit.pl"),
+            "10.0.0.2"
+        )
         assertEquals(PasswordResetService.NEUTRAL_RESPONSE, cooldownResp)
         assertTrue(dispatchedTasks.isEmpty())
         assertEquals(1, storedTokens.size)
@@ -155,6 +178,7 @@ class PasswordResetServiceUnitTest {
         // 3. Confirm reset using delivered code
         service.confirmPasswordReset(
             ConfirmPasswordResetRequest(
+                companySlug = "justdoneit",
                 identifier = "t.nowak@justdoneit.pl",
                 code = delivery.formattedCode,
                 newPassword = "BrandNewPassword123!"
@@ -170,7 +194,10 @@ class PasswordResetServiceUnitTest {
         // 4. After cooldown, 2nd request succeeds even if delivery provider fails (no 500 oracle)
         currentNow = now.plusSeconds(120)
         failDelivery = true
-        val secondResp = service.requestPasswordReset(ForgotPasswordRequest("t.nowak@justdoneit.pl"), "10.0.0.3")
+        val secondResp = service.requestPasswordReset(
+            ForgotPasswordRequest(companySlug = "justdoneit", identifier = "t.nowak@justdoneit.pl"),
+            "10.0.0.3"
+        )
         assertEquals(PasswordResetService.NEUTRAL_RESPONSE, secondResp)
         assertEquals(1, dispatchedTasks.size)
         dispatchedTasks.removeFirst().run()
@@ -178,7 +205,10 @@ class PasswordResetServiceUnitTest {
 
         // 5. After cooldown again, 3rd request within 24h hits daily cap (maxRequestsPerDay=2) -> silent suppress
         currentNow = now.plusSeconds(240)
-        val dailyCapResp = service.requestPasswordReset(ForgotPasswordRequest("t.nowak@justdoneit.pl"), "10.0.0.4")
+        val dailyCapResp = service.requestPasswordReset(
+            ForgotPasswordRequest(companySlug = "justdoneit", identifier = "t.nowak@justdoneit.pl"),
+            "10.0.0.4"
+        )
         assertEquals(PasswordResetService.NEUTRAL_RESPONSE, dailyCapResp)
         assertTrue(dispatchedTasks.isEmpty())
         assertEquals(2, storedTokens.size)
@@ -249,9 +279,14 @@ class PasswordResetServiceUnitTest {
 
     @Test
     fun `masks secrets and PII in auth and user DTO toString`() {
-        val loginStr = LoginRequest("t.nowak", "SecretPass123!").toString()
-        val forgotStr = ForgotPasswordRequest("t.nowak@justdoneit.pl").toString()
-        val confirmStr = ConfirmPasswordResetRequest("t.nowak@justdoneit.pl", "A7K9-M2P4", "NewSecret123!").toString()
+        val loginStr = LoginRequest(companySlug = "justdoneit", username = "t.nowak", password = "SecretPass123!").toString()
+        val forgotStr = ForgotPasswordRequest(companySlug = "justdoneit", identifier = "t.nowak@justdoneit.pl").toString()
+        val confirmStr = ConfirmPasswordResetRequest(
+            companySlug = "justdoneit",
+            identifier = "t.nowak@justdoneit.pl",
+            code = "A7K9-M2P4",
+            newPassword = "NewSecret123!"
+        ).toString()
         val changeStr = ChangePasswordRequest("OldSecret123!", "NewSecret123!").toString()
         val profile = UserProfileResponse(
             id = UUID.randomUUID(),
@@ -288,8 +323,11 @@ class PasswordResetServiceUnitTest {
         ).toString()
 
         assertFalse(loginStr.contains("SecretPass123!"))
+        assertFalse(loginStr.contains("justdoneit"))
         assertFalse(loginStr.contains("t.nowak"))
+        assertFalse(forgotStr.contains("justdoneit"))
         assertFalse(forgotStr.contains("t.nowak@justdoneit.pl"))
+        assertFalse(confirmStr.contains("justdoneit"))
         assertFalse(confirmStr.contains("t.nowak@justdoneit.pl"))
         assertFalse(confirmStr.contains("A7K9-M2P4"))
         assertFalse(confirmStr.contains("NewSecret123!"))
@@ -312,6 +350,41 @@ class PasswordResetServiceUnitTest {
         assertFalse(bootstrapStr.contains("SuperSecretBootstrap1!"))
         assertFalse(bootstrapStr.contains("Jan Szef"))
         assertTrue(bootstrapStr.contains("requirePasswordChange=true"))
+
+        val superBootstrapStr = BootstrapSuperAdminProperties(
+            username = "platform.root",
+            password = "SuperPlatformPassword1!",
+            fullName = "Root Owner"
+        ).toString()
+        val companyAdminReq = CreateCompanyAdminRequest(
+            username = "c.admin",
+            fullName = "Company Owner",
+            email = "owner@acme.pl",
+            phone = "+48500111222",
+            password = "CompanyAdminPassword1!"
+        )
+        val createCompanyReq = CreateCompanyRequest(
+            slug = "acme-build",
+            name = "Acme Secret Name",
+            maxUsers = 10,
+            admin = companyAdminReq
+        )
+        val createCompanyResp = CreateCompanyResponse(
+            company = CompanyEntity(slug = "acme-build", name = "Acme Secret Name").toResponse(CompanyStatsResponse(1, 1, 0, 0)),
+            admin = profile,
+            temporaryPassword = "OneTimeTempPassword1!"
+        )
+        val updateCompanyReq = UpdateCompanyRequest(name = "Renamed Corp", isActive = false)
+
+        assertFalse(superBootstrapStr.contains("platform.root"))
+        assertFalse(superBootstrapStr.contains("SuperPlatformPassword1!"))
+        assertFalse(companyAdminReq.toString().contains("c.admin"))
+        assertFalse(companyAdminReq.toString().contains("CompanyAdminPassword1!"))
+        assertFalse(companyAdminReq.toString().contains("owner@acme.pl"))
+        assertFalse(createCompanyReq.toString().contains("acme-build"))
+        assertFalse(createCompanyReq.toString().contains("Acme Secret Name"))
+        assertFalse(createCompanyResp.toString().contains("OneTimeTempPassword1!"))
+        assertFalse(updateCompanyReq.toString().contains("Renamed Corp"))
     }
 
     private fun <T> anyNonNull(fallback: T): T {

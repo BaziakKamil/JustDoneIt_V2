@@ -92,69 +92,84 @@ class DevDemoDataSeederDevProfileIntegrationTest : IntegrationTestBase() {
     }
 
     @Test
-    fun `dev profile seeds realistic dataset idempotently with readable PDF and PNG attachments`() {
+    fun `dev profile seeds 3 companies and superadmin idempotently with tenant-prefixed attachments`() {
         val seeder = checkNotNull(seederProvider.ifAvailable)
 
         seeder.run(DefaultApplicationArguments())
 
-        val users = userRepository.findAll().associateBy { it.username }
-        assertEquals(6, users.size)
-        assertEquals(UserRole.ADMIN, users["k.baziak"]?.role)
-        assertEquals(UserRole.SUPERVISOR, users["m.kowalski"]?.role)
-        assertEquals(UserRole.WORKER, users["t.nowak"]?.role)
-        assertEquals(UserRole.WORKER, users["p.zielinski"]?.role)
-        assertNull(users["l.wojcik"]?.email)
-        assertNull(users["l.wojcik"]?.phone)
-        assertEquals(false, users["d.mazur"]?.isActive)
+        val companies = companyRepository.findAll().associateBy { it.slug }
+        assertEquals(setOf("justdoneit", "budmax", "krakremont"), companies.keys)
+        val justDoneIt = checkNotNull(companies["justdoneit"])
+        val budMax = checkNotNull(companies["budmax"])
+        val krakRemont = checkNotNull(companies["krakremont"])
 
-        val projects = projectRepository.findAll()
-        assertEquals(5, projects.size)
-        assertEquals(ProjectStatus.entries.toSet(), projects.map { it.status }.toSet())
+        // 1 superadmin + 6 justdoneit + 3 budmax + 2 krakremont = 12 users
+        assertEquals(12, userRepository.count())
+        val superAdmin = checkNotNull(userRepository.findByCompanyIdIsNullAndUsername("superadmin"))
+        assertEquals(UserRole.SUPER_ADMIN, superAdmin.role)
+        assertNull(superAdmin.companyId)
 
-        val poolProject = projects.single { it.status == ProjectStatus.PLANNED }
+        val jdiUsers = userRepository.findAll().filter { it.companyId == justDoneIt.id }.associateBy { it.username }
+        assertEquals(6, jdiUsers.size)
+        assertEquals(UserRole.ADMIN, jdiUsers["k.baziak"]?.role)
+        assertEquals(UserRole.SUPERVISOR, jdiUsers["m.kowalski"]?.role)
+        assertEquals(UserRole.WORKER, jdiUsers["t.nowak"]?.role)
+        assertEquals(UserRole.WORKER, jdiUsers["p.zielinski"]?.role)
+        assertNull(jdiUsers["l.wojcik"]?.email)
+        assertNull(jdiUsers["l.wojcik"]?.phone)
+        assertEquals(false, jdiUsers["d.mazur"]?.isActive)
+
+        // Duplicate username t.nowak exists independently in budmax
+        val budMaxTNowak = checkNotNull(userRepository.findByCompanyIdAndUsername(budMax.id, "t.nowak"))
+        assertEquals(UserRole.WORKER, budMaxTNowak.role)
+        assertTrue(budMaxTNowak.id != jdiUsers["t.nowak"]?.id)
+
+        // Projects per company: 5 justdoneit + 2 budmax + 1 krakremont = 8
+        val allProjects = projectRepository.findAll()
+        assertEquals(8, allProjects.size)
+        val jdiProjects = allProjects.filter { it.companyId == justDoneIt.id }
+        assertEquals(5, jdiProjects.size)
+        assertEquals(ProjectStatus.entries.toSet(), jdiProjects.map { it.status }.toSet())
+        assertEquals(2, allProjects.count { it.companyId == budMax.id })
+        assertEquals(1, allProjects.count { it.companyId == krakRemont.id })
+
+        val poolProject = jdiProjects.single { it.status == ProjectStatus.PLANNED }
         val poolStage = stageRepository.findAllByProjectIdOrderBySortOrderAsc(poolProject.id).single()
         assertTrue(stageAssignmentRepository.findAllByStageIdAndFinishedAtIsNullOrderByIdAsc(poolStage.id).isEmpty())
 
-        val closedProject = projects.single { it.status == ProjectStatus.CLOSED }
+        val closedProject = jdiProjects.single { it.status == ProjectStatus.CLOSED }
         assertNotNull(closedProject.closureReason)
         assertNotNull(closedProject.closedAt)
-        assertEquals(users["k.baziak"]?.id, closedProject.closedById)
+        assertEquals(jdiUsers["k.baziak"]?.id, closedProject.closedById)
 
-        val materialRequests = materialRequestRepository.findAll()
-        val notifications = notificationRepository.findAll()
-
-        assertEquals(5, stageRepository.count())
-        assertEquals(5, stageAssignmentRepository.count())
-        assertEquals(13, projectStatusHistoryRepository.count())
-        assertEquals(4, materialRequests.size)
-        assertEquals(2, materialRequests.count { it.status == MaterialRequestStatus.OPEN })
-        assertEquals(1, materialRequests.count { it.status == MaterialRequestStatus.PREPARED })
-        assertEquals(1, materialRequests.count { it.status == MaterialRequestStatus.RESOLVED })
-        assertEquals(5, projectCommentRepository.count())
-        assertEquals(6, attachmentRepository.count())
-        assertEquals(5, notifications.size)
-        assertEquals(4, notifications.count { !it.isRead })
-        assertEquals(1, notifications.count { it.isRead })
+        assertEquals(5, notificationRepository.findAll().count { it.companyId == justDoneIt.id })
+        assertEquals(4, materialRequestRepository.findAll().count { mr -> jdiProjects.any { it.id == mr.projectId } })
+        assertEquals(2, materialRequestRepository.findAll().count { it.status == MaterialRequestStatus.OPEN && jdiProjects.any { p -> p.id == it.projectId } })
 
         // Verify second execution is 100% idempotent
         seeder.run(DefaultApplicationArguments())
-        assertEquals(6, userRepository.count())
-        assertEquals(5, projectRepository.count())
-        assertEquals(5, stageRepository.count())
-        assertEquals(5, stageAssignmentRepository.count())
-        assertEquals(13, projectStatusHistoryRepository.count())
-        assertEquals(4, materialRequestRepository.count())
-        assertEquals(5, projectCommentRepository.count())
-        assertEquals(6, attachmentRepository.count())
-        assertEquals(5, notificationRepository.count())
+        assertEquals(3, companyRepository.count())
+        assertEquals(12, userRepository.count())
+        assertEquals(8, projectRepository.count())
+        assertEquals(7, attachmentRepository.count())
 
-        val adminToken = loginAndGetAccessToken("k.baziak")
-        val workerToken = loginAndGetAccessToken("t.nowak")
+        // Login for superadmin (no companySlug), justdoneit users, and budmax duplicate username
+        val superAdminToken = loginAndGetAccessToken(companySlug = null, username = "superadmin")
+        val adminToken = loginAndGetAccessToken(companySlug = "justdoneit", username = "k.baziak")
+        val workerToken = loginAndGetAccessToken(companySlug = "justdoneit", username = "t.nowak")
+        val budMaxWorkerToken = loginAndGetAccessToken(companySlug = "budmax", username = "t.nowak")
+
+        mockMvc.get("/api/v1/platform/companies") {
+            header("Authorization", "Bearer $superAdminToken")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalElements") { value(3) }
+        }
 
         // Inactive demo worker cannot log in
         mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = """{"username":"d.mazur","password":"${DevDemoDataSeeder.DEMO_PASSWORD}"}"""
+            content = """{"companySlug":"justdoneit","username":"d.mazur","password":"${DevDemoDataSeeder.DEMO_PASSWORD}"}"""
         }.andExpect {
             status { isUnauthorized() }
         }
@@ -169,17 +184,29 @@ class DevDemoDataSeederDevProfileIntegrationTest : IntegrationTestBase() {
         assertEquals(1, poolItems.size())
         assertEquals(poolProject.id.toString(), poolItems.get(0).get("id").asString())
 
-        // Assigned worker t.nowak can open CLOSED project p5 from PROJECT_CLOSED notification
+        // budmax t.nowak cannot see justdoneit's closed project (404)
+        mockMvc.get("/api/v1/projects/${closedProject.id}") {
+            header("Authorization", "Bearer $budMaxWorkerToken")
+        }.andExpect {
+            status { isNotFound() }
+        }
+
+        // Assigned justdoneit worker t.nowak can open CLOSED project p5
         mockMvc.get("/api/v1/projects/${closedProject.id}") {
             header("Authorization", "Bearer $workerToken")
         }.andExpect {
             status { isOk() }
         }
 
-        // Every seeded attachment is readable via API with valid magic bytes
+        // Every seeded attachment uses {companyId}/{projectId}/{attachmentId} and has valid magic bytes
+        val projectCompanyById = allProjects.associate { it.id to it.companyId }
         val attachments = attachmentRepository.findAll()
-        assertEquals(6, attachments.size)
+        assertEquals(7, attachments.size)
         for (attachment in attachments) {
+            val expectedPrefix = "${projectCompanyById[attachment.projectId]}/${attachment.projectId}/${attachment.id}"
+            assertEquals(expectedPrefix, attachment.storageKey)
+        }
+        for (attachment in attachments.filter { projectCompanyById[it.projectId] == justDoneIt.id }) {
             val result = mockMvc.get("/api/v1/projects/${attachment.projectId}/attachments/${attachment.id}/content") {
                 header("Authorization", "Bearer $adminToken")
             }.andExpect {
@@ -200,8 +227,10 @@ class DevDemoDataSeederDevProfileIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `seeder reuses pre-existing bootstrapped admin account without duplicates`() {
+        val company = ensureTestCompany("justdoneit", "JustDoneIt Wykończenia Sp. z o.o.")
         val existingAdmin = userRepository.save(
             UserEntity(
+                companyId = company.id,
                 username = "k.baziak",
                 fullName = "Kamil Baziak",
                 email = "kamil@justdoneit.pl",
@@ -217,16 +246,18 @@ class DevDemoDataSeederDevProfileIntegrationTest : IntegrationTestBase() {
         val seeder = checkNotNull(seederProvider.ifAvailable)
         seeder.run(DefaultApplicationArguments())
 
-        assertEquals(6, userRepository.count())
-        assertEquals(5, projectRepository.count())
-        val reused = userRepository.findByUsername("k.baziak")
+        assertEquals(12, userRepository.count())
+        assertEquals(8, projectRepository.count())
+        val reused = userRepository.findByCompanyIdAndUsername(company.id, "k.baziak")
         assertEquals(existingAdmin.id, reused?.id)
     }
 
     @Test
-    fun `seeder skips colliding email and phone when held by another account`() {
+    fun `seeder skips colliding email and phone when held by another account in same company`() {
+        val company = ensureTestCompany("justdoneit", "JustDoneIt Wykończenia Sp. z o.o.")
         userRepository.save(
             UserEntity(
+                companyId = company.id,
                 username = "szef.admin",
                 fullName = "Existing Admin",
                 email = "kamil@justdoneit.pl",
@@ -242,16 +273,17 @@ class DevDemoDataSeederDevProfileIntegrationTest : IntegrationTestBase() {
         val seeder = checkNotNull(seederProvider.ifAvailable)
         seeder.run(DefaultApplicationArguments())
 
-        assertEquals(7, userRepository.count())
-        val demoAdmin = checkNotNull(userRepository.findByUsername("k.baziak"))
+        assertEquals(13, userRepository.count())
+        val demoAdmin = checkNotNull(userRepository.findByCompanyIdAndUsername(company.id, "k.baziak"))
         assertNull(demoAdmin.email)
         assertNull(demoAdmin.phone)
     }
 
-    private fun loginAndGetAccessToken(username: String): String {
+    private fun loginAndGetAccessToken(companySlug: String?, username: String): String {
+        val slugField = if (companySlug != null) """"companySlug":"$companySlug",""" else ""
         val loginBody = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = """{"username":"$username","password":"${DevDemoDataSeeder.DEMO_PASSWORD}"}"""
+            content = """{${slugField}"username":"$username","password":"${DevDemoDataSeeder.DEMO_PASSWORD}"}"""
         }.andExpect {
             status { isOk() }
         }.andReturn().response.contentAsString

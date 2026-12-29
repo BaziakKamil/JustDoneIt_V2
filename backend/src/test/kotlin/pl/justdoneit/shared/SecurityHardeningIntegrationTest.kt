@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import pl.justdoneit.IntegrationTestBase
+import pl.justdoneit.company.CompanyEntity
 import pl.justdoneit.attachment.AttachmentTempCleanupJob
 import pl.justdoneit.attachment.StorageProperties
 import pl.justdoneit.auth.AuthTokenResponse
@@ -74,24 +75,27 @@ class SecurityHardeningIntegrationTest : IntegrationTestBase() {
     private lateinit var supervisorA: UserEntity
     private lateinit var supervisorB: UserEntity
 
+    private lateinit var testCompany: CompanyEntity
+
     @BeforeEach
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
         resetDatabase()
+        testCompany = ensureTestCompany()
         Path.of(storageProperties.rootPath).toFile().listFiles()?.forEach { it.deleteRecursively() }
 
         val encoded = checkNotNull(passwordEncoder.encode(PASSWORD))
         val now = clock.instant()
 
         admin = userRepository.save(
-            UserEntity(username = "admin_sh", fullName = "Szef", phone = "+48500700001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "admin_sh", fullName = "Szef", phone = "+48500700001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
         )
         supervisorA = userRepository.save(
-            UserEntity(username = "sup_a_sh", fullName = "Brygadzista A", phone = "+48500700002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "sup_a_sh", fullName = "Brygadzista A", phone = "+48500700002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         supervisorB = userRepository.save(
-            UserEntity(username = "sup_b_sh", fullName = "Brygadzista B", phone = "+48500700003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "sup_b_sh", fullName = "Brygadzista B", phone = "+48500700003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
     }
 
@@ -242,7 +246,7 @@ class SecurityHardeningIntegrationTest : IntegrationTestBase() {
     private fun login(username: String): AuthTokenResponse {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = username, password = PASSWORD))
         }.andExpect { status { isOk() } }.andReturn()
         return objectMapper.readValue(result.response.contentAsString, AuthTokenResponse::class.java)
     }

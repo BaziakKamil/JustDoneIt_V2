@@ -11,6 +11,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import pl.justdoneit.attachment.AttachmentRepository
 import pl.justdoneit.attachment.FileStorageService
 import pl.justdoneit.comment.ProjectCommentRepository
+import pl.justdoneit.company.CompanyRepository
 import pl.justdoneit.materialrequest.MaterialRequestRepository
 import pl.justdoneit.notification.NotificationRepository
 import pl.justdoneit.project.ProjectRepository
@@ -36,11 +37,13 @@ class DevDemoDataSeederGuardTest {
 
         for (profiles in variants) {
             val env = MockEnvironment().apply { setActiveProfiles(*profiles) }
+            val companyRepo = mock(CompanyRepository::class.java)
             val userRepo = mock(UserRepository::class.java)
             val projectRepo = mock(ProjectRepository::class.java)
             val storage = mock(FileStorageService::class.java)
             val seeder = DevDemoDataSeeder(
                 environment = env,
+                companyRepository = companyRepo,
                 userRepository = userRepo,
                 projectRepository = projectRepo,
                 projectStatusHistoryRepository = mock(ProjectStatusHistoryRepository::class.java),
@@ -62,7 +65,7 @@ class DevDemoDataSeederGuardTest {
             assertThrows(IllegalStateException::class.java) {
                 seeder.run(DefaultApplicationArguments())
             }
-            verifyNoInteractions(userRepo, projectRepo, storage)
+            verifyNoInteractions(companyRepo, userRepo, projectRepo, storage)
         }
     }
 }

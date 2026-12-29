@@ -15,17 +15,20 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.UUID
 import javax.crypto.spec.SecretKeySpec
 
 class JwtServiceTest {
 
     private val baseTime = Instant.parse("2026-12-08T20:00:00Z")
+    private val sampleCompanyId = UUID.randomUUID()
     private val properties = JwtProperties(
         secret = "unit-test-secret-key-with-at-least-32-bytes",
         issuer = "justdoneit-unit-test",
         accessTokenTtl = Duration.ofMinutes(15)
     )
     private val sampleUser = UserEntity(
+        companyId = sampleCompanyId,
         username = "a.kowalska",
         fullName = "Anna Kowalska",
         phone = "+48500200300",
@@ -42,7 +45,42 @@ class JwtServiceTest {
         val token = jwtService.generateAccessToken(sampleUser)
         val parsed = jwtService.parseAccessToken(token)
 
-        assertEquals(ParsedAccessToken(sampleUser.id, UserRole.SUPERVISOR, 0L), parsed)
+        assertEquals(ParsedAccessToken(sampleUser.id, UserRole.SUPERVISOR, 0L, sampleCompanyId), parsed)
+    }
+
+    @Test
+    fun `generates and parses SUPER_ADMIN token without cid claim and rejects malformed cid`() {
+        val clock = Clock.fixed(baseTime, ZoneOffset.UTC)
+        val jwtService = JwtService(properties, clock)
+        val superAdmin = UserEntity(
+            companyId = null,
+            username = "superadmin",
+            fullName = "Platform Admin",
+            specialization = "platform",
+            role = UserRole.SUPER_ADMIN,
+            passwordHash = "irrelevant"
+        )
+
+        val token = jwtService.generateAccessToken(superAdmin)
+        assertEquals(ParsedAccessToken(superAdmin.id, UserRole.SUPER_ADMIN, 0L, null), jwtService.parseAccessToken(token))
+
+        val key = SecretKeySpec(properties.secret.toByteArray(Charsets.UTF_8), "HmacSHA256")
+        val encoder = NimbusJwtEncoder(ImmutableSecret(key))
+        val badCidToken = encoder.encode(
+            JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).build(),
+                JwtClaimsSet.builder()
+                    .issuer(properties.issuer)
+                    .subject(sampleUser.id.toString())
+                    .issuedAt(baseTime)
+                    .expiresAt(baseTime.plusSeconds(300))
+                    .claim("role", "WORKER")
+                    .claim("tv", 0L)
+                    .claim("cid", "not-a-uuid")
+                    .build()
+            )
+        ).tokenValue
+        assertNull(jwtService.parseAccessToken(badCidToken))
     }
 
     @Test

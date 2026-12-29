@@ -16,6 +16,8 @@ import pl.justdoneit.attachment.AttachmentType
 import pl.justdoneit.attachment.FileStorageService
 import pl.justdoneit.comment.ProjectCommentEntity
 import pl.justdoneit.comment.ProjectCommentRepository
+import pl.justdoneit.company.CompanyEntity
+import pl.justdoneit.company.CompanyRepository
 import pl.justdoneit.materialrequest.MaterialRequestEntity
 import pl.justdoneit.materialrequest.MaterialRequestRepository
 import pl.justdoneit.materialrequest.MaterialRequestStatus
@@ -56,6 +58,7 @@ import java.util.zip.Deflater
 @Order(2)
 class DevDemoDataSeeder(
     private val environment: Environment,
+    private val companyRepository: CompanyRepository,
     private val userRepository: UserRepository,
     private val projectRepository: ProjectRepository,
     private val projectStatusHistoryRepository: ProjectStatusHistoryRepository,
@@ -112,7 +115,10 @@ class DevDemoDataSeeder(
 
             if (seeded) {
                 log.info(
-                    "Dev demo data seeded (active logins: k.baziak, m.kowalski, t.nowak, p.zielinski, l.wojcik; inactive: d.mazur; dev password for newly created demo accounts: {})",
+                    "Dev demo data seeded (companies: {}, {}, {}; platform login: superadmin; dev password for newly created demo accounts: {})",
+                    JUSTDONEIT_SLUG,
+                    BUDMAX_SLUG,
+                    KRAKREMONT_SLUG,
                     DEMO_PASSWORD
                 )
             }
@@ -128,19 +134,263 @@ class DevDemoDataSeeder(
     private fun seedDemoDataset(encodedPassword: String, storedKeys: MutableList<String>) {
         val now = clock.instant()
         val today = LocalDate.ofInstant(now, ZoneOffset.UTC)
-        val users = seedUsers(encodedPassword, now)
 
-        val p1 = seedInProgressProject(users, now, today, storedKeys)
-        seedPlannedPoolProject(users, now, today, storedKeys)
-        val p3 = seedDelayedProject(users, now, today, storedKeys)
-        seedCompletedProject(users, now, today, storedKeys)
-        val p5 = seedClosedProject(users, now, today, storedKeys)
+        ensurePlatformSuperAdmin(encodedPassword, now)
 
-        seedNotifications(users, p1.id, p3.id, p5.id, now)
+        val justDoneIt = ensureCompany(JUSTDONEIT_SLUG, "JustDoneIt Wykończenia Sp. z o.o.", now)
+        val users = seedUsers(justDoneIt.id, encodedPassword, now)
+        val p1 = seedInProgressProject(justDoneIt.id, users, now, today, storedKeys)
+        seedPlannedPoolProject(justDoneIt.id, users, now, today, storedKeys)
+        val p3 = seedDelayedProject(justDoneIt.id, users, now, today, storedKeys)
+        seedCompletedProject(justDoneIt.id, users, now, today, storedKeys)
+        val p5 = seedClosedProject(justDoneIt.id, users, now, today, storedKeys)
+        seedNotifications(justDoneIt.id, users, p1.id, p3.id, p5.id, now)
+
+        seedBudMaxCompany(encodedPassword, now, today, storedKeys)
+        seedKrakRemontCompany(encodedPassword, now, today)
     }
 
-    private fun seedUsers(encodedPassword: String, now: Instant): SeedUsers {
-        val admin = ensureUser(
+    private fun seedBudMaxCompany(
+        encodedPassword: String,
+        now: Instant,
+        today: LocalDate,
+        storedKeys: MutableList<String>
+    ) {
+        val budMax = ensureCompany(BUDMAX_SLUG, "BudMax Remonty", now)
+        val admin = ensureCompanyUser(
+            companyId = budMax.id,
+            username = "a.nowicka",
+            fullName = "Anna Nowicka",
+            email = "anna@budmax.pl",
+            phone = "+48601300100",
+            specialization = "Właściciel / Zarząd",
+            role = UserRole.ADMIN,
+            isActive = true,
+            encodedPassword = encodedPassword,
+            now = now
+        )
+        val supervisor = ensureCompanyUser(
+            companyId = budMax.id,
+            username = "b.kaczmarek",
+            fullName = "Bartosz Kaczmarek",
+            email = "bartosz@budmax.pl",
+            phone = "+48601300200",
+            specialization = "Kierownik robót",
+            role = UserRole.SUPERVISOR,
+            isActive = true,
+            encodedPassword = encodedPassword,
+            now = now
+        )
+        // Same username as in justdoneit to verify strict cross-tenant isolation.
+        val tNowak = ensureCompanyUser(
+            companyId = budMax.id,
+            username = "t.nowak",
+            fullName = "Tomasz Nowak (BudMax)",
+            email = null,
+            phone = "+48601300300",
+            specialization = "Monter GK",
+            role = UserRole.WORKER,
+            isActive = true,
+            encodedPassword = encodedPassword,
+            now = now
+        )
+
+        val activeProject = projectRepository.save(
+            ProjectEntity(
+                companyId = budMax.id,
+                title = "Wykończenie apartamentu 85 m²",
+                address = "ul. Grzybowska 62/14, Warszawa",
+                description = "Zabudowy GK, gładzie gipsowe, malowanie i montaż drzwi ukrytych.",
+                status = ProjectStatus.IN_PROGRESS,
+                startDate = today.minusDays(4),
+                plannedEndDate = today.plusDays(12),
+                supervisorId = supervisor.id,
+                createdById = admin.id,
+                createdAt = now.minus(Duration.ofDays(4)),
+                updatedAt = now.minus(Duration.ofHours(3))
+            )
+        )
+        val activeStage = stageRepository.save(
+            StageEntity(
+                projectId = activeProject.id,
+                title = "Ścianki GK i gładzie",
+                description = "Postawienie ścianek działowych i szpachlowanie spoin.",
+                toolsToBring = mutableListOf("Laser krzyżowy", "Wkrętarka do GK"),
+                status = StageStatus.IN_PROGRESS,
+                startedAt = now.minus(Duration.ofDays(3)),
+                sortOrder = 1
+            )
+        )
+        stageAssignmentRepository.save(
+            StageAssignmentEntity(
+                stageId = activeStage.id,
+                userId = tNowak.id,
+                assignedById = supervisor.id,
+                assignmentSource = AssignmentSource.ASSIGNED,
+                startedAt = now.minus(Duration.ofDays(3))
+            )
+        )
+        saveHistory(activeProject.id, null, ProjectStatus.PLANNED, admin.id, null, now.minus(Duration.ofDays(4)))
+        saveHistory(activeProject.id, ProjectStatus.PLANNED, ProjectStatus.IN_PROGRESS, supervisor.id, null, now.minus(Duration.ofDays(3)))
+        materialRequestRepository.save(
+            MaterialRequestEntity(
+                projectId = activeProject.id,
+                stageId = activeStage.id,
+                requestedById = tNowak.id,
+                targetSupervisorId = supervisor.id,
+                itemName = "Płyta GK 12.5 mm",
+                quantityNote = "10 arkuszy",
+                status = MaterialRequestStatus.OPEN,
+                createdAt = now.minus(Duration.ofHours(5))
+            )
+        )
+        projectCommentRepository.save(
+            ProjectCommentEntity(
+                projectId = activeProject.id,
+                authorId = tNowak.id,
+                content = "Stelaż w salonie gotowy, czekamy na brakujące płyty GK.",
+                createdAt = now.minus(Duration.ofHours(4))
+            )
+        )
+        saveAttachment(
+            budMax.id, activeProject.id, activeStage.id, AttachmentType.PLAN_PDF, "rzut-budmax-grzybowska.pdf",
+            AttachmentFileValidator.MIME_PDF, minimalPdf("BudMax - Grzybowska 62/14"),
+            supervisor.id, now.minus(Duration.ofDays(4)), storedKeys
+        )
+
+        val poolProject = projectRepository.save(
+            ProjectEntity(
+                companyId = budMax.id,
+                title = "Remont korytarza biurowego",
+                address = "ul. Prosta 18, Warszawa",
+                description = "Wymiana wykładziny obiektowej i malowanie ścian.",
+                status = ProjectStatus.PLANNED,
+                startDate = today.plusDays(3),
+                plannedEndDate = today.plusDays(14),
+                supervisorId = supervisor.id,
+                createdById = admin.id,
+                createdAt = now.minus(Duration.ofDays(1)),
+                updatedAt = now.minus(Duration.ofDays(1))
+            )
+        )
+        stageRepository.save(
+            StageEntity(
+                projectId = poolProject.id,
+                title = "Prace przygotowawcze i malowanie",
+                description = "Demontaż starej wykładziny i malowanie natryskowe.",
+                toolsToBring = mutableListOf("Agregat malarski"),
+                status = StageStatus.PENDING,
+                sortOrder = 1
+            )
+        )
+        saveHistory(poolProject.id, null, ProjectStatus.PLANNED, admin.id, null, now.minus(Duration.ofDays(1)))
+    }
+
+    private fun seedKrakRemontCompany(
+        encodedPassword: String,
+        now: Instant,
+        today: LocalDate
+    ) {
+        val krakRemont = ensureCompany(KRAKREMONT_SLUG, "KrakRemont", now)
+        val admin = ensureCompanyUser(
+            companyId = krakRemont.id,
+            username = "m.wisniewski",
+            fullName = "Michał Wiśniewski",
+            email = "michal@krakremont.pl",
+            phone = "+48601400100",
+            specialization = "Właściciel",
+            role = UserRole.ADMIN,
+            isActive = true,
+            encodedPassword = encodedPassword,
+            now = now
+        )
+        val worker = ensureCompanyUser(
+            companyId = krakRemont.id,
+            username = "k.lewandowski",
+            fullName = "Krzysztof Lewandowski",
+            email = null,
+            phone = "+48601400200",
+            specialization = "Malarz / wykończenia",
+            role = UserRole.WORKER,
+            isActive = true,
+            encodedPassword = encodedPassword,
+            now = now
+        )
+
+        val project = projectRepository.save(
+            ProjectEntity(
+                companyId = krakRemont.id,
+                title = "Odświeżenie lokalu usługowego",
+                address = "ul. Karmelicka 25, Kraków",
+                description = "Szpachlowanie punktowe i dwukrotne malowanie sali sprzedaży.",
+                status = ProjectStatus.IN_PROGRESS,
+                startDate = today.minusDays(2),
+                plannedEndDate = today.plusDays(5),
+                supervisorId = admin.id,
+                createdById = admin.id,
+                createdAt = now.minus(Duration.ofDays(2)),
+                updatedAt = now.minus(Duration.ofHours(2))
+            )
+        )
+        val stage = stageRepository.save(
+            StageEntity(
+                projectId = project.id,
+                title = "Malowanie sali głównej",
+                description = "Zabezpieczenie witryn i malowanie farbą zmywalną.",
+                toolsToBring = mutableListOf("Drabina malarska", "Taśmy malarskie"),
+                status = StageStatus.IN_PROGRESS,
+                startedAt = now.minus(Duration.ofDays(1)),
+                sortOrder = 1
+            )
+        )
+        stageAssignmentRepository.save(
+            StageAssignmentEntity(
+                stageId = stage.id,
+                userId = worker.id,
+                assignedById = admin.id,
+                assignmentSource = AssignmentSource.ASSIGNED,
+                startedAt = now.minus(Duration.ofDays(1))
+            )
+        )
+        saveHistory(project.id, null, ProjectStatus.PLANNED, admin.id, null, now.minus(Duration.ofDays(2)))
+        saveHistory(project.id, ProjectStatus.PLANNED, ProjectStatus.IN_PROGRESS, worker.id, null, now.minus(Duration.ofDays(1)))
+    }
+
+    private fun ensureCompany(slug: String, name: String, now: Instant): CompanyEntity =
+        companyRepository.findBySlug(slug) ?: companyRepository.save(
+            CompanyEntity(
+                slug = slug,
+                name = name,
+                isActive = true,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+
+    private fun ensurePlatformSuperAdmin(encodedPassword: String, now: Instant) {
+        if (userRepository.existsByRole(UserRole.SUPER_ADMIN)) return
+        val normalizedUsername = usernameNormalizer.normalize(SUPER_ADMIN_USERNAME)
+        userRepository.save(
+            UserEntity(
+                companyId = null,
+                username = normalizedUsername,
+                fullName = "Platform Super Admin",
+                email = "superadmin@justdoneit.pl",
+                phone = null,
+                specialization = "Platform",
+                role = UserRole.SUPER_ADMIN,
+                passwordHash = encodedPassword,
+                mustChangePassword = false,
+                isActive = true,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+    }
+
+    private fun seedUsers(companyId: UUID, encodedPassword: String, now: Instant): SeedUsers {
+        val admin = ensureCompanyUser(
+            companyId = companyId,
             username = "k.baziak",
             fullName = "Kamil Baziak",
             email = "kamil@justdoneit.pl",
@@ -151,7 +401,8 @@ class DevDemoDataSeeder(
             encodedPassword = encodedPassword,
             now = now
         )
-        val supervisor = ensureUser(
+        val supervisor = ensureCompanyUser(
+            companyId = companyId,
             username = "m.kowalski",
             fullName = "Marek Kowalski",
             email = "marek@justdoneit.pl",
@@ -162,7 +413,8 @@ class DevDemoDataSeeder(
             encodedPassword = encodedPassword,
             now = now
         )
-        val tNowak = ensureUser(
+        val tNowak = ensureCompanyUser(
+            companyId = companyId,
             username = "t.nowak",
             fullName = "Tomasz Nowak",
             email = null,
@@ -173,7 +425,8 @@ class DevDemoDataSeeder(
             encodedPassword = encodedPassword,
             now = now
         )
-        val pZielinski = ensureUser(
+        val pZielinski = ensureCompanyUser(
+            companyId = companyId,
             username = "p.zielinski",
             fullName = "Piotr Zieliński",
             email = "piotr.z@firma.pl",
@@ -184,7 +437,8 @@ class DevDemoDataSeeder(
             encodedPassword = encodedPassword,
             now = now
         )
-        val lWojcik = ensureUser(
+        val lWojcik = ensureCompanyUser(
+            companyId = companyId,
             username = "l.wojcik",
             fullName = "Łukasz Wójcik",
             email = null,
@@ -195,7 +449,8 @@ class DevDemoDataSeeder(
             encodedPassword = encodedPassword,
             now = now
         )
-        ensureUser(
+        ensureCompanyUser(
+            companyId = companyId,
             username = "d.mazur",
             fullName = "Dawid Mazur",
             email = null,
@@ -210,6 +465,7 @@ class DevDemoDataSeeder(
     }
 
     private fun seedInProgressProject(
+        companyId: UUID,
         users: SeedUsers,
         now: Instant,
         today: LocalDate,
@@ -217,6 +473,7 @@ class DevDemoDataSeeder(
     ): ProjectEntity {
         val project = projectRepository.save(
             ProjectEntity(
+                companyId = companyId,
                 title = "Remont łazienki głównej i hydroizolacja",
                 address = "ul. Mokotowska 42/8, Warszawa",
                 description = "Skucie starych płytek, wykonanie hydroizolacji podpłytkowej w strefie mokrej oraz ułożenie gresu wielkoformatowego 120×60.",
@@ -319,12 +576,12 @@ class DevDemoDataSeeder(
             )
         )
         saveAttachment(
-            project.id, stage.id, AttachmentType.PLAN_PDF, "rzut-lazienki-mokotowska.pdf",
+            companyId, project.id, stage.id, AttachmentType.PLAN_PDF, "rzut-lazienki-mokotowska.pdf",
             AttachmentFileValidator.MIME_PDF, minimalPdf("Rzut lazienki - Mokotowska 42/8"),
             users.supervisor.id, now.minus(Duration.ofDays(6)), storedKeys
         )
         saveAttachment(
-            project.id, stage.id, AttachmentType.STAGE_PHOTO, "hydroizolacja-prysznic.png",
+            companyId, project.id, stage.id, AttachmentType.STAGE_PHOTO, "hydroizolacja-prysznic.png",
             AttachmentFileValidator.MIME_PNG, minimalPng(0x1F, 0x5C, 0x50),
             users.tNowak.id, now.minus(Duration.ofHours(5)), storedKeys
         )
@@ -332,6 +589,7 @@ class DevDemoDataSeeder(
     }
 
     private fun seedPlannedPoolProject(
+        companyId: UUID,
         users: SeedUsers,
         now: Instant,
         today: LocalDate,
@@ -340,6 +598,7 @@ class DevDemoDataSeeder(
         // Zero StageAssignment rows keeps this project in view=POOL for claim testing.
         val project = projectRepository.save(
             ProjectEntity(
+                companyId = companyId,
                 title = "Zabudowa GK i instalacja elektryczna salonu",
                 address = "ul. Klimczaka 14/22, Wilanów",
                 description = "Wykonanie ściany medialnej z płyt GK, rozprowadzenie peszli i puszek pod oświetlenie LED oraz gniazda RTV.",
@@ -376,7 +635,7 @@ class DevDemoDataSeeder(
             )
         )
         saveAttachment(
-            project.id, stage.id, AttachmentType.PLAN_PDF, "schemat-elektryki-klimczaka.pdf",
+            companyId, project.id, stage.id, AttachmentType.PLAN_PDF, "schemat-elektryki-klimczaka.pdf",
             AttachmentFileValidator.MIME_PDF, minimalPdf("Schemat elektryki - Klimczaka 14/22"),
             users.supervisor.id, now.minus(Duration.ofDays(2)), storedKeys
         )
@@ -384,6 +643,7 @@ class DevDemoDataSeeder(
     }
 
     private fun seedDelayedProject(
+        companyId: UUID,
         users: SeedUsers,
         now: Instant,
         today: LocalDate,
@@ -391,6 +651,7 @@ class DevDemoDataSeeder(
     ): ProjectEntity {
         val project = projectRepository.save(
             ProjectEntity(
+                companyId = companyId,
                 title = "Wymiana rozdzielnicy i pionów wod-kan",
                 address = "ul. Puławska 118, Mokotów",
                 description = "Modernizacja rozdzielnicy głównej 3-fazowej oraz wymiana odcinków pionu wodnego i podejść sanitarnych.",
@@ -458,7 +719,7 @@ class DevDemoDataSeeder(
             )
         )
         saveAttachment(
-            project.id, stage.id, AttachmentType.SITE_PHOTO, "rozdzielnica-stan-zastany.png",
+            companyId, project.id, stage.id, AttachmentType.SITE_PHOTO, "rozdzielnica-stan-zastany.png",
             AttachmentFileValidator.MIME_PNG, minimalPng(0xA6, 0x26, 0x26),
             users.pZielinski.id, now.minus(Duration.ofDays(9)), storedKeys
         )
@@ -466,6 +727,7 @@ class DevDemoDataSeeder(
     }
 
     private fun seedCompletedProject(
+        companyId: UUID,
         users: SeedUsers,
         now: Instant,
         today: LocalDate,
@@ -473,6 +735,7 @@ class DevDemoDataSeeder(
     ): ProjectEntity {
         val project = projectRepository.save(
             ProjectEntity(
+                companyId = companyId,
                 title = "Malowanie i listwy przypodłogowe — biuro 65 m²",
                 address = "ul. Sienna 73, Śródmieście",
                 description = "Gruntowanie, dwukrotne malowanie ścian farbą lateksową i montaż listew przypodłogowych MDF.",
@@ -515,7 +778,7 @@ class DevDemoDataSeeder(
         saveHistory(project.id, ProjectStatus.PLANNED, ProjectStatus.IN_PROGRESS, users.tNowak.id, null, now.minus(Duration.ofDays(9)))
         saveHistory(project.id, ProjectStatus.IN_PROGRESS, ProjectStatus.COMPLETED, users.tNowak.id, null, now.minus(Duration.ofDays(1)))
         saveAttachment(
-            project.id, stage.id, AttachmentType.STAGE_PHOTO, "biuro-po-malowaniu.png",
+            companyId, project.id, stage.id, AttachmentType.STAGE_PHOTO, "biuro-po-malowaniu.png",
             AttachmentFileValidator.MIME_PNG, minimalPng(0x23, 0x5E, 0x3A),
             users.tNowak.id, now.minus(Duration.ofDays(1)), storedKeys
         )
@@ -523,6 +786,7 @@ class DevDemoDataSeeder(
     }
 
     private fun seedClosedProject(
+        companyId: UUID,
         users: SeedUsers,
         now: Instant,
         today: LocalDate,
@@ -531,6 +795,7 @@ class DevDemoDataSeeder(
         val closureReason = "Odbiór końcowy bez usterek podpisany przez zarządcę wspólnoty."
         val project = projectRepository.save(
             ProjectEntity(
+                companyId = companyId,
                 title = "Klatka schodowa — posadzka żywiczna",
                 address = "ul. Dąbrowskiego 7, Stary Mokotów",
                 description = "Szlifowanie mechaniczne betonu, gruntowanie epoksydowe i wykonanie antypoślizgowej posadzki żywicznej.",
@@ -586,7 +851,7 @@ class DevDemoDataSeeder(
             )
         )
         saveAttachment(
-            project.id, stage.id, AttachmentType.PLAN_PDF, "protokol-odbioru-dabrowskiego.pdf",
+            companyId, project.id, stage.id, AttachmentType.PLAN_PDF, "protokol-odbioru-dabrowskiego.pdf",
             AttachmentFileValidator.MIME_PDF, minimalPdf("Protokol odbioru - Dabrowskiego 7"),
             users.admin.id, now.minus(Duration.ofDays(14)), storedKeys
         )
@@ -594,6 +859,7 @@ class DevDemoDataSeeder(
     }
 
     private fun seedNotifications(
+        companyId: UUID,
         users: SeedUsers,
         p1Id: UUID,
         p3Id: UUID,
@@ -603,6 +869,7 @@ class DevDemoDataSeeder(
         notificationRepository.saveAll(
             listOf(
                 NotificationEntity(
+                    companyId = companyId,
                     recipientUserId = users.supervisor.id,
                     type = NotificationType.MATERIAL_REQUEST_CREATED,
                     title = "Brak materiałowy: Klej elastyczny C2TE S1",
@@ -612,6 +879,7 @@ class DevDemoDataSeeder(
                     createdAt = now.minus(Duration.ofHours(4))
                 ),
                 NotificationEntity(
+                    companyId = companyId,
                     recipientUserId = users.supervisor.id,
                     type = NotificationType.MATERIAL_REQUEST_CREATED,
                     title = "Brak materiałowy: Wyłącznik różnicowoprądowy 40A typ A",
@@ -621,6 +889,7 @@ class DevDemoDataSeeder(
                     createdAt = now.minus(Duration.ofHours(8))
                 ),
                 NotificationEntity(
+                    companyId = companyId,
                     recipientUserId = users.tNowak.id,
                     type = NotificationType.MATERIAL_REQUEST_STATUS_CHANGED,
                     title = "Materiał przygotowany: Fuga epoksydowa jasnoszara",
@@ -630,6 +899,7 @@ class DevDemoDataSeeder(
                     createdAt = now.minus(Duration.ofHours(12))
                 ),
                 NotificationEntity(
+                    companyId = companyId,
                     recipientUserId = users.tNowak.id,
                     type = NotificationType.STAGE_ASSIGNED,
                     title = "Przypisano do etapu",
@@ -639,6 +909,7 @@ class DevDemoDataSeeder(
                     createdAt = now.minus(Duration.ofDays(5))
                 ),
                 NotificationEntity(
+                    companyId = companyId,
                     recipientUserId = users.tNowak.id,
                     type = NotificationType.PROJECT_CLOSED,
                     title = "Projekt zamknięty",
@@ -652,7 +923,8 @@ class DevDemoDataSeeder(
         )
     }
 
-    private fun ensureUser(
+    private fun ensureCompanyUser(
+        companyId: UUID,
         username: String,
         fullName: String,
         email: String?,
@@ -664,19 +936,19 @@ class DevDemoDataSeeder(
         now: Instant
     ): UserEntity {
         val normalizedUsername = usernameNormalizer.normalize(username)
-        userRepository.findByUsername(normalizedUsername)?.let { return it }
+        userRepository.findByCompanyIdAndUsername(companyId, normalizedUsername)?.let { return it }
 
         val normalizedEmail = email?.let { emailNormalizer.normalize(it) }?.let { candidate ->
-            if (userRepository.existsByEmail(candidate)) {
-                log.warn("Skipping demo email for username={} because it is already used by another account", normalizedUsername)
+            if (userRepository.existsByCompanyIdAndEmail(companyId, candidate)) {
+                log.warn("Skipping demo email for username={} because it is already used by another account in companyId={}", normalizedUsername, companyId)
                 null
             } else {
                 candidate
             }
         }
         val normalizedPhone = phone?.let { phoneNumberNormalizer.normalize(it) }?.let { candidate ->
-            if (userRepository.existsByPhone(candidate)) {
-                log.warn("Skipping demo phone for username={} because it is already used by another account", normalizedUsername)
+            if (userRepository.existsByCompanyIdAndPhone(companyId, candidate)) {
+                log.warn("Skipping demo phone for username={} because it is already used by another account in companyId={}", normalizedUsername, companyId)
                 null
             } else {
                 candidate
@@ -685,6 +957,7 @@ class DevDemoDataSeeder(
 
         return userRepository.save(
             UserEntity(
+                companyId = companyId,
                 username = normalizedUsername,
                 fullName = fullName,
                 email = normalizedEmail,
@@ -721,6 +994,7 @@ class DevDemoDataSeeder(
     }
 
     private fun saveAttachment(
+        companyId: UUID,
         projectId: UUID,
         stageId: UUID?,
         type: AttachmentType,
@@ -732,7 +1006,7 @@ class DevDemoDataSeeder(
         storedKeys: MutableList<String>
     ) {
         val attachmentId = UUID.randomUUID()
-        val storageKey = "attachments/$projectId/$attachmentId"
+        val storageKey = "$companyId/$projectId/$attachmentId"
         val storedSize = fileStorageService.store(
             storageKey = storageKey,
             inputStream = ByteArrayInputStream(bytes),
@@ -839,5 +1113,9 @@ class DevDemoDataSeeder(
 
     companion object {
         const val DEMO_PASSWORD = "JustDoneIt123!"
+        const val JUSTDONEIT_SLUG = "justdoneit"
+        const val BUDMAX_SLUG = "budmax"
+        const val KRAKREMONT_SLUG = "krakremont"
+        const val SUPER_ADMIN_USERNAME = "superadmin"
     }
 }

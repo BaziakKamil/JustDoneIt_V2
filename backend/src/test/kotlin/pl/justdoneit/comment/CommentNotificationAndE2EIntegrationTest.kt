@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import pl.justdoneit.IntegrationTestBase
+import pl.justdoneit.company.CompanyEntity
 import pl.justdoneit.attachment.AttachmentResponse
 import pl.justdoneit.attachment.AttachmentType
 import pl.justdoneit.attachment.StorageProperties
@@ -113,27 +114,30 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
     private lateinit var workerA: UserEntity
     private lateinit var workerB: UserEntity
 
+    private lateinit var testCompany: CompanyEntity
+
     @BeforeEach
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
         resetDatabase()
+        testCompany = ensureTestCompany()
         Path.of(storageProperties.rootPath).toFile().listFiles()?.forEach { it.deleteRecursively() }
 
         val encoded = checkNotNull(passwordEncoder.encode(PASSWORD))
         val now = clock.instant()
 
         admin = userRepository.save(
-            UserEntity(username = "admin_cm", fullName = "Szef", phone = "+48500600001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "admin_cm", fullName = "Szef", phone = "+48500600001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
         )
         supervisorA = userRepository.save(
-            UserEntity(username = "sup_a_cm", fullName = "Brygadzista A", phone = "+48500600002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "sup_a_cm", fullName = "Brygadzista A", phone = "+48500600002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         workerA = userRepository.save(
-            UserEntity(username = "worker_a_cm", fullName = "Pracownik A", phone = "+48500600003", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "worker_a_cm", fullName = "Pracownik A", phone = "+48500600003", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         workerB = userRepository.save(
-            UserEntity(username = "worker_b_cm", fullName = "Pracownik B", phone = "+48500600004", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "worker_b_cm", fullName = "Pracownik B", phone = "+48500600004", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
     }
 
@@ -381,12 +385,14 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
     @Test
     fun `notifications enforce strict per-user BOLA isolation and idempotent read`() {
         val notifA = notificationPublisher.publish(
+            companyId = testCompany.id,
             recipientUserId = workerA.id,
             type = NotificationType.STAGE_ASSIGNED,
             title = "Assigned",
             body = "You were assigned to stage 1"
         )
         val notifB = notificationPublisher.publish(
+            companyId = testCompany.id,
             recipientUserId = workerB.id,
             type = NotificationType.PROJECT_CLOSED,
             title = "Closed",
@@ -467,8 +473,7 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
     @Test
     fun `emits STAGE_ASSIGNED, SUPERVISOR_CHANGED, and PROJECT_CLOSED notifications and prevents pre-deactivation JWT resurrection`() {
         val supervisorB = userRepository.save(
-            UserEntity(
-                username = "sup_b_cm",
+            UserEntity(companyId = testCompany.id, username = "sup_b_cm",
                 fullName = "Brygadzista B",
                 phone = "+48500600009",
                 specialization = "brygadzista",
@@ -502,7 +507,7 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
             content = objectMapper.writeValueAsString(AssignUsersRequest(listOf(workerA.id)))
         }.andExpect { status { isOk() } }
 
-        val workerStageNotifs = notificationRepository.findAllByRecipientUserIdOrderByCreatedAtDesc(workerA.id)
+        val workerStageNotifs = notificationRepository.findAllByCompanyIdAndRecipientUserIdOrderByCreatedAtDesc(testCompany.id, workerA.id)
         assertEquals(1, workerStageNotifs.size)
         assertEquals(NotificationType.STAGE_ASSIGNED, workerStageNotifs[0].type)
 
@@ -515,11 +520,11 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
 
         assertEquals(
             NotificationType.SUPERVISOR_CHANGED,
-            notificationRepository.findAllByRecipientUserIdOrderByCreatedAtDesc(supervisorA.id).single().type
+            notificationRepository.findAllByCompanyIdAndRecipientUserIdOrderByCreatedAtDesc(testCompany.id, supervisorA.id).single().type
         )
         assertEquals(
             NotificationType.SUPERVISOR_CHANGED,
-            notificationRepository.findAllByRecipientUserIdOrderByCreatedAtDesc(supervisorB.id).single().type
+            notificationRepository.findAllByCompanyIdAndRecipientUserIdOrderByCreatedAtDesc(testCompany.id, supervisorB.id).single().type
         )
 
         // 3. Close project -> emits PROJECT_CLOSED to workerA and current supervisorB
@@ -533,11 +538,11 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
 
         assertEquals(
             NotificationType.PROJECT_CLOSED,
-            notificationRepository.findAllByRecipientUserIdOrderByCreatedAtDesc(workerA.id).first().type
+            notificationRepository.findAllByCompanyIdAndRecipientUserIdOrderByCreatedAtDesc(testCompany.id, workerA.id).first().type
         )
         assertEquals(
             NotificationType.PROJECT_CLOSED,
-            notificationRepository.findAllByRecipientUserIdOrderByCreatedAtDesc(supervisorB.id).first().type
+            notificationRepository.findAllByCompanyIdAndRecipientUserIdOrderByCreatedAtDesc(testCompany.id, supervisorB.id).first().type
         )
 
         // 4. Deactivate then reactivate workerA -> pre-deactivation JWT remains permanently invalid (401)
@@ -614,7 +619,7 @@ class CommentNotificationAndE2EIntegrationTest : IntegrationTestBase() {
     private fun login(username: String): String {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = username, password = PASSWORD))
         }.andExpect {
             status { isOk() }
         }.andReturn()

@@ -5,6 +5,8 @@ import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
+import pl.justdoneit.company.CompanyRepository
+import pl.justdoneit.shared.CompanySlugNormalizer
 import pl.justdoneit.shared.EmailNormalizer
 import pl.justdoneit.shared.PhoneNumberNormalizer
 import pl.justdoneit.shared.UserSessionInvalidator
@@ -18,11 +20,13 @@ import java.util.concurrent.Executor
 
 @Service
 class PasswordResetService(
+    private val companyRepository: CompanyRepository,
     private val userRepository: UserRepository,
     private val passwordResetTokenRepository: PasswordResetTokenRepository,
     private val passwordResetCodeGenerator: PasswordResetCodeGenerator,
     private val passwordResetDeliveryService: PasswordResetDeliveryService,
     private val passwordResetProperties: PasswordResetProperties,
+    private val companySlugNormalizer: CompanySlugNormalizer,
     private val emailNormalizer: EmailNormalizer,
     private val phoneNumberNormalizer: PhoneNumberNormalizer,
     private val passwordEncoder: PasswordEncoder,
@@ -40,7 +44,7 @@ class PasswordResetService(
         loginRateLimiter.checkForgotPasswordRateLimit(clientIp)
 
         val contact = resolveContact(request.identifier) ?: return NEUTRAL_RESPONSE
-        val userId = findUserIdByContact(contact) ?: return NEUTRAL_RESPONSE
+        val userId = findUserIdByTenantAndContact(request.companySlug, contact) ?: return NEUTRAL_RESPONSE
         val tokenId = UUID.randomUUID()
         val generatedCode = passwordResetCodeGenerator.generate(userId, tokenId)
         val now = clock.instant()
@@ -106,9 +110,15 @@ class PasswordResetService(
     }
 
     fun confirmPasswordReset(request: ConfirmPasswordResetRequest, clientIp: String) {
+        val rawCompanySlug = request.companySlug
+        val tenantKey = if (rawCompanySlug.isNullOrBlank()) {
+            LoginRateLimiter.PLATFORM_TENANT_KEY
+        } else {
+            companySlugNormalizer.normalizeOrNull(rawCompanySlug) ?: LoginRateLimiter.INVALID_TENANT_KEY
+        }
         val contact = resolveContact(request.identifier)
         val rateLimitKey = contact?.normalizedValue ?: request.identifier.trim().lowercase(Locale.ROOT)
-        loginRateLimiter.checkResetConfirmRateLimit(clientIp, rateLimitKey)
+        loginRateLimiter.checkResetConfirmRateLimit(clientIp, rateLimitKey, tenantKey)
 
         val canonicalCode = passwordResetCodeGenerator.normalizeOrNull(request.code)
         // Encode outside DB transaction (also equalizes response timing across invalid/valid contacts)
@@ -117,7 +127,8 @@ class PasswordResetService(
             throw InvalidPasswordResetCodeException()
         }
 
-        val userId = findUserIdByContact(contact) ?: throw InvalidPasswordResetCodeException()
+        val userId = findUserIdByTenantAndContact(rawCompanySlug, contact)
+            ?: throw InvalidPasswordResetCodeException()
         val now = clock.instant()
 
         val outcome = checkNotNull(
@@ -182,6 +193,10 @@ class PasswordResetService(
     private fun lockActiveUserMatchingContact(userId: UUID, contact: ResolvedContact): UserEntity? {
         val managedUser = userRepository.findByIdForUpdate(userId) ?: return null
         if (!managedUser.isActive) return null
+        val companyId = managedUser.companyId
+        if (companyId != null && companyRepository.findById(companyId).orElse(null)?.isActive != true) {
+            return null
+        }
         val currentDestination = when (contact.channel) {
             PasswordResetChannel.EMAIL -> managedUser.email
             PasswordResetChannel.PHONE -> managedUser.phone
@@ -199,9 +214,19 @@ class PasswordResetService(
         }
     }
 
-    private fun findUserIdByContact(contact: ResolvedContact): UUID? = when (contact.channel) {
-        PasswordResetChannel.EMAIL -> userRepository.findIdByEmail(contact.normalizedValue)
-        PasswordResetChannel.PHONE -> userRepository.findIdByPhone(contact.normalizedValue)
+    private fun findUserIdByTenantAndContact(rawCompanySlug: String?, contact: ResolvedContact): UUID? {
+        if (rawCompanySlug.isNullOrBlank()) {
+            return when (contact.channel) {
+                PasswordResetChannel.EMAIL -> userRepository.findIdByCompanyIdIsNullAndEmail(contact.normalizedValue)
+                PasswordResetChannel.PHONE -> userRepository.findIdByCompanyIdIsNullAndPhone(contact.normalizedValue)
+            }
+        }
+        val slug = companySlugNormalizer.normalizeOrNull(rawCompanySlug) ?: return null
+        val company = companyRepository.findBySlug(slug)?.takeIf { it.isActive } ?: return null
+        return when (contact.channel) {
+            PasswordResetChannel.EMAIL -> userRepository.findIdByCompanyIdAndEmail(company.id, contact.normalizedValue)
+            PasswordResetChannel.PHONE -> userRepository.findIdByCompanyIdAndPhone(company.id, contact.normalizedValue)
+        }
     }
 
     private data class ResolvedContact(

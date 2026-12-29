@@ -15,7 +15,10 @@ import java.util.UUID
 class UserEntity(
     id: UUID = UUID.randomUUID(),
 
-    @Column(name = "username", nullable = false, unique = true, length = 64)
+    @Column(name = "company_id", nullable = true, updatable = false)
+    val companyId: UUID? = null,
+
+    @Column(name = "username", nullable = false, length = 64)
     var username: String,
 
     @Column(name = "full_name", nullable = false, length = 255)

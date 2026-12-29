@@ -9,23 +9,45 @@ import java.time.Instant
 import java.util.UUID
 
 interface NotificationRepository : JpaRepository<NotificationEntity, UUID> {
-    fun findAllByRecipientUserIdOrderByCreatedAtDesc(recipientUserId: UUID): List<NotificationEntity>
+    fun findAllByCompanyIdAndRecipientUserIdOrderByCreatedAtDesc(
+        companyId: UUID,
+        recipientUserId: UUID
+    ): List<NotificationEntity>
 
-    fun findAllByRecipientUserId(recipientUserId: UUID, pageable: Pageable): Page<NotificationEntity>
+    fun findAllByCompanyIdAndRecipientUserId(
+        companyId: UUID,
+        recipientUserId: UUID,
+        pageable: Pageable
+    ): Page<NotificationEntity>
 
-    fun findAllByRecipientUserIdAndIsReadFalse(recipientUserId: UUID, pageable: Pageable): Page<NotificationEntity>
+    fun findAllByCompanyIdAndRecipientUserIdAndIsReadFalse(
+        companyId: UUID,
+        recipientUserId: UUID,
+        pageable: Pageable
+    ): Page<NotificationEntity>
 
-    fun countByRecipientUserIdAndIsReadFalse(recipientUserId: UUID): Long
+    fun countByCompanyIdAndRecipientUserIdAndIsReadFalse(
+        companyId: UUID,
+        recipientUserId: UUID
+    ): Long
 
-    fun findByIdAndRecipientUserId(id: UUID, recipientUserId: UUID): NotificationEntity?
+    fun findByIdAndCompanyIdAndRecipientUserId(
+        id: UUID,
+        companyId: UUID,
+        recipientUserId: UUID
+    ): NotificationEntity?
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         """
         UPDATE NotificationEntity n
         SET n.isRead = TRUE, n.readAt = :readAt
-        WHERE n.recipientUserId = :recipientUserId AND n.isRead = FALSE
+        WHERE n.companyId = :companyId AND n.recipientUserId = :recipientUserId AND n.isRead = FALSE
         """
     )
-    fun markAllAsReadByRecipientUserId(recipientUserId: UUID, readAt: Instant): Int
+    fun markAllAsReadByCompanyIdAndRecipientUserId(
+        companyId: UUID,
+        recipientUserId: UUID,
+        readAt: Instant
+    ): Int
 }

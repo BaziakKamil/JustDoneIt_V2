@@ -4,6 +4,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 
 @ConfigurationProperties(prefix = "app.bootstrap-admin")
 data class BootstrapAdminProperties(
+    val companySlug: String = "justdoneit",
+    val companyName: String = "JustDoneIt",
     val username: String = "",
     val password: String = "",
     val fullName: String = "Administrator",

@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import pl.justdoneit.IntegrationTestBase
+import pl.justdoneit.company.CompanyEntity
 import pl.justdoneit.auth.AuthTokenResponse
 import pl.justdoneit.auth.LoginRateLimiter
 import pl.justdoneit.auth.LoginRequest
@@ -96,29 +97,32 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
     private lateinit var workerA: UserEntity
     private lateinit var workerB: UserEntity
 
+    private lateinit var testCompany: CompanyEntity
+
     @BeforeEach
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
         resetDatabase()
+        testCompany = ensureTestCompany()
 
         val encoded = checkNotNull(passwordEncoder.encode(PASSWORD))
         val now = clock.instant()
 
         admin = userRepository.save(
-            UserEntity(username = "admin_mr", fullName = "Szef", phone = "+48500400001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "admin_mr", fullName = "Szef", phone = "+48500400001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
         )
         supervisorA = userRepository.save(
-            UserEntity(username = "sup_a_mr", fullName = "Brygadzista A", phone = "+48500400002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "sup_a_mr", fullName = "Brygadzista A", phone = "+48500400002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         supervisorB = userRepository.save(
-            UserEntity(username = "sup_b_mr", fullName = "Brygadzista B", phone = "+48500400003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "sup_b_mr", fullName = "Brygadzista B", phone = "+48500400003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         workerA = userRepository.save(
-            UserEntity(username = "worker_a_mr", fullName = "Pracownik A", phone = "+48500400004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "worker_a_mr", fullName = "Pracownik A", phone = "+48500400004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         workerB = userRepository.save(
-            UserEntity(username = "worker_b_mr", fullName = "Pracownik B", phone = "+48500400005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "worker_b_mr", fullName = "Pracownik B", phone = "+48500400005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
     }
 
@@ -157,7 +161,7 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
         assertNull(first.resolvedById)
 
         // Notification created for targetSupervisorId
-        val supervisorNotifications = notificationRepository.findAllByRecipientUserIdOrderByCreatedAtDesc(supervisorA.id)
+        val supervisorNotifications = notificationRepository.findAllByCompanyIdAndRecipientUserIdOrderByCreatedAtDesc(testCompany.id, supervisorA.id)
         assertEquals(1, supervisorNotifications.size)
         assertEquals(NotificationType.MATERIAL_REQUEST_CREATED, supervisorNotifications[0].type)
         assertEquals(project.id, supervisorNotifications[0].projectId)
@@ -175,7 +179,7 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
         val replay = objectMapper.readValue(replayBody, MaterialRequestResponse::class.java)
         assertEquals(first.id, replay.id)
         assertEquals(1, materialRequestRepository.count())
-        assertEquals(1, notificationRepository.findAllByRecipientUserIdOrderByCreatedAtDesc(supervisorA.id).size)
+        assertEquals(1, notificationRepository.findAllByCompanyIdAndRecipientUserIdOrderByCreatedAtDesc(testCompany.id, supervisorA.id).size)
 
         // Same Idempotency-Key with different payload -> 409 IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD
         mockMvc.post("/api/v1/projects/${project.id}/material-requests") {
@@ -417,7 +421,7 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
         }
 
         // Worker received 2 MATERIAL_REQUEST_STATUS_CHANGED notifications (PREPARED + RESOLVED)
-        val workerNotifications = notificationRepository.findAllByRecipientUserIdOrderByCreatedAtDesc(workerA.id)
+        val workerNotifications = notificationRepository.findAllByCompanyIdAndRecipientUserIdOrderByCreatedAtDesc(testCompany.id, workerA.id)
         assertEquals(2, workerNotifications.size)
         assertTrue(workerNotifications.all { it.type == NotificationType.MATERIAL_REQUEST_STATUS_CHANGED })
     }
@@ -577,8 +581,7 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
     ): Pair<ProjectEntity, StageEntity> {
         val now = clock.instant()
         val project = projectRepository.save(
-            ProjectEntity(
-                title = title,
+            ProjectEntity(companyId = testCompany.id, title = title,
                 address = "ul. Materialowa 5",
                 description = "Opis $title",
                 status = status,
@@ -609,7 +612,7 @@ class MaterialRequestIntegrationTest : IntegrationTestBase() {
     private fun login(username: String): String {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = username, password = PASSWORD))
         }.andExpect {
             status { isOk() }
         }.andReturn()

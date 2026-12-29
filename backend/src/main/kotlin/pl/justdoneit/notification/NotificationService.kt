@@ -22,6 +22,7 @@ class NotificationService(
         size: Int?,
         sort: String?
     ): NotificationListResponse {
+        val companyId = actor.requireCompanyId()
         val pageable = PageRequestFactory.create(
             page = page,
             size = size,
@@ -31,14 +32,22 @@ class NotificationService(
         )
 
         val resultPage = if (unreadOnly == true) {
-            notificationRepository.findAllByRecipientUserIdAndIsReadFalse(actor.userId, pageable)
+            notificationRepository.findAllByCompanyIdAndRecipientUserIdAndIsReadFalse(
+                companyId,
+                actor.userId,
+                pageable
+            )
         } else {
-            notificationRepository.findAllByRecipientUserId(actor.userId, pageable)
+            notificationRepository.findAllByCompanyIdAndRecipientUserId(
+                companyId,
+                actor.userId,
+                pageable
+            )
         }
         val unreadCount = if (unreadOnly == true) {
             resultPage.totalElements
         } else {
-            notificationRepository.countByRecipientUserIdAndIsReadFalse(actor.userId)
+            notificationRepository.countByCompanyIdAndRecipientUserIdAndIsReadFalse(companyId, actor.userId)
         }
 
         return NotificationListResponse(
@@ -53,8 +62,12 @@ class NotificationService(
 
     @Transactional
     fun markAsRead(actor: AuthenticatedUser, notificationId: UUID): NotificationResponse {
-        val notification = notificationRepository.findByIdAndRecipientUserId(notificationId, actor.userId)
-            ?: throw ResourceNotFoundException("Notification not found", NotificationErrorCodes.NOTIFICATION_NOT_FOUND)
+        val companyId = actor.requireCompanyId()
+        val notification = notificationRepository.findByIdAndCompanyIdAndRecipientUserId(
+            notificationId,
+            companyId,
+            actor.userId
+        ) ?: throw ResourceNotFoundException("Notification not found", NotificationErrorCodes.NOTIFICATION_NOT_FOUND)
 
         if (!notification.isRead) {
             notification.isRead = true
@@ -66,7 +79,8 @@ class NotificationService(
 
     @Transactional
     fun markAllAsRead(actor: AuthenticatedUser) {
-        notificationRepository.markAllAsReadByRecipientUserId(actor.userId, clock.instant())
+        val companyId = actor.requireCompanyId()
+        notificationRepository.markAllAsReadByCompanyIdAndRecipientUserId(companyId, actor.userId, clock.instant())
     }
 
     companion object {

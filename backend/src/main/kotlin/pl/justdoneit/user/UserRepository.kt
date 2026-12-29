@@ -5,8 +5,10 @@ import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import pl.justdoneit.shared.UserRole
+import java.time.Instant
 import java.util.UUID
 
 interface UserRepository : JpaRepository<UserEntity, UUID> {
@@ -14,13 +16,39 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
     @Query("SELECT u FROM UserEntity u WHERE u.id = :id")
     fun findByIdForUpdate(id: UUID): UserEntity?
 
-    fun findByUsername(username: String): UserEntity?
+    fun findByIdAndCompanyId(id: UUID, companyId: UUID): UserEntity?
 
-    @Query("SELECT u.id FROM UserEntity u WHERE u.email = :email")
-    fun findIdByEmail(email: String): UUID?
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM UserEntity u WHERE u.id = :id AND u.companyId = :companyId")
+    fun findByIdAndCompanyIdForUpdate(id: UUID, companyId: UUID): UserEntity?
 
-    @Query("SELECT u.id FROM UserEntity u WHERE u.phone = :phone")
-    fun findIdByPhone(phone: String): UUID?
+    fun findByCompanyIdAndUsername(companyId: UUID, username: String): UserEntity?
+
+    fun findByCompanyIdIsNullAndUsername(username: String): UserEntity?
+
+    @Query("SELECT u.id FROM UserEntity u WHERE u.companyId = :companyId AND u.email = :email")
+    fun findIdByCompanyIdAndEmail(companyId: UUID, email: String): UUID?
+
+    @Query("SELECT u.id FROM UserEntity u WHERE u.companyId IS NULL AND u.email = :email")
+    fun findIdByCompanyIdIsNullAndEmail(email: String): UUID?
+
+    @Query("SELECT u.id FROM UserEntity u WHERE u.companyId = :companyId AND u.phone = :phone")
+    fun findIdByCompanyIdAndPhone(companyId: UUID, phone: String): UUID?
+
+    @Query("SELECT u.id FROM UserEntity u WHERE u.companyId IS NULL AND u.phone = :phone")
+    fun findIdByCompanyIdIsNullAndPhone(phone: String): UUID?
+
+    @Query(
+        """
+        SELECT u.id, u.companyId, u.role, u.isActive,
+               CASE WHEN u.companyId IS NULL THEN TRUE ELSE COALESCE(c.isActive, FALSE) END,
+               u.mustChangePassword, u.tokenVersion
+        FROM UserEntity u
+        LEFT JOIN CompanyEntity c ON u.companyId = c.id
+        WHERE u.id = :id
+        """
+    )
+    fun findAuthStateSnapshotById(id: UUID): List<Array<Any?>>
 
     @Query(
         """
@@ -31,17 +59,41 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
     )
     fun findDisplayInfosByIdIn(ids: Collection<UUID>): List<pl.justdoneit.shared.UserDisplayInfo>
 
-    fun existsByUsername(username: String): Boolean
-    fun existsByUsernameAndIdNot(username: String, id: UUID): Boolean
-    fun existsByEmail(email: String): Boolean
-    fun existsByEmailAndIdNot(email: String, id: UUID): Boolean
-    fun existsByPhone(phone: String): Boolean
-    fun existsByPhoneAndIdNot(phone: String, id: UUID): Boolean
+    fun existsByCompanyIdAndUsername(companyId: UUID, username: String): Boolean
+    fun existsByCompanyIdAndUsernameAndIdNot(companyId: UUID, username: String, id: UUID): Boolean
+    fun existsByCompanyIdAndEmail(companyId: UUID, email: String): Boolean
+    fun existsByCompanyIdAndEmailAndIdNot(companyId: UUID, email: String, id: UUID): Boolean
+    fun existsByCompanyIdAndPhone(companyId: UUID, phone: String): Boolean
+    fun existsByCompanyIdAndPhoneAndIdNot(companyId: UUID, phone: String, id: UUID): Boolean
+
+    fun existsByRole(role: UserRole): Boolean
+    fun existsByCompanyIdIsNotNull(): Boolean
+
+    fun findAllByIdInAndCompanyId(ids: Collection<UUID>, companyId: UUID): List<UserEntity>
+
+    fun countByCompanyId(companyId: UUID): Long
+
+    fun countByCompanyIdAndIsActiveTrue(companyId: UUID): Long
+
+    @Query(
+        """
+        SELECT u.companyId, COUNT(u), SUM(CASE WHEN u.isActive = TRUE THEN 1 ELSE 0 END)
+        FROM UserEntity u
+        WHERE u.companyId IN :companyIds
+        GROUP BY u.companyId
+        """
+    )
+    fun countUsersByCompanyIds(companyIds: Collection<UUID>): List<Array<Any>>
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE UserEntity u SET u.tokenVersion = u.tokenVersion + 1, u.updatedAt = :now WHERE u.companyId = :companyId")
+    fun incrementTokenVersionByCompanyId(companyId: UUID, now: Instant): Int
 
     @Query(
         """
         SELECT u FROM UserEntity u
-        WHERE (:isActive IS NULL OR u.isActive = :isActive)
+        WHERE u.companyId = :companyId
+          AND (:isActive IS NULL OR u.isActive = :isActive)
           AND (:role IS NULL OR u.role = :role)
           AND (
             :hasSearch = FALSE
@@ -54,6 +106,7 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
         """
     )
     fun searchUsers(
+        companyId: UUID,
         isActive: Boolean?,
         role: UserRole?,
         hasSearch: Boolean,
