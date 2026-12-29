@@ -33,6 +33,7 @@ fun ConfirmPasswordResetRoute(
 
     ConfirmPasswordResetScreen(
         uiState = state,
+        onCompanySlugChanged = viewModel::onCompanySlugChanged,
         onIdentifierChanged = viewModel::onIdentifierChanged,
         onResetCodeChanged = viewModel::onResetCodeChanged,
         onNewPasswordChanged = viewModel::onNewPasswordChanged,

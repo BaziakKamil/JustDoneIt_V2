@@ -15,13 +15,29 @@ import pl.kamilbaziak.justdoneit.model.LoginRequest
 import pl.kamilbaziak.justdoneit.model.LogoutRequest
 import pl.kamilbaziak.justdoneit.model.UserProfile
 import pl.kamilbaziak.justdoneit.network.ApiResult
+import pl.kamilbaziak.justdoneit.security.normalizeCompanySlug
 
 interface AuthRepository {
     suspend fun currentSessionGeneration(): Long
     suspend fun hasStoredSession(): Boolean
-    suspend fun login(username: String, password: String): ApiResult<AuthSessionResponse>
-    suspend fun forgotPassword(identifier: String): ApiResult<ForgotPasswordResponse>
-    suspend fun confirmPasswordReset(identifier: String, code: String, newPassword: String): ApiResult<Unit>
+    suspend fun login(
+        username: String,
+        password: String,
+        companySlug: String? = null
+    ): ApiResult<AuthSessionResponse>
+
+    suspend fun forgotPassword(
+        identifier: String,
+        companySlug: String? = null
+    ): ApiResult<ForgotPasswordResponse>
+
+    suspend fun confirmPasswordReset(
+        identifier: String,
+        code: String,
+        newPassword: String,
+        companySlug: String? = null
+    ): ApiResult<Unit>
+
     suspend fun changePassword(currentPassword: String, newPassword: String): ApiResult<AuthTokens>
     suspend fun getMe(): ApiResult<UserProfile>
     suspend fun clearLocalSession(): Pair<AuthTokens?, Long>
@@ -39,26 +55,45 @@ class DefaultAuthRepository(
     override suspend fun hasStoredSession(): Boolean =
         tokenRefreshCoordinator.loadTokens() != null
 
-    override suspend fun login(username: String, password: String): ApiResult<AuthSessionResponse> {
-        val result = authApi.login(LoginRequest(username = username, password = password))
+    override suspend fun login(
+        username: String,
+        password: String,
+        companySlug: String?
+    ): ApiResult<AuthSessionResponse> {
+        val result = authApi.login(
+            LoginRequest(
+                username = username,
+                password = password,
+                companySlug = normalizeCompanySlug(companySlug)
+            )
+        )
         if (result is ApiResult.Success) {
             tokenRefreshCoordinator.startSession(result.data.toAuthTokens())
         }
         return result
     }
 
-    override suspend fun forgotPassword(identifier: String): ApiResult<ForgotPasswordResponse> =
-        authApi.forgotPassword(ForgotPasswordRequest(identifier = identifier))
+    override suspend fun forgotPassword(
+        identifier: String,
+        companySlug: String?
+    ): ApiResult<ForgotPasswordResponse> = authApi.forgotPassword(
+        ForgotPasswordRequest(
+            identifier = identifier,
+            companySlug = normalizeCompanySlug(companySlug)
+        )
+    )
 
     override suspend fun confirmPasswordReset(
         identifier: String,
         code: String,
-        newPassword: String
+        newPassword: String,
+        companySlug: String?
     ): ApiResult<Unit> = authApi.confirmPasswordReset(
         ConfirmPasswordResetRequest(
             identifier = identifier,
             code = code,
-            newPassword = newPassword
+            newPassword = newPassword,
+            companySlug = normalizeCompanySlug(companySlug)
         )
     )
 

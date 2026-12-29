@@ -63,6 +63,7 @@ import justdoneit.shared.generated.resources.login_username_placeholder
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.ui.common.asString
+import pl.kamilbaziak.justdoneit.ui.components.CompanySlugTextField
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
 import pl.kamilbaziak.justdoneit.ui.components.PasswordTextField
 import pl.kamilbaziak.justdoneit.ui.platform.AdaptiveBottomSnackbarHost
@@ -74,6 +75,7 @@ import pl.kamilbaziak.justdoneit.ui.viewmodel.LoginUiState
 fun LoginScreen(
     uiState: LoginUiState,
     snackbarHostState: SnackbarHostState,
+    onCompanySlugChanged: (String) -> Unit,
     onUsernameChanged: (String) -> Unit,
     onPasswordChanged: (String) -> Unit,
     onTogglePasswordVisibility: () -> Unit,
@@ -141,6 +143,13 @@ fun LoginScreen(
                         modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        CompanySlugTextField(
+                            value = uiState.companySlug,
+                            onValueChange = onCompanySlugChanged,
+                            enabled = !uiState.isSubmitting,
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        )
+
                         OutlinedTextField(
                             value = uiState.username,
                             onValueChange = onUsernameChanged,
@@ -264,8 +273,9 @@ private fun RateLimitBanner(remainingSeconds: Long) {
 private fun LoginScreenPreview() {
     JustDoneItTheme {
         LoginScreen(
-            uiState = LoginUiState(username = "k.baziak"),
+            uiState = LoginUiState(companySlug = "justdoneit", username = "k.baziak"),
             snackbarHostState = remember { SnackbarHostState() },
+            onCompanySlugChanged = {},
             onUsernameChanged = {},
             onPasswordChanged = {},
             onTogglePasswordVisibility = {},

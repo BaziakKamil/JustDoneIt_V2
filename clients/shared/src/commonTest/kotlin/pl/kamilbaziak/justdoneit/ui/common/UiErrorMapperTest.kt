@@ -12,6 +12,8 @@ import justdoneit.shared.generated.resources.error_attachment_quota_exceeded
 import justdoneit.shared.generated.resources.error_cannot_change_own_role
 import justdoneit.shared.generated.resources.error_cannot_deactivate_self
 import justdoneit.shared.generated.resources.error_closure_reason_required
+import justdoneit.shared.generated.resources.error_company_project_limit_exceeded
+import justdoneit.shared.generated.resources.error_company_user_limit_exceeded
 import justdoneit.shared.generated.resources.error_email_already_exists
 import justdoneit.shared.generated.resources.error_file_too_large
 import justdoneit.shared.generated.resources.error_forbidden
@@ -30,6 +32,7 @@ import justdoneit.shared.generated.resources.error_new_password_same_as_current
 import justdoneit.shared.generated.resources.error_not_found
 import justdoneit.shared.generated.resources.error_password_change_required
 import justdoneit.shared.generated.resources.error_phone_already_exists
+import justdoneit.shared.generated.resources.error_precondition_failed
 import justdoneit.shared.generated.resources.error_project_closed
 import justdoneit.shared.generated.resources.error_project_not_in_pool
 import justdoneit.shared.generated.resources.error_serialization
@@ -92,6 +95,25 @@ class UiErrorMapperTest {
         assertEquals(
             Res.string.error_forgot_password_generic,
             assertIs<UiText.StringResourceText>(forgotError.toUiText(ErrorContext.FORGOT_PASSWORD)).resource
+        )
+
+        assertEquals(
+            Res.string.error_precondition_failed,
+            assertIs<UiText.StringResourceText>(
+                ApiError.Http(412, ApiErrorCodes.PRECONDITION_FAILED, null, null).toUiText()
+            ).resource
+        )
+        assertEquals(
+            Res.string.error_company_user_limit_exceeded,
+            assertIs<UiText.StringResourceText>(
+                ApiError.Http(409, ApiErrorCodes.COMPANY_USER_LIMIT_EXCEEDED, null, null).toUiText()
+            ).resource
+        )
+        assertEquals(
+            Res.string.error_company_project_limit_exceeded,
+            assertIs<UiText.StringResourceText>(
+                ApiError.Http(409, ApiErrorCodes.COMPANY_PROJECT_LIMIT_EXCEEDED, null, null).toUiText()
+            ).resource
         )
     }
 

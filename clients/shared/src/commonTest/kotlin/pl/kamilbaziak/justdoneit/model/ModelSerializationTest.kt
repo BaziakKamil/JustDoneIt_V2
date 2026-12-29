@@ -73,6 +73,60 @@ class ModelSerializationTest {
         assertEquals("m.bez_kontaktu", parsed.username)
         assertNull(parsed.email)
         assertNull(parsed.phone)
+        assertNull(parsed.companyId)
+        assertNull(parsed.companySlug)
+        assertNull(parsed.companyName)
+    }
+
+    @Test
+    fun deserializesSuperAdminAndCompanyFieldsAndEncodesCompanySlugOnlyWhenProvided() {
+        val superAdminJson = """
+            {
+              "id": "sa-1",
+              "username": "superadmin",
+              "fullName": "Platform Admin",
+              "specialization": "platform",
+              "role": "SUPER_ADMIN",
+              "mustChangePassword": false,
+              "isActive": true
+            }
+        """.trimIndent()
+        val superAdmin = DefaultApiJson.decodeFromString<UserProfile>(superAdminJson)
+        assertEquals(UserRole.SUPER_ADMIN, superAdmin.role)
+        assertNull(superAdmin.companyId)
+
+        val tenantJson = """
+            {
+              "id": "u-1",
+              "username": "t.nowak",
+              "fullName": "Tomasz Nowak",
+              "specialization": "Tiler",
+              "role": "WORKER",
+              "mustChangePassword": false,
+              "isActive": true,
+              "companyId": "company-uuid-2",
+              "companySlug": "budmax",
+              "companyName": "BudMax Remonty"
+            }
+        """.trimIndent()
+        val tenantUser = DefaultApiJson.decodeFromString<UserProfile>(tenantJson)
+        assertEquals("company-uuid-2", tenantUser.companyId)
+        assertEquals("budmax", tenantUser.companySlug)
+        assertEquals("BudMax Remonty", tenantUser.companyName)
+        assertFalse(tenantUser.toString().contains("budmax"))
+        assertFalse(tenantUser.toString().contains("BudMax Remonty"))
+
+        val withSlug = DefaultApiJson.encodeToString(
+            LoginRequest.serializer(),
+            LoginRequest(username = "t.nowak", password = "pw", companySlug = "budmax")
+        )
+        assertEquals("""{"username":"t.nowak","password":"pw","companySlug":"budmax"}""", withSlug)
+
+        val withoutSlug = DefaultApiJson.encodeToString(
+            LoginRequest.serializer(),
+            LoginRequest(username = "superadmin", password = "pw", companySlug = null)
+        )
+        assertEquals("""{"username":"superadmin","password":"pw"}""", withoutSlug)
     }
 
     @Test
@@ -109,9 +163,25 @@ class ModelSerializationTest {
         assertFalse(user.toString().contains("+48500200300"))
         assertFalse(user.toString().contains("Anna Nowak"))
 
-        val loginStr = LoginRequest("a.nowak", "SecretPass123!").toString()
+        val loginStr = LoginRequest("a.nowak", "SecretPass123!", companySlug = "budmax").toString()
         assertFalse(loginStr.contains("a.nowak"))
         assertFalse(loginStr.contains("SecretPass123!"))
+        assertFalse(loginStr.contains("budmax"))
+
+        val forgotStr = ForgotPasswordRequest("anna@justdoneit.pl", companySlug = "budmax").toString()
+        assertFalse(forgotStr.contains("anna@justdoneit.pl"))
+        assertFalse(forgotStr.contains("budmax"))
+
+        val confirmStr = ConfirmPasswordResetRequest(
+            identifier = "anna@justdoneit.pl",
+            code = "AB2C-DEF3",
+            newPassword = "NewPassword123!",
+            companySlug = "budmax"
+        ).toString()
+        assertFalse(confirmStr.contains("anna@justdoneit.pl"))
+        assertFalse(confirmStr.contains("AB2C-DEF3"))
+        assertFalse(confirmStr.contains("NewPassword123!"))
+        assertFalse(confirmStr.contains("budmax"))
 
         assertFalse(RefreshRequest("secret-rt").toString().contains("secret-rt"))
         assertFalse(LogoutRequest("secret-rt").toString().contains("secret-rt"))
@@ -122,10 +192,10 @@ class ModelSerializationTest {
 
         assertFalse(ForgotPasswordRequest("anna@justdoneit.pl").toString().contains("anna@justdoneit.pl"))
 
-        val confirmStr = ConfirmPasswordResetRequest("anna@justdoneit.pl", "A7K9-M2P4", "NewPass456!").toString()
-        assertFalse(confirmStr.contains("anna@justdoneit.pl"))
-        assertFalse(confirmStr.contains("A7K9-M2P4"))
-        assertFalse(confirmStr.contains("NewPass456!"))
+        val confirmWithoutSlugStr = ConfirmPasswordResetRequest("anna@justdoneit.pl", "A7K9-M2P4", "NewPass456!").toString()
+        assertFalse(confirmWithoutSlugStr.contains("anna@justdoneit.pl"))
+        assertFalse(confirmWithoutSlugStr.contains("A7K9-M2P4"))
+        assertFalse(confirmWithoutSlugStr.contains("NewPass456!"))
     }
 
     @Test

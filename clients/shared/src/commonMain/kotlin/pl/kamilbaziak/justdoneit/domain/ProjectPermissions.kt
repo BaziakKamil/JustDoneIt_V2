@@ -72,7 +72,13 @@ data class ProjectPermissions(
 
     companion object {
         fun evaluate(user: UserProfile?, project: ProjectDetails?): ProjectPermissions {
-            if (user == null || !user.isActive || user.mustChangePassword || project == null) {
+            if (
+                user == null ||
+                !user.isActive ||
+                user.mustChangePassword ||
+                user.role == UserRole.SUPER_ADMIN ||
+                project == null
+            ) {
                 return ProjectPermissions()
             }
 

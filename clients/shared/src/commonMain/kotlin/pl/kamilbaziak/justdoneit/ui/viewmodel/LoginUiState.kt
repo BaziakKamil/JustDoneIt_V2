@@ -10,6 +10,7 @@ import pl.kamilbaziak.justdoneit.ui.common.UiText
 
 @Immutable
 data class LoginUiState(
+    val companySlug: String = "",
     val username: String = "",
     val password: String = "",
     val isPasswordVisible: Boolean = false,
@@ -20,9 +21,10 @@ data class LoginUiState(
     val canSubmit: Boolean
         get() = !isSubmitting &&
             rateLimitRemainingSeconds <= 0L &&
+            companySlug.isNotBlank() &&
             username.isNotBlank() &&
             password.isNotEmpty()
 
     override fun toString(): String =
-        "LoginUiState(username=***, password=***, isSubmitting=$isSubmitting, rateLimitRemainingSeconds=$rateLimitRemainingSeconds)"
+        "LoginUiState(companySlug=***, username=***, password=***, isSubmitting=$isSubmitting, rateLimitRemainingSeconds=$rateLimitRemainingSeconds)"
 }

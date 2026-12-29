@@ -7,6 +7,7 @@ package pl.kamilbaziak.justdoneit.ui.navigation
 
 import justdoneit.shared.generated.resources.Res
 import justdoneit.shared.generated.resources.role_admin
+import justdoneit.shared.generated.resources.role_super_admin
 import justdoneit.shared.generated.resources.role_supervisor
 import justdoneit.shared.generated.resources.role_worker
 import justdoneit.shared.generated.resources.theme_mode_dark
@@ -58,9 +59,14 @@ class NavigationAndLabelsTest {
 
     @Test
     fun roleAndThemeLabelResourcesMapEveryEnumValue() {
+        assertEquals(Res.string.role_super_admin, UserRole.SUPER_ADMIN.labelResource())
         assertEquals(Res.string.role_admin, UserRole.ADMIN.labelResource())
         assertEquals(Res.string.role_supervisor, UserRole.SUPERVISOR.labelResource())
         assertEquals(Res.string.role_worker, UserRole.WORKER.labelResource())
+        assertEquals(
+            listOf(UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.WORKER),
+            UserRole.COMPANY_ROLES
+        )
 
         assertEquals(Res.string.theme_mode_system, ThemeMode.SYSTEM.labelResource())
         assertEquals(Res.string.theme_mode_light, ThemeMode.LIGHT.labelResource())

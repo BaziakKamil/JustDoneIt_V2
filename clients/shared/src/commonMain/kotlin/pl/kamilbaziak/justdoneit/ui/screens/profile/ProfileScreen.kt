@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Refresh
@@ -49,6 +50,7 @@ import justdoneit.shared.generated.resources.common_not_provided
 import justdoneit.shared.generated.resources.profile_action_change_password
 import justdoneit.shared.generated.resources.profile_action_logout
 import justdoneit.shared.generated.resources.profile_action_refresh
+import justdoneit.shared.generated.resources.profile_label_company
 import justdoneit.shared.generated.resources.profile_label_email
 import justdoneit.shared.generated.resources.profile_label_phone
 import justdoneit.shared.generated.resources.profile_label_specialization
@@ -149,6 +151,18 @@ fun ProfileScreen(
                     color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
                 )
+                val companyLabel = formatCompanyLabel(user.companyName, user.companySlug)
+                if (companyLabel != null) {
+                    ProfileDetailRow(
+                        icon = Icons.Rounded.Business,
+                        label = stringResource(Res.string.profile_label_company),
+                        value = companyLabel
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 52.dp),
+                        color = colors.outlineVariant
+                    )
+                }
                 ProfileDetailRow(
                     icon = Icons.Rounded.Badge,
                     label = stringResource(Res.string.profile_label_username),
@@ -343,6 +357,17 @@ private fun ProfileDetailRow(
     }
 }
 
+private fun formatCompanyLabel(companyName: String?, companySlug: String?): String? {
+    val cleanName = companyName?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanSlug = companySlug?.trim()?.takeIf { it.isNotEmpty() }
+    return when {
+        cleanName != null && cleanSlug != null -> "$cleanName ($cleanSlug)"
+        cleanName != null -> cleanName
+        cleanSlug != null -> cleanSlug
+        else -> null
+    }
+}
+
 private val previewProfileUser = UserProfile(
     id = "user-admin",
     username = "k.baziak",
@@ -352,7 +377,10 @@ private val previewProfileUser = UserProfile(
     specialization = "admin",
     role = UserRole.ADMIN,
     isActive = true,
-    mustChangePassword = false
+    mustChangePassword = false,
+    companyId = "company-jdi",
+    companySlug = "justdoneit",
+    companyName = "JustDoneIt"
 )
 
 @PreviewLightDark

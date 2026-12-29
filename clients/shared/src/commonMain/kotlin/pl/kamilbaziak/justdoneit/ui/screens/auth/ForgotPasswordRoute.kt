@@ -22,6 +22,7 @@ fun ForgotPasswordRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ForgotPasswordScreen(
         uiState = state,
+        onCompanySlugChanged = viewModel::onCompanySlugChanged,
         onIdentifierChanged = viewModel::onIdentifierChanged,
         onSubmitRequest = viewModel::submitForgotPassword,
         onProceedToConfirm = onProceedToConfirm,

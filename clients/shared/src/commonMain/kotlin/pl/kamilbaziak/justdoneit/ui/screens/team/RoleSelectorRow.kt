@@ -47,7 +47,7 @@ internal fun RoleSelectorRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            UserRole.entries.forEach { role ->
+            UserRole.COMPANY_ROLES.forEach { role ->
                 FilterChip(
                     selected = selectedRole == role,
                     onClick = { onRoleSelected(role) },

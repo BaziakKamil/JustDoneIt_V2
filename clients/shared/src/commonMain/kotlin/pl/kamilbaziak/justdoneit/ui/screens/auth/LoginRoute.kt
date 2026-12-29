@@ -22,6 +22,7 @@ fun LoginRoute(
     LoginScreen(
         uiState = loginState,
         snackbarHostState = snackbarHostState,
+        onCompanySlugChanged = viewModel::onCompanySlugChanged,
         onUsernameChanged = viewModel::onUsernameChanged,
         onPasswordChanged = viewModel::onPasswordChanged,
         onTogglePasswordVisibility = viewModel::togglePasswordVisibility,

@@ -336,6 +336,32 @@ class ProjectPermissionsTest {
         assertFalse(stagePerms.canComplete)
     }
 
+    @Test
+    fun superAdminIsDeniedAllCompanyRoleAndProjectPermissions() {
+        val superAdmin = user("sa-1", UserRole.SUPER_ADMIN)
+        val rolePerms = RolePermissions.evaluate(superAdmin)
+        assertFalse(rolePerms.canCreateProject)
+        assertFalse(rolePerms.canViewTeam)
+        assertFalse(rolePerms.canManageTeam)
+
+        val proj = project(
+            status = ProjectStatus.PLANNED,
+            stageStatus = StageStatus.PENDING,
+            assignments = emptyList()
+        )
+        val perms = ProjectPermissions.evaluate(superAdmin, proj)
+        val stagePerms = perms.forStage("s-1")
+        assertFalse(perms.isManager)
+        assertFalse(perms.canEditProject)
+        assertFalse(perms.canCloseProject)
+        assertFalse(perms.canUploadPlanPdf)
+        assertFalse(perms.canReportMaterialRequest)
+        assertFalse(perms.canAddComment)
+        assertFalse(stagePerms.canClaim)
+        assertFalse(stagePerms.canStart)
+        assertFalse(stagePerms.canComplete)
+    }
+
     private fun user(id: String, role: UserRole) = UserProfile(
         id = id,
         username = id,

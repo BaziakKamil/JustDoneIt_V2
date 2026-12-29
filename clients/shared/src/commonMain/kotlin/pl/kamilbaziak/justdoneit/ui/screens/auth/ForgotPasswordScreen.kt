@@ -40,6 +40,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,6 +59,7 @@ import justdoneit.shared.generated.resources.forgot_password_submit
 import justdoneit.shared.generated.resources.forgot_password_title
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.ui.common.asString
+import pl.kamilbaziak.justdoneit.ui.components.CompanySlugTextField
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
 import pl.kamilbaziak.justdoneit.ui.components.InlineInfoBanner
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
@@ -67,6 +69,7 @@ import pl.kamilbaziak.justdoneit.ui.viewmodel.PasswordRecoveryUiState
 @Composable
 fun ForgotPasswordScreen(
     uiState: PasswordRecoveryUiState,
+    onCompanySlugChanged: (String) -> Unit,
     onIdentifierChanged: (String) -> Unit,
     onSubmitRequest: () -> Unit,
     onProceedToConfirm: () -> Unit,
@@ -135,6 +138,13 @@ fun ForgotPasswordScreen(
                             text = stringResource(Res.string.forgot_password_step_description),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant
+                        )
+
+                        CompanySlugTextField(
+                            value = uiState.companySlug,
+                            onValueChange = onCompanySlugChanged,
+                            enabled = !uiState.isRequestingCode,
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
                         )
 
                         OutlinedTextField(
@@ -251,7 +261,8 @@ fun ForgotPasswordScreen(
 private fun ForgotPasswordScreenPreview() {
     JustDoneItTheme {
         ForgotPasswordScreen(
-            uiState = PasswordRecoveryUiState(identifier = "jan@firma.pl"),
+            uiState = PasswordRecoveryUiState(companySlug = "justdoneit", identifier = "jan@firma.pl"),
+            onCompanySlugChanged = {},
             onIdentifierChanged = {},
             onSubmitRequest = {},
             onProceedToConfirm = {},
