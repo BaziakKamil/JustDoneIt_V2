@@ -18,46 +18,51 @@ class LoginRateLimiter(
     private val properties: LoginRateLimitProperties,
     private val clock: Clock
 ) {
-    private val ipAndUsernameBucket = SlidingWindowBucket(properties.maxAttempts, properties.window, clock)
-    private val ipBucket = SlidingWindowBucket(properties.maxAttemptsPerIp, properties.window, clock)
-    private val usernameBucket = SlidingWindowBucket(properties.maxAttemptsPerUsername, properties.window, clock)
-    private val changePasswordBucket = SlidingWindowBucket(properties.maxAttempts, properties.window, clock)
-    private val authEndpointIpBucket = FixedCountWindowBucket(
+    private val ipAndUsernameBucket = SlidingWindowBucket<IpTenantUserKey>(properties.maxAttempts, properties.window, clock)
+    private val ipBucket = SlidingWindowBucket<String>(properties.maxAttemptsPerIp, properties.window, clock)
+    private val usernameBucket = SlidingWindowBucket<TenantUserKey>(properties.maxAttemptsPerUsername, properties.window, clock)
+    private val changePasswordBucket = SlidingWindowBucket<UUID>(properties.maxAttempts, properties.window, clock)
+    private val authEndpointIpBucket = FixedCountWindowBucket<IpEndpointKey>(
         maxRequests = properties.authEndpointMaxRequestsPerMinute,
         window = Duration.ofMinutes(1),
         clock = clock
     )
-    private val forgotPasswordIpBucket = FixedCountWindowBucket(
+    private val forgotPasswordIpBucket = FixedCountWindowBucket<String>(
         maxRequests = properties.forgotPasswordMaxRequestsPerWindow,
         window = properties.window,
         clock = clock
     )
-    private val resetConfirmIpBucket = FixedCountWindowBucket(
+    private val resetConfirmIpBucket = FixedCountWindowBucket<String>(
         maxRequests = properties.resetConfirmMaxRequestsPerWindow,
         window = properties.window,
         clock = clock
     )
-    private val resetConfirmCompositeBucket = FixedCountWindowBucket(
+    private val resetConfirmCompositeBucket = FixedCountWindowBucket<IpTenantUserKey>(
         maxRequests = properties.resetConfirmMaxRequestsPerIpAndIdentifier,
         window = properties.window,
         clock = clock
     )
 
-    fun acquireLoginPermit(clientIp: String, usernameKey: String, isNormalizedUsername: Boolean) {
+    fun acquireLoginPermit(
+        clientIp: String,
+        usernameKey: String,
+        isNormalizedUsername: Boolean,
+        tenantKey: String = PLATFORM_TENANT_KEY
+    ) {
         val ipKey = normalizeIpKey(clientIp)
-        val normalizedUsernameKey = normalizeKey(usernameKey)
-        val compositeKey = "$ipKey|$normalizedUsernameKey"
+        val tenantUserKey = TenantUserKey(normalizeKey(tenantKey), normalizeKey(usernameKey))
+        val compositeKey = IpTenantUserKey(ipKey, tenantUserKey.tenant, tenantUserKey.user)
 
         ipBucket.acquire(ipKey)
         try {
             if (isNormalizedUsername) {
-                usernameBucket.acquire(normalizedUsernameKey)
+                usernameBucket.acquire(tenantUserKey)
             }
             try {
                 ipAndUsernameBucket.acquire(compositeKey)
             } catch (ex: RuntimeException) {
                 if (isNormalizedUsername) {
-                    usernameBucket.releaseUnexpected(normalizedUsernameKey)
+                    usernameBucket.releaseUnexpected(tenantUserKey)
                 }
                 throw ex
             }
@@ -67,65 +72,85 @@ class LoginRateLimiter(
         }
     }
 
-    fun recordLoginFailure(clientIp: String, usernameKey: String, isNormalizedUsername: Boolean) {
+    fun recordLoginFailure(
+        clientIp: String,
+        usernameKey: String,
+        isNormalizedUsername: Boolean,
+        tenantKey: String = PLATFORM_TENANT_KEY
+    ) {
         val ipKey = normalizeIpKey(clientIp)
-        val normalizedUsernameKey = normalizeKey(usernameKey)
-        ipAndUsernameBucket.recordFailure("$ipKey|$normalizedUsernameKey")
+        val tenantUserKey = TenantUserKey(normalizeKey(tenantKey), normalizeKey(usernameKey))
+        ipAndUsernameBucket.recordFailure(IpTenantUserKey(ipKey, tenantUserKey.tenant, tenantUserKey.user))
         ipBucket.recordFailure(ipKey)
         if (isNormalizedUsername) {
-            usernameBucket.recordFailure(normalizedUsernameKey)
+            usernameBucket.recordFailure(tenantUserKey)
         }
     }
 
-    fun recordLoginSuccess(clientIp: String, usernameKey: String, isNormalizedUsername: Boolean) {
+    fun recordLoginSuccess(
+        clientIp: String,
+        usernameKey: String,
+        isNormalizedUsername: Boolean,
+        tenantKey: String = PLATFORM_TENANT_KEY
+    ) {
         val ipKey = normalizeIpKey(clientIp)
-        val normalizedUsernameKey = normalizeKey(usernameKey)
-        ipAndUsernameBucket.recordSuccess("$ipKey|$normalizedUsernameKey")
+        val tenantUserKey = TenantUserKey(normalizeKey(tenantKey), normalizeKey(usernameKey))
+        ipAndUsernameBucket.recordSuccess(IpTenantUserKey(ipKey, tenantUserKey.tenant, tenantUserKey.user))
         ipBucket.releaseUnexpected(ipKey)
         if (isNormalizedUsername) {
-            usernameBucket.releaseUnexpected(normalizedUsernameKey)
+            usernameBucket.releaseUnexpected(tenantUserKey)
         }
     }
 
-    fun releaseLoginOnUnexpectedError(clientIp: String, usernameKey: String, isNormalizedUsername: Boolean) {
+    fun releaseLoginOnUnexpectedError(
+        clientIp: String,
+        usernameKey: String,
+        isNormalizedUsername: Boolean,
+        tenantKey: String = PLATFORM_TENANT_KEY
+    ) {
         val ipKey = normalizeIpKey(clientIp)
-        val normalizedUsernameKey = normalizeKey(usernameKey)
-        ipAndUsernameBucket.releaseUnexpected("$ipKey|$normalizedUsernameKey")
+        val tenantUserKey = TenantUserKey(normalizeKey(tenantKey), normalizeKey(usernameKey))
+        ipAndUsernameBucket.releaseUnexpected(IpTenantUserKey(ipKey, tenantUserKey.tenant, tenantUserKey.user))
         ipBucket.releaseUnexpected(ipKey)
         if (isNormalizedUsername) {
-            usernameBucket.releaseUnexpected(normalizedUsernameKey)
+            usernameBucket.releaseUnexpected(tenantUserKey)
         }
     }
 
     fun acquireChangePasswordPermit(userId: UUID) {
-        changePasswordBucket.acquire(userId.toString())
+        changePasswordBucket.acquire(userId)
     }
 
     fun recordChangePasswordFailure(userId: UUID) {
-        changePasswordBucket.recordFailure(userId.toString())
+        changePasswordBucket.recordFailure(userId)
     }
 
     fun recordChangePasswordSuccess(userId: UUID) {
-        changePasswordBucket.recordSuccess(userId.toString())
+        changePasswordBucket.recordSuccess(userId)
     }
 
     fun releaseChangePasswordOnUnexpectedError(userId: UUID) {
-        changePasswordBucket.releaseUnexpected(userId.toString())
+        changePasswordBucket.releaseUnexpected(userId)
     }
 
     fun checkAuthEndpointRateLimit(clientIp: String, endpoint: String) {
-        authEndpointIpBucket.checkAndRecord("${normalizeIpKey(clientIp)}|$endpoint")
+        authEndpointIpBucket.checkAndRecord(IpEndpointKey(normalizeIpKey(clientIp), endpoint))
     }
 
     fun checkForgotPasswordRateLimit(clientIp: String) {
         forgotPasswordIpBucket.checkAndRecord(normalizeIpKey(clientIp))
     }
 
-    fun checkResetConfirmRateLimit(clientIp: String, identifierKey: String) {
+    fun checkResetConfirmRateLimit(
+        clientIp: String,
+        identifierKey: String,
+        tenantKey: String = PLATFORM_TENANT_KEY
+    ) {
         val ipKey = normalizeIpKey(clientIp)
-        val normalizedIdentifier = normalizeKey(identifierKey)
         resetConfirmIpBucket.checkAndRecord(ipKey)
-        resetConfirmCompositeBucket.checkAndRecord("$ipKey|$normalizedIdentifier")
+        resetConfirmCompositeBucket.checkAndRecord(
+            IpTenantUserKey(ipKey, normalizeKey(tenantKey), normalizeKey(identifierKey))
+        )
     }
 
     fun clear() {
@@ -162,18 +187,22 @@ class LoginRateLimiter(
         }
     }
 
-    private class SlidingWindowBucket(
+    private data class TenantUserKey(val tenant: String, val user: String)
+    private data class IpTenantUserKey(val ip: String, val tenant: String, val user: String)
+    private data class IpEndpointKey(val ip: String, val endpoint: String)
+
+    private class SlidingWindowBucket<K : Any>(
         private val maxAttempts: Int,
         private val window: Duration,
         private val clock: Clock
     ) {
-        private val cache: Cache<String, AttemptState> = Caffeine.newBuilder()
+        private val cache: Cache<K, AttemptState> = Caffeine.newBuilder()
             .maximumSize(MAX_TRACKED_KEYS)
             .expireAfterWrite(window)
             .ticker(clock.toCaffeineTicker())
             .build()
 
-        fun acquire(key: String) {
+        fun acquire(key: K) {
             val now = clock.instant()
             val cutoff = now.minus(window)
             var retryAfterSeconds: Long? = null
@@ -192,7 +221,7 @@ class LoginRateLimiter(
             retryAfterSeconds?.let { throw TooManyRequestsException(retryAfterSeconds = it) }
         }
 
-        fun recordFailure(key: String) {
+        fun recordFailure(key: K) {
             val now = clock.instant()
             val cutoff = now.minus(window)
             cache.asMap().compute(key) { _, existing ->
@@ -202,14 +231,14 @@ class LoginRateLimiter(
             }
         }
 
-        fun recordSuccess(key: String) {
+        fun recordSuccess(key: K) {
             cache.asMap().compute(key) { _, existing ->
                 val remainingInFlight = maxOf(0, (existing?.inFlight ?: 0) - 1)
                 if (remainingInFlight == 0) null else AttemptState(emptyList(), remainingInFlight)
             }
         }
 
-        fun releaseUnexpected(key: String) {
+        fun releaseUnexpected(key: K) {
             val cutoff = clock.instant().minus(window)
             cache.asMap().computeIfPresent(key) { _, existing ->
                 val activeFailures = existing.failedAttempts.filter { it.isAfter(cutoff) }
@@ -225,18 +254,18 @@ class LoginRateLimiter(
         fun clear() = cache.invalidateAll()
     }
 
-    private class FixedCountWindowBucket(
+    private class FixedCountWindowBucket<K : Any>(
         private val maxRequests: Int,
         private val window: Duration,
         private val clock: Clock
     ) {
-        private val cache: Cache<String, List<Instant>> = Caffeine.newBuilder()
+        private val cache: Cache<K, List<Instant>> = Caffeine.newBuilder()
             .maximumSize(MAX_TRACKED_KEYS)
             .expireAfterWrite(window)
             .ticker(clock.toCaffeineTicker())
             .build()
 
-        fun checkAndRecord(key: String) {
+        fun checkAndRecord(key: K) {
             val now = clock.instant()
             val cutoff = now.minus(window)
             var retryAfterSeconds: Long? = null
@@ -268,6 +297,8 @@ class LoginRateLimiter(
     )
 
     companion object {
+        const val PLATFORM_TENANT_KEY = "__platform__"
+        const val INVALID_TENANT_KEY = "__invalid__"
         private const val MAX_TRACKED_KEYS = 100_000L
 
         private fun computeRetryAfterSeconds(now: Instant, oldest: Instant?, window: Duration): Long {

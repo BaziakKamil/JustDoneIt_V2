@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import pl.justdoneit.IntegrationTestBase
+import pl.justdoneit.company.CompanyEntity
 import pl.justdoneit.shared.UserRole
 import pl.justdoneit.user.CreateUserRequest
 import pl.justdoneit.user.UpdateUserRequest
@@ -66,17 +67,19 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
     private lateinit var worker: UserEntity
     private lateinit var inactiveWorker: UserEntity
 
+    private lateinit var testCompany: CompanyEntity
+
     @BeforeEach
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
         resetDatabase()
+        testCompany = ensureTestCompany()
 
         val encoded = checkNotNull(passwordEncoder.encode(INITIAL_PASSWORD))
         val now = clock.instant()
         admin = userRepository.save(
-            UserEntity(
-                username = "admin.recovery",
+            UserEntity(companyId = testCompany.id, username = "admin.recovery",
                 fullName = "Szef Firmy",
                 email = "szef@justdoneit.pl",
                 phone = "+48500800001",
@@ -88,8 +91,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             )
         )
         worker = userRepository.save(
-            UserEntity(
-                username = "t.nowak",
+            UserEntity(companyId = testCompany.id, username = "t.nowak",
                 fullName = "Tomasz Nowak",
                 email = "t.nowak@justdoneit.pl",
                 phone = "+48500800002",
@@ -102,8 +104,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             )
         )
         inactiveWorker = userRepository.save(
-            UserEntity(
-                username = "inactive.recovery",
+            UserEntity(companyId = testCompany.id, username = "inactive.recovery",
                 fullName = "Nieaktywny",
                 email = "inactive@justdoneit.pl",
                 phone = "+48500800003",
@@ -130,7 +131,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             mockMvc.post("/api/v1/auth/forgot-password") {
                 with { req -> req.remoteAddr = "198.51.100.${idx + 1}"; req }
                 contentType = MediaType.APPLICATION_JSON
-                content = objectMapper.writeValueAsString(ForgotPasswordRequest(identifier))
+                content = objectMapper.writeValueAsString(ForgotPasswordRequest(companySlug = DEFAULT_COMPANY_SLUG, identifier = identifier))
             }.andExpect {
                 status { isAccepted() }
                 jsonPath("$.message") { isNotEmpty() }
@@ -168,7 +169,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
         mockMvc.post("/api/v1/auth/forgot-password") {
             with { req -> req.remoteAddr = "198.51.100.99"; req }
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(ForgotPasswordRequest("500 800 002"))
+            content = objectMapper.writeValueAsString(ForgotPasswordRequest(companySlug = DEFAULT_COMPANY_SLUG, identifier = "500 800 002"))
         }.andExpect { status { isAccepted() } }
 
         val allTokens = passwordResetTokenRepository.findAll().sortedBy { it.createdAt }
@@ -190,7 +191,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             with { req -> req.remoteAddr = "198.51.105.1"; req }
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                ConfirmPasswordResetRequest(
+                ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, 
                     identifier = "500 800 002",
                     code = emailCode.formattedCode,
                     newPassword = RESET_PASSWORD
@@ -207,7 +208,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             with { req -> req.remoteAddr = "198.51.105.2"; req }
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                ConfirmPasswordResetRequest(
+                ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, 
                     identifier = "T.NOWAK@justdoneit.pl",
                     code = " ${emailCode.formattedCode.lowercase()} ",
                     newPassword = RESET_PASSWORD
@@ -241,7 +242,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             with { req -> req.remoteAddr = "198.51.105.3"; req }
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                ConfirmPasswordResetRequest(
+                ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, 
                     identifier = "t.nowak@justdoneit.pl",
                     code = emailCode.formattedCode,
                     newPassword = "AnotherPassword789!"
@@ -258,7 +259,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             with { req -> req.remoteAddr = "198.51.105.4"; req }
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                ConfirmPasswordResetRequest(
+                ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, 
                     identifier = "t.nowak@justdoneit.pl",
                     code = phoneCode.formattedCode,
                     newPassword = "PhoneResetPassword9!"
@@ -273,7 +274,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             with { req -> req.remoteAddr = "198.51.105.5"; req }
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                ConfirmPasswordResetRequest(
+                ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, 
                     identifier = "500-800-002",
                     code = phoneCode.formattedCode,
                     newPassword = "PhoneResetPassword9!"
@@ -304,7 +305,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             with { req -> req.remoteAddr = "198.51.106.1"; req }
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                ConfirmPasswordResetRequest("new.email@justdoneit.pl", emailChangeCode.formattedCode, RESET_PASSWORD)
+                ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, identifier = "new.email@justdoneit.pl", code = emailChangeCode.formattedCode, newPassword = RESET_PASSWORD)
             )
         }.andExpect {
             status { isBadRequest() }
@@ -350,7 +351,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             with { req -> req.remoteAddr = "198.51.106.2"; req }
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                ConfirmPasswordResetRequest("inactive@justdoneit.pl", inactiveCode.formattedCode, RESET_PASSWORD)
+                ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, identifier = "inactive@justdoneit.pl", code = inactiveCode.formattedCode, newPassword = RESET_PASSWORD)
             )
         }.andExpect {
             status { isBadRequest() }
@@ -368,7 +369,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
                 with { req -> req.remoteAddr = "198.51.101.${attempt + 1}"; req }
                 contentType = MediaType.APPLICATION_JSON
                 content = objectMapper.writeValueAsString(
-                    ConfirmPasswordResetRequest(
+                    ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, 
                         identifier = "500-800-002",
                         code = "AAAA-BBBB",
                         newPassword = RESET_PASSWORD
@@ -389,7 +390,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             with { req -> req.remoteAddr = "198.51.101.99"; req }
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                ConfirmPasswordResetRequest(
+                ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, 
                     identifier = "+48500800002",
                     code = generated.formattedCode,
                     newPassword = RESET_PASSWORD
@@ -419,7 +420,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             with { req -> req.remoteAddr = "198.51.102.1"; req }
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                ConfirmPasswordResetRequest(
+                ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, 
                     identifier = "t.nowak@justdoneit.pl",
                     code = expiredCode.formattedCode,
                     newPassword = RESET_PASSWORD
@@ -434,7 +435,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
         // DTO validation errors on forgot-password and confirm
         mockMvc.post("/api/v1/auth/forgot-password") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(ForgotPasswordRequest("   "))
+            content = objectMapper.writeValueAsString(ForgotPasswordRequest(companySlug = DEFAULT_COMPANY_SLUG, identifier = "   "))
         }.andExpect {
             status { isBadRequest() }
             jsonPath("$.code") { value("VALIDATION_ERROR") }
@@ -443,7 +444,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
 
         mockMvc.post("/api/v1/auth/reset-password/confirm") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(ConfirmPasswordResetRequest("", "", "short"))
+            content = objectMapper.writeValueAsString(ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, identifier = "", code = "", newPassword = "short"))
         }.andExpect {
             status { isBadRequest() }
             jsonPath("$.code") { value("VALIDATION_ERROR") }
@@ -459,14 +460,14 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             mockMvc.post("/api/v1/auth/forgot-password") {
                 with { req -> req.remoteAddr = "203.0.113.10"; req }
                 contentType = MediaType.APPLICATION_JSON
-                content = objectMapper.writeValueAsString(ForgotPasswordRequest("user$idx@justdoneit.pl"))
+                content = objectMapper.writeValueAsString(ForgotPasswordRequest(companySlug = DEFAULT_COMPANY_SLUG, identifier = "user$idx@justdoneit.pl"))
             }.andExpect { status { isAccepted() } }
         }
 
         mockMvc.post("/api/v1/auth/forgot-password") {
             with { req -> req.remoteAddr = "203.0.113.10"; req }
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(ForgotPasswordRequest("t.nowak@justdoneit.pl"))
+            content = objectMapper.writeValueAsString(ForgotPasswordRequest(companySlug = DEFAULT_COMPANY_SLUG, identifier = "t.nowak@justdoneit.pl"))
         }.andExpect {
             status { isTooManyRequests() }
             header { exists(HttpHeaders.RETRY_AFTER) }
@@ -478,7 +479,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
                 with { req -> req.remoteAddr = "203.0.113.20"; req }
                 contentType = MediaType.APPLICATION_JSON
                 content = objectMapper.writeValueAsString(
-                    ConfirmPasswordResetRequest("t.nowak@justdoneit.pl", "AAAA-BBBB", RESET_PASSWORD)
+                    ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, identifier = "t.nowak@justdoneit.pl", code = "AAAA-BBBB", newPassword = RESET_PASSWORD)
                 )
             }.andExpect { status { isBadRequest() } }
         }
@@ -487,7 +488,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
             with { req -> req.remoteAddr = "203.0.113.20"; req }
             contentType = MediaType.APPLICATION_JSON
             content = objectMapper.writeValueAsString(
-                ConfirmPasswordResetRequest("t.nowak@justdoneit.pl", "AAAA-BBBB", RESET_PASSWORD)
+                ConfirmPasswordResetRequest(companySlug = DEFAULT_COMPANY_SLUG, identifier = "t.nowak@justdoneit.pl", code = "AAAA-BBBB", newPassword = RESET_PASSWORD)
             )
         }.andExpect {
             status { isTooManyRequests() }
@@ -621,7 +622,7 @@ class PasswordResetIntegrationTest : IntegrationTestBase() {
     private fun login(username: String, password: String): AuthTokenResponse {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = password))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = username, password = password))
         }.andExpect {
             status { isOk() }
         }.andReturn()

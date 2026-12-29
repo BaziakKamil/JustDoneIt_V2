@@ -2,6 +2,7 @@ package pl.justdoneit.user
 
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
+import pl.justdoneit.company.CompanyEntity
 import pl.justdoneit.shared.MaxUtf8Bytes
 import pl.justdoneit.shared.PasswordPolicy
 import pl.justdoneit.shared.UserRole
@@ -16,10 +17,13 @@ data class UserProfileResponse(
     val specialization: String,
     val role: UserRole,
     val mustChangePassword: Boolean,
-    val isActive: Boolean
+    val isActive: Boolean,
+    val companyId: UUID? = null,
+    val companySlug: String? = null,
+    val companyName: String? = null
 ) {
     override fun toString(): String =
-        "UserProfileResponse(id=$id, username=***, fullName=***, email=***, phone=***, specialization=$specialization, role=$role, mustChangePassword=$mustChangePassword, isActive=$isActive)"
+        "UserProfileResponse(id=$id, companyId=$companyId, username=***, fullName=***, email=***, phone=***, specialization=$specialization, role=$role, mustChangePassword=$mustChangePassword, isActive=$isActive)"
 }
 
 data class CreateUserRequest(
@@ -102,7 +106,7 @@ data class ResetPasswordResponse(
         "ResetPasswordResponse(userId=$userId, temporaryPassword=***)"
 }
 
-fun UserEntity.toProfileResponse(): UserProfileResponse = UserProfileResponse(
+fun UserEntity.toProfileResponse(company: CompanyEntity? = null): UserProfileResponse = UserProfileResponse(
     id = id,
     username = username,
     fullName = fullName,
@@ -111,7 +115,10 @@ fun UserEntity.toProfileResponse(): UserProfileResponse = UserProfileResponse(
     specialization = specialization,
     role = role,
     mustChangePassword = mustChangePassword,
-    isActive = isActive
+    isActive = isActive,
+    companyId = companyId,
+    companySlug = company?.slug,
+    companyName = company?.name
 )
 
 /**
@@ -119,7 +126,7 @@ fun UserEntity.toProfileResponse(): UserProfileResponse = UserProfileResponse(
  * redacts private recovery `email`, hides `mustChangePassword` account state, and hides
  * `ADMIN` phone recovery details while retaining field crew contact phone numbers.
  */
-fun UserEntity.toSupervisorProfileResponse(): UserProfileResponse = UserProfileResponse(
+fun UserEntity.toSupervisorProfileResponse(company: CompanyEntity? = null): UserProfileResponse = UserProfileResponse(
     id = id,
     username = username,
     fullName = fullName,
@@ -128,5 +135,8 @@ fun UserEntity.toSupervisorProfileResponse(): UserProfileResponse = UserProfileR
     specialization = specialization,
     role = role,
     mustChangePassword = false,
-    isActive = isActive
+    isActive = isActive,
+    companyId = companyId,
+    companySlug = company?.slug,
+    companyName = company?.name
 )

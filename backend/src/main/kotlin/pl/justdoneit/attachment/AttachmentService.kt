@@ -84,7 +84,7 @@ class AttachmentService(
         assertProjectQuotaAvailable(preCheckedProject.id, validated.fileSizeBytes)
 
         val attachmentId = UUID.randomUUID()
-        val storageKey = "attachments/${preCheckedProject.id}/$attachmentId"
+        val storageKey = "${preCheckedProject.companyId}/${preCheckedProject.id}/$attachmentId"
 
         val storedSize = file.inputStream.use { input ->
             fileStorageService.store(storageKey, input, AttachmentFileValidator.MAX_FILE_SIZE_BYTES)

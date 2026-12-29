@@ -67,8 +67,10 @@ class UserController(
     @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create user with generated temporary password")
-    fun createUser(@Valid @RequestBody request: CreateUserRequest): CreateUserResponse =
-        userService.createUser(request)
+    fun createUser(
+        @AuthenticationPrincipal principal: AuthenticatedUser,
+        @Valid @RequestBody request: CreateUserRequest
+    ): CreateUserResponse = userService.createUser(principal, request)
 
     @PatchMapping("/{userId}")
     @PreAuthorize("hasRole('ADMIN')")
@@ -77,11 +79,13 @@ class UserController(
         @AuthenticationPrincipal principal: AuthenticatedUser,
         @PathVariable userId: UUID,
         @Valid @RequestBody request: UpdateUserRequest
-    ): UserProfileResponse = userService.updateUser(principal.userId, userId, request)
+    ): UserProfileResponse = userService.updateUser(principal, userId, request)
 
     @PostMapping("/{userId}/reset-password")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Reset user password and revoke active sessions")
-    fun resetPassword(@PathVariable userId: UUID): ResetPasswordResponse =
-        userService.resetPassword(userId)
+    fun resetPassword(
+        @AuthenticationPrincipal principal: AuthenticatedUser,
+        @PathVariable userId: UUID
+    ): ResetPasswordResponse = userService.resetPassword(principal, userId)
 }

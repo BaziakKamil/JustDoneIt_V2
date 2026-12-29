@@ -7,6 +7,8 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.postgresql.PostgreSQLContainer
+import pl.justdoneit.company.CompanyEntity
+import pl.justdoneit.company.CompanyRepository
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -16,6 +18,25 @@ abstract class IntegrationTestBase {
 
     @Autowired
     private lateinit var jdbcTemplate: JdbcTemplate
+
+    @Autowired
+    protected lateinit var companyRepository: CompanyRepository
+
+    protected fun ensureTestCompany(
+        slug: String = DEFAULT_COMPANY_SLUG,
+        name: String = DEFAULT_COMPANY_NAME,
+        isActive: Boolean = true,
+        maxUsers: Int? = null,
+        maxProjects: Int? = null
+    ): CompanyEntity = companyRepository.findBySlug(slug) ?: companyRepository.save(
+        CompanyEntity(
+            slug = slug,
+            name = name,
+            isActive = isActive,
+            maxUsers = maxUsers,
+            maxProjects = maxProjects
+        )
+    )
 
     protected fun resetDatabase() {
         jdbcTemplate.execute(
@@ -33,13 +54,17 @@ abstract class IntegrationTestBase {
                 idempotency_records,
                 password_reset_tokens,
                 refresh_tokens,
-                users
+                users,
+                companies
             CASCADE
             """.trimIndent()
         )
     }
 
     companion object {
+        const val DEFAULT_COMPANY_SLUG = "justdoneit"
+        const val DEFAULT_COMPANY_NAME = "JustDoneIt"
+
         private val postgres: PostgreSQLContainer = PostgreSQLContainer("postgres:17-alpine").apply {
             start()
         }

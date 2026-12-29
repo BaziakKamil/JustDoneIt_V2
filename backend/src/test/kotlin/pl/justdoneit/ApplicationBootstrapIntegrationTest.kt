@@ -71,8 +71,10 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
     @Test
     @Transactional
     fun `persists v1 entities and queries repositories`() {
+        val company = ensureTestCompany()
         val user = userRepository.save(
             UserEntity(
+                companyId = company.id,
                 username = "j.kowalski",
                 fullName = "Jan Kowalski",
                 email = "jan@justdoneit.pl",
@@ -83,11 +85,11 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
             )
         )
 
-        val fetchedUser = userRepository.findByUsername("j.kowalski")
+        val fetchedUser = userRepository.findByCompanyIdAndUsername(company.id, "j.kowalski")
         assertNotNull(fetchedUser)
         assertEquals(user.id, fetchedUser?.id)
-        assertEquals(user.id, userRepository.findIdByEmail("jan@justdoneit.pl"))
-        assertEquals(user.id, userRepository.findIdByPhone("+48500100200"))
+        assertEquals(user.id, userRepository.findIdByCompanyIdAndEmail(company.id, "jan@justdoneit.pl"))
+        assertEquals(user.id, userRepository.findIdByCompanyIdAndPhone(company.id, "+48500100200"))
         assertEquals(false, fetchedUser?.mustChangePassword)
         assertEquals(true, fetchedUser?.isActive)
 
@@ -131,8 +133,10 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
     @Test
     @Transactional
     fun `enforces unique phone constraint on users`() {
+        val company = ensureTestCompany()
         userRepository.saveAndFlush(
             UserEntity(
+                companyId = company.id,
                 username = "p.zielinski",
                 fullName = "Piotr Zielinski",
                 phone = "+48500300400",
@@ -145,6 +149,7 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
         assertThrows(DataIntegrityViolationException::class.java) {
             userRepository.saveAndFlush(
                 UserEntity(
+                    companyId = company.id,
                     username = "p.duplikat",
                     fullName = "Duplikat",
                     phone = "+48500300400",
@@ -159,9 +164,11 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
     @Test
     @Transactional
     fun `enforces unique token_hash constraint on refresh_tokens`() {
+        val company = ensureTestCompany()
         val now = Instant.now()
         val user = userRepository.saveAndFlush(
             UserEntity(
+                companyId = company.id,
                 username = "p.zielinski2",
                 fullName = "Piotr Zielinski",
                 phone = "+48500300401",
@@ -196,9 +203,11 @@ class ApplicationBootstrapIntegrationTest : IntegrationTestBase() {
     @Test
     @Transactional
     fun `enforces unique composite constraint on idempotency_records`() {
+        val company = ensureTestCompany()
         val now = Instant.now()
         val user = userRepository.saveAndFlush(
             UserEntity(
+                companyId = company.id,
                 username = "p.zielinski3",
                 fullName = "Piotr Zielinski",
                 phone = "+48500300402",

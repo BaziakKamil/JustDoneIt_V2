@@ -18,12 +18,14 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import pl.justdoneit.IntegrationTestBase
+import pl.justdoneit.company.CompanyEntity
 import pl.justdoneit.auth.AuthTokenResponse
 import pl.justdoneit.auth.LoginRateLimiter
 import pl.justdoneit.auth.LoginRequest
 import pl.justdoneit.auth.RefreshRequest
 import pl.justdoneit.auth.RefreshTokenRepository
 import pl.justdoneit.auth.UserAuthStateCache
+import pl.justdoneit.shared.CompanySlugNormalizer
 import pl.justdoneit.shared.EmailNormalizer
 import pl.justdoneit.shared.PhoneNumberNormalizer
 import pl.justdoneit.shared.UserRole
@@ -76,18 +78,20 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
     private lateinit var worker: UserEntity
     private lateinit var inactiveWorker: UserEntity
 
+    private lateinit var testCompany: CompanyEntity
+
     @BeforeEach
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
         resetDatabase()
+        testCompany = ensureTestCompany()
 
         val now = clock.instant()
         val encoded = checkNotNull(passwordEncoder.encode(PASSWORD))
 
         admin = userRepository.save(
-            UserEntity(
-                username = "admin",
+            UserEntity(companyId = testCompany.id, username = "admin",
                 fullName = "Szef Admin",
                 email = "admin@justdoneit.pl",
                 phone = "+48500000001",
@@ -99,8 +103,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
             )
         )
         supervisor = userRepository.save(
-            UserEntity(
-                username = "m.brygadzista",
+            UserEntity(companyId = testCompany.id, username = "m.brygadzista",
                 fullName = "Brygadzista Marek",
                 email = "marek@justdoneit.pl",
                 phone = "+48500000002",
@@ -112,8 +115,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
             )
         )
         worker = userRepository.save(
-            UserEntity(
-                username = "j.glazurnik",
+            UserEntity(companyId = testCompany.id, username = "j.glazurnik",
                 fullName = "Jan Glazurnik",
                 email = "jan@justdoneit.pl",
                 phone = "+48500000003",
@@ -125,8 +127,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
             )
         )
         inactiveWorker = userRepository.save(
-            UserEntity(
-                username = "b.pracownik",
+            UserEntity(companyId = testCompany.id, username = "b.pracownik",
                 fullName = "Byly Pracownik",
                 phone = "+48500000004",
                 specialization = "malarz",
@@ -653,6 +654,8 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
 
         val runner = BootstrapAdminRunner(
             properties = BootstrapAdminProperties(
+                companySlug = DEFAULT_COMPANY_SLUG,
+                companyName = DEFAULT_COMPANY_NAME,
                 username = "Szef.Admin",
                 password = "BootstrapAdminPassword1!",
                 fullName = "Pierwszy Szef",
@@ -660,7 +663,9 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
                 phone = "500 777 888",
                 specialization = "admin"
             ),
+            companyRepository = companyRepository,
             userRepository = userRepository,
+            companySlugNormalizer = CompanySlugNormalizer(),
             usernameNormalizer = usernameNormalizer,
             emailNormalizer = emailNormalizer,
             phoneNumberNormalizer = phoneNumberNormalizer,
@@ -669,7 +674,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
         )
 
         runner.run(DefaultApplicationArguments())
-        val created = userRepository.findByUsername("szef.admin")
+        val created = userRepository.findByCompanyIdAndUsername(testCompany.id, "szef.admin")
         assertNotNull(created)
         assertEquals("szef@justdoneit.pl", created?.email)
         assertEquals("+48500777888", created?.phone)
@@ -765,7 +770,7 @@ class UserManagementIntegrationTest : IntegrationTestBase() {
     private fun login(username: String, password: String): AuthTokenResponse {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = password))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = username, password = password))
         }.andExpect {
             status { isOk() }
         }.andReturn()

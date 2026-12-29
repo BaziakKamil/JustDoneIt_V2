@@ -11,6 +11,7 @@ class NotificationPublisher(
     private val clock: Clock
 ) {
     fun publish(
+        companyId: UUID,
         recipientUserId: UUID,
         type: NotificationType,
         title: String,
@@ -19,6 +20,7 @@ class NotificationPublisher(
         createdAt: Instant? = null
     ): NotificationEntity = notificationRepository.save(
         NotificationEntity(
+            companyId = companyId,
             recipientUserId = recipientUserId,
             type = type,
             title = truncateSafe(title, MAX_TITLE_LENGTH),

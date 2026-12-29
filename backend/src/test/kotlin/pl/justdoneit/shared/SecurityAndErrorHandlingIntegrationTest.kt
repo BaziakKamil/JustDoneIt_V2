@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import pl.justdoneit.IntegrationTestBase
+import pl.justdoneit.company.CompanyEntity
 import pl.justdoneit.auth.AuthTokenResponse
 import pl.justdoneit.auth.LoginRateLimiter
 import pl.justdoneit.auth.LoginRequest
@@ -77,15 +78,17 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
 
     private lateinit var worker: UserEntity
 
+    private lateinit var testCompany: CompanyEntity
+
     @BeforeEach
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
         resetDatabase()
+        testCompany = ensureTestCompany()
 
         worker = userRepository.save(
-            UserEntity(
-                username = "t.krawczyk",
+            UserEntity(companyId = testCompany.id, username = "t.krawczyk",
                 fullName = "Tomasz Krawczyk",
                 phone = "+48505100200",
                 specialization = "elektryk",
@@ -112,7 +115,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
             mockMvc.post("/api/v1/auth/login") {
                 with { req -> req.remoteAddr = "198.51.100.10"; req }
                 contentType = MediaType.APPLICATION_JSON
-                content = objectMapper.writeValueAsString(LoginRequest(username = usernameVariant, password = "WrongPassword1!"))
+                content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = usernameVariant, password = "WrongPassword1!"))
             }.andExpect {
                 status { isUnauthorized() }
                 content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
@@ -124,7 +127,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
         mockMvc.post("/api/v1/auth/login") {
             with { req -> req.remoteAddr = "198.51.100.10"; req }
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = "t.krawczyk", password = "WorkerPassword123!"))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = "t.krawczyk", password = "WorkerPassword123!"))
         }.andExpect {
             status { isTooManyRequests() }
             content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
@@ -136,7 +139,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
         mockMvc.post("/api/v1/auth/login") {
             with { req -> req.remoteAddr = "198.51.100.20"; req }
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = "t.krawczyk", password = "WorkerPassword123!"))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = "t.krawczyk", password = "WorkerPassword123!"))
         }.andExpect {
             status { isOk() }
         }
@@ -274,7 +277,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
         mockMvc.post("/api/v1/auth/login") {
             header(HttpHeaders.ORIGIN, "http://localhost:3000")
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = worker.username, password = "WorkerPassword123!"))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = worker.username, password = "WorkerPassword123!"))
         }.andExpect {
             status { isOk() }
             header { string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:3000") }
@@ -293,7 +296,7 @@ class SecurityAndErrorHandlingIntegrationTest : IntegrationTestBase() {
     private fun login(username: String, password: String): AuthTokenResponse {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = password))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = username, password = password))
         }.andExpect {
             status { isOk() }
         }.andReturn()

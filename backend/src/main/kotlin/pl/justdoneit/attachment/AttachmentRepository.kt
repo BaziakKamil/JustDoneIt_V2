@@ -27,4 +27,25 @@ interface AttachmentRepository : JpaRepository<AttachmentEntity, UUID> {
 
     @Query("SELECT COALESCE(SUM(a.fileSizeBytes), 0) FROM AttachmentEntity a WHERE a.projectId = :projectId")
     fun sumFileSizeBytesByProjectId(projectId: UUID): Long
+
+    @Query(
+        """
+        SELECT p.companyId, COALESCE(SUM(a.fileSizeBytes), 0)
+        FROM AttachmentEntity a
+        JOIN ProjectEntity p ON a.projectId = p.id
+        WHERE p.companyId IN :companyIds
+        GROUP BY p.companyId
+        """
+    )
+    fun sumFileSizeBytesByCompanyIds(companyIds: Collection<UUID>): List<Array<Any>>
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(a.fileSizeBytes), 0)
+        FROM AttachmentEntity a
+        JOIN ProjectEntity p ON a.projectId = p.id
+        WHERE p.companyId = :companyId
+        """
+    )
+    fun sumFileSizeBytesByCompanyId(companyId: UUID): Long
 }

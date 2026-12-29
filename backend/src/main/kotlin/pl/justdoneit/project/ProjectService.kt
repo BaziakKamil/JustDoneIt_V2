@@ -3,6 +3,8 @@ package pl.justdoneit.project
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import pl.justdoneit.company.CompanyErrorCodes
+import pl.justdoneit.company.CompanyRepository
 import pl.justdoneit.notification.NotificationPublisher
 import pl.justdoneit.notification.NotificationType
 import pl.justdoneit.project.stage.StageAssignmentRepository
@@ -10,6 +12,7 @@ import pl.justdoneit.project.stage.StageEntity
 import pl.justdoneit.project.stage.StageRepository
 import pl.justdoneit.project.stage.StageStatus
 import pl.justdoneit.shared.AuthenticatedUser
+import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.ForbiddenException
 import pl.justdoneit.shared.InputValidation
 import pl.justdoneit.shared.PageRequestFactory
@@ -28,6 +31,7 @@ import java.util.UUID
 
 @Service
 class ProjectService(
+    private val companyRepository: CompanyRepository,
     private val projectRepository: ProjectRepository,
     private val projectStatusHistoryRepository: ProjectStatusHistoryRepository,
     private val stageRepository: StageRepository,
@@ -67,7 +71,9 @@ class ProjectService(
         val hasSearch = trimmedSearch.isNotEmpty()
         val searchPattern = if (hasSearch) SqlLikeUtils.containsPattern(trimmedSearch) else ""
 
+        val companyId = actor.requireCompanyId()
         val projectsPage = projectRepository.searchVisibleProjects(
+            companyId = companyId,
             isAdmin = actor.role == UserRole.ADMIN,
             isSupervisor = actor.role == UserRole.SUPERVISOR,
             actorId = actor.userId,
@@ -133,17 +139,29 @@ class ProjectService(
 
     @Transactional
     fun createProject(actor: AuthenticatedUser, request: CreateProjectRequest): ProjectDetailsResponse {
+        val companyId = actor.requireCompanyId()
         if (actor.role == UserRole.SUPERVISOR && request.supervisorId != actor.userId) {
             throw ForbiddenException(
                 message = "SUPERVISOR can only assign themselves as project supervisor",
                 code = ProjectErrorCodes.SUPERVISOR_CHANGE_FORBIDDEN
             )
         }
-        val validated = validateCreateRequest(request)
+        val lockedCompany = companyRepository.findByIdForUpdate(companyId)
+            ?: throw ResourceNotFoundException("Company not found", CompanyErrorCodes.COMPANY_NOT_FOUND)
+        val maxProjects = lockedCompany.maxProjects
+        if (maxProjects != null && projectRepository.countByCompanyId(companyId) >= maxProjects) {
+            throw ConflictException(
+                code = CompanyErrorCodes.COMPANY_PROJECT_LIMIT_EXCEEDED,
+                message = "Company project limit ($maxProjects) has been reached"
+            )
+        }
+
+        val validated = validateCreateRequest(companyId, request)
         val now = clock.instant()
 
         val project = projectRepository.save(
             ProjectEntity(
+                companyId = companyId,
                 title = validated.title,
                 address = validated.address,
                 description = validated.description,
@@ -226,6 +244,7 @@ class ProjectService(
                     .filter { it != actor.userId }
                     .forEach { recipientId ->
                         notificationPublisher.publish(
+                            companyId = project.companyId,
                             recipientUserId = recipientId,
                             type = NotificationType.SUPERVISOR_CHANGED,
                             title = "Supervisor changed: ${project.title}",
@@ -291,13 +310,13 @@ class ProjectService(
         return stage.toResponse(activeAssignments, usersById)
     }
 
-    private fun validateCreateRequest(request: CreateProjectRequest): ValidatedCreate {
+    private fun validateCreateRequest(companyId: UUID, request: CreateProjectRequest): ValidatedCreate {
         val errors = mutableMapOf<String, String>()
         val title = InputValidation.validateRequiredText("title", request.title, "Title", errors)
         val address = InputValidation.validateRequiredText("address", request.address, "Address", errors)
         val description = InputValidation.validateRequiredText("description", request.description, "Description", errors)
         validateDateRange(request.startDate, request.plannedEndDate, errors)
-        validateSupervisor(request.supervisorId, errors)
+        validateSupervisor(companyId, request.supervisorId, errors)
         val sanitizedTools = validateTools(request.toolsToBring, errors)
 
         val mainStageTitle = request.mainStageTitle?.let {
@@ -351,7 +370,7 @@ class ProjectService(
         validateDateRange(effectiveStartDate, effectivePlannedEndDate, errors)
 
         if (supervisorChanged) {
-            validateSupervisor(checkNotNull(request.supervisorId), errors)
+            validateSupervisor(project.companyId, checkNotNull(request.supervisorId), errors)
         }
 
         if (errors.isNotEmpty()) {
@@ -408,8 +427,8 @@ class ProjectService(
         ProjectView.CLOSED -> listOf(ProjectStatus.CLOSED)
     }
 
-    private fun validateSupervisor(supervisorId: UUID, errors: MutableMap<String, String>) {
-        val supervisor = userRepository.findById(supervisorId).orElse(null)
+    private fun validateSupervisor(companyId: UUID, supervisorId: UUID, errors: MutableMap<String, String>) {
+        val supervisor = userRepository.findByIdAndCompanyId(supervisorId, companyId)
         val valid = supervisor != null &&
             supervisor.isActive &&
             supervisor.role in ALLOWED_SUPERVISOR_ROLES

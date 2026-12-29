@@ -98,7 +98,17 @@ app:
       forgot-password-max-requests-per-window: ${FORGOT_PASSWORD_RATE_LIMIT_MAX_REQUESTS:5}
       reset-confirm-max-requests-per-window: ${RESET_CONFIRM_RATE_LIMIT_MAX_REQUESTS:10}
       reset-confirm-max-requests-per-ip-and-identifier: ${RESET_CONFIRM_RATE_LIMIT_MAX_PER_IP_IDENTIFIER:5}
+  bootstrap-super-admin:
+    username: ${BOOTSTRAP_SUPER_ADMIN_USERNAME:}
+    password: ${BOOTSTRAP_SUPER_ADMIN_PASSWORD:}
+    full-name: ${BOOTSTRAP_SUPER_ADMIN_FULL_NAME:Platform Super Admin}
+    email: ${BOOTSTRAP_SUPER_ADMIN_EMAIL:}
+    phone: ${BOOTSTRAP_SUPER_ADMIN_PHONE:}
+    specialization: ${BOOTSTRAP_SUPER_ADMIN_SPECIALIZATION:platform}
+    require-password-change: ${BOOTSTRAP_SUPER_ADMIN_REQUIRE_PASSWORD_CHANGE:true}
   bootstrap-admin:
+    company-slug: ${BOOTSTRAP_ADMIN_COMPANY_SLUG:justdoneit}
+    company-name: ${BOOTSTRAP_ADMIN_COMPANY_NAME:JustDoneIt}
     username: ${BOOTSTRAP_ADMIN_USERNAME:}
     password: ${BOOTSTRAP_ADMIN_PASSWORD:}
     full-name: ${BOOTSTRAP_ADMIN_FULL_NAME:Administrator}

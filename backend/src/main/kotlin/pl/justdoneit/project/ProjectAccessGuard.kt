@@ -17,13 +17,15 @@ class ProjectAccessGuard(
     private val stageAssignmentRepository: StageAssignmentRepository
 ) {
     fun requireVisibleProject(actor: AuthenticatedUser, projectId: UUID): ProjectEntity {
-        val project = projectRepository.findById(projectId)
-            .orElseThrow { ResourceNotFoundException("Project not found") }
+        val companyId = actor.requireCompanyId()
+        val project = projectRepository.findByIdAndCompanyId(projectId, companyId)
+            ?: throw ResourceNotFoundException("Project not found")
         return ensureVisible(actor, project)
     }
 
     fun requireVisibleProjectForUpdate(actor: AuthenticatedUser, projectId: UUID): ProjectEntity {
-        val project = projectRepository.findByIdForUpdate(projectId)
+        val companyId = actor.requireCompanyId()
+        val project = projectRepository.findByIdAndCompanyIdForUpdate(projectId, companyId)
             ?: throw ResourceNotFoundException("Project not found")
         return ensureVisible(actor, project)
     }
@@ -32,8 +34,9 @@ class ProjectAccessGuard(
         ensureEditable(actor, requireVisibleProjectForUpdate(actor, projectId))
 
     fun isManager(actor: AuthenticatedUser, project: ProjectEntity): Boolean =
-        actor.role == UserRole.ADMIN ||
-            (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId)
+        actor.companyId == project.companyId &&
+            (actor.role == UserRole.ADMIN ||
+                (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId))
 
     fun requireParticipantOrManager(actor: AuthenticatedUser, project: ProjectEntity) {
         if (isManager(actor, project)) return
@@ -76,6 +79,7 @@ class ProjectAccessGuard(
     }
 
     private fun isVisibleTo(actor: AuthenticatedUser, project: ProjectEntity): Boolean {
+        if (actor.companyId != project.companyId) return false
         if (actor.role == UserRole.ADMIN) return true
         if (actor.role == UserRole.SUPERVISOR && project.supervisorId == actor.userId) return true
         if (stageAssignmentRepository.existsActiveAssignmentForUserInProject(project.id, actor.userId)) return true

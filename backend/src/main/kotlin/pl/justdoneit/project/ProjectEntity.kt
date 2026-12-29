@@ -16,6 +16,9 @@ import java.util.UUID
 class ProjectEntity(
     id: UUID = UUID.randomUUID(),
 
+    @Column(name = "company_id", nullable = false, updatable = false)
+    val companyId: UUID,
+
     @Column(name = "title", nullable = false, length = 255)
     var title: String,
 

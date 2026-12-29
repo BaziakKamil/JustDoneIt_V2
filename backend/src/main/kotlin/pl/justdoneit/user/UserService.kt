@@ -6,6 +6,8 @@ import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import pl.justdoneit.company.CompanyErrorCodes
+import pl.justdoneit.company.CompanyRepository
 import pl.justdoneit.shared.AuthenticatedUser
 import pl.justdoneit.shared.ConflictException
 import pl.justdoneit.shared.EmailNormalizer
@@ -26,6 +28,7 @@ import java.util.UUID
 
 @Service
 class UserService(
+    private val companyRepository: CompanyRepository,
     private val userRepository: UserRepository,
     private val passwordEncoder: PasswordEncoder,
     private val usernameNormalizer: UsernameNormalizer,
@@ -37,8 +40,11 @@ class UserService(
     private val clock: Clock
 ) {
     @Transactional(readOnly = true)
-    fun getCurrentUser(userId: UUID): UserProfileResponse =
-        findUserOrThrow(userId).toProfileResponse()
+    fun getCurrentUser(userId: UUID): UserProfileResponse {
+        val user = userRepository.findById(userId).orElseThrow { ResourceNotFoundException("User not found") }
+        val company = user.companyId?.let { companyRepository.findById(it).orElse(null) }
+        return user.toProfileResponse(company)
+    }
 
     @Transactional(readOnly = true)
     fun listUsers(
@@ -50,6 +56,8 @@ class UserService(
         size: Int?,
         sort: String?
     ): PageResponse<UserProfileResponse> {
+        val companyId = actor.requireCompanyId()
+        val company = companyRepository.findById(companyId).orElse(null)
         val pageable = PageRequestFactory.create(
             page = page,
             size = size,
@@ -76,32 +84,39 @@ class UserService(
         val searchPattern = if (hasSearch) SqlLikeUtils.containsPattern(trimmedSearch) else ""
 
         return userRepository.searchUsers(
+            companyId = companyId,
             isActive = effectiveActiveFilter,
             role = role,
             hasSearch = hasSearch,
             includeContactSearch = isAdmin,
             searchPattern = searchPattern,
             pageable = pageable
-        ).map { if (isAdmin) it.toProfileResponse() else it.toSupervisorProfileResponse() }.toPageResponse()
+        ).map { if (isAdmin) it.toProfileResponse(company) else it.toSupervisorProfileResponse(company) }.toPageResponse()
     }
 
     @Transactional(readOnly = true)
     fun getUserById(actor: AuthenticatedUser, userId: UUID): UserProfileResponse {
-        val user = findUserOrThrow(userId)
+        val companyId = actor.requireCompanyId()
+        val company = companyRepository.findById(companyId).orElse(null)
+        val user = findUserInCompanyOrThrow(userId, companyId)
         val isAdmin = actor.role == UserRole.ADMIN
         if (!isAdmin && !user.isActive) {
             throw ResourceNotFoundException("User not found")
         }
-        return if (isAdmin) user.toProfileResponse() else user.toSupervisorProfileResponse()
+        return if (isAdmin) user.toProfileResponse(company) else user.toSupervisorProfileResponse(company)
     }
 
-    fun createUser(request: CreateUserRequest): CreateUserResponse {
+    fun createUser(actor: AuthenticatedUser, request: CreateUserRequest): CreateUserResponse {
+        val companyId = actor.requireCompanyId()
         val errors = mutableMapOf<String, String>()
         val normalizedUsername = validateUsername(request.username, errors)
         val normalizedEmail = parseOptionalEmail(request.email, errors)
         val normalizedPhone = parseOptionalPhone(request.phone, errors)
         val cleanFullName = InputValidation.validateRequiredText("fullName", request.fullName, "Full name", errors)
         val cleanSpecialization = InputValidation.validateRequiredText("specialization", request.specialization, "Specialization", errors)
+        if (request.role == UserRole.SUPER_ADMIN) {
+            errors["role"] = "SUPER_ADMIN role cannot be assigned within a company"
+        }
         val providedPassword = request.password
         if (providedPassword != null && providedPassword.isBlank()) {
             errors["password"] = "Password must not be blank"
@@ -114,20 +129,31 @@ class UserService(
         val encodedPassword = checkNotNull(passwordEncoder.encode(providedPassword ?: checkNotNull(generatedPassword)))
         val now = clock.instant()
 
-        val saved = checkNotNull(
+        val (saved, company) = checkNotNull(
             transactionTemplate.execute {
+                val lockedCompany = companyRepository.findByIdForUpdate(companyId)
+                    ?: throw ResourceNotFoundException("Company not found", CompanyErrorCodes.COMPANY_NOT_FOUND)
+                val maxUsers = lockedCompany.maxUsers
+                if (maxUsers != null && userRepository.countByCompanyId(companyId) >= maxUsers) {
+                    throw ConflictException(
+                        code = CompanyErrorCodes.COMPANY_USER_LIMIT_EXCEEDED,
+                        message = "Company user limit ($maxUsers) has been reached"
+                    )
+                }
+
                 val username = checkNotNull(normalizedUsername)
-                if (userRepository.existsByUsername(username)) {
+                if (userRepository.existsByCompanyIdAndUsername(companyId, username)) {
                     throw usernameAlreadyExistsException()
                 }
-                if (normalizedEmail != null && userRepository.existsByEmail(normalizedEmail)) {
+                if (normalizedEmail != null && userRepository.existsByCompanyIdAndEmail(companyId, normalizedEmail)) {
                     throw emailAlreadyExistsException()
                 }
-                if (normalizedPhone != null && userRepository.existsByPhone(normalizedPhone)) {
+                if (normalizedPhone != null && userRepository.existsByCompanyIdAndPhone(companyId, normalizedPhone)) {
                     throw phoneAlreadyExistsException()
                 }
-                saveUserOrTranslateUniqueConflict(
+                val persisted = saveUserOrTranslateUniqueConflict(
                     UserEntity(
+                        companyId = companyId,
                         username = username,
                         fullName = checkNotNull(cleanFullName),
                         email = normalizedEmail,
@@ -141,33 +167,36 @@ class UserService(
                         updatedAt = now
                     )
                 )
+                persisted to lockedCompany
             }
         )
 
         return CreateUserResponse(
-            user = saved.toProfileResponse(),
+            user = saved.toProfileResponse(company),
             temporaryPassword = generatedPassword
         )
     }
 
     @Transactional
-    fun updateUser(actorId: UUID, userId: UUID, request: UpdateUserRequest): UserProfileResponse {
-        val user = findUserForUpdateOrThrow(userId)
-        guardSelfModification(actorId, user, request)
+    fun updateUser(actor: AuthenticatedUser, userId: UUID, request: UpdateUserRequest): UserProfileResponse {
+        val companyId = actor.requireCompanyId()
+        val company = companyRepository.findById(companyId).orElse(null)
+        val user = findUserInCompanyForUpdateOrThrow(userId, companyId)
+        guardSelfModification(actor.userId, user, request)
         val patch = parseAndValidatePatch(request)
 
         if (patch.username != null && patch.username != user.username &&
-            userRepository.existsByUsernameAndIdNot(patch.username, user.id)
+            userRepository.existsByCompanyIdAndUsernameAndIdNot(companyId, patch.username, user.id)
         ) {
             throw usernameAlreadyExistsException()
         }
         if (patch.email != null && patch.email != user.email &&
-            userRepository.existsByEmailAndIdNot(patch.email, user.id)
+            userRepository.existsByCompanyIdAndEmailAndIdNot(companyId, patch.email, user.id)
         ) {
             throw emailAlreadyExistsException()
         }
         if (patch.phone != null && patch.phone != user.phone &&
-            userRepository.existsByPhoneAndIdNot(patch.phone, user.id)
+            userRepository.existsByCompanyIdAndPhoneAndIdNot(companyId, patch.phone, user.id)
         ) {
             throw phoneAlreadyExistsException()
         }
@@ -178,7 +207,7 @@ class UserService(
         val previousPhone = user.phone
         val changed = applyPatch(user, patch)
         if (!changed) {
-            return user.toProfileResponse()
+            return user.toProfileResponse(company)
         }
 
         val now = clock.instant()
@@ -190,11 +219,12 @@ class UserService(
         val contactsChanged = previousEmail != saved.email || previousPhone != saved.phone
         syncSessionState(saved, wasActive, previousRole, contactsChanged, now)
 
-        return saved.toProfileResponse()
+        return saved.toProfileResponse(company)
     }
 
-    fun resetPassword(userId: UUID): ResetPasswordResponse {
-        val existing = findUserOrThrow(userId)
+    fun resetPassword(actor: AuthenticatedUser, userId: UUID): ResetPasswordResponse {
+        val companyId = actor.requireCompanyId()
+        val existing = findUserInCompanyOrThrow(userId, companyId)
         if (!existing.isActive) {
             throw ConflictException(
                 code = UserErrorCodes.USER_INACTIVE,
@@ -207,7 +237,7 @@ class UserService(
         val now = clock.instant()
 
         transactionTemplate.executeWithoutResult {
-            val managed = findUserForUpdateOrThrow(userId)
+            val managed = findUserInCompanyForUpdateOrThrow(userId, companyId)
             if (!managed.isActive) {
                 throw ConflictException(
                     code = UserErrorCodes.USER_INACTIVE,
@@ -228,11 +258,13 @@ class UserService(
         )
     }
 
-    private fun findUserOrThrow(userId: UUID): UserEntity =
-        userRepository.findById(userId).orElseThrow { ResourceNotFoundException("User not found") }
+    private fun findUserInCompanyOrThrow(userId: UUID, companyId: UUID): UserEntity =
+        userRepository.findByIdAndCompanyId(userId, companyId)
+            ?: throw ResourceNotFoundException("User not found")
 
-    private fun findUserForUpdateOrThrow(userId: UUID): UserEntity =
-        userRepository.findByIdForUpdate(userId) ?: throw ResourceNotFoundException("User not found")
+    private fun findUserInCompanyForUpdateOrThrow(userId: UUID, companyId: UUID): UserEntity =
+        userRepository.findByIdAndCompanyIdForUpdate(userId, companyId)
+            ?: throw ResourceNotFoundException("User not found")
 
     private fun guardSelfModification(actorId: UUID, target: UserEntity, request: UpdateUserRequest) {
         if (actorId != target.id) return
@@ -289,6 +321,9 @@ class UserService(
         val username = request.username?.let { validateUsername(it, errors) }
         val fullName = request.fullName?.let { InputValidation.validateRequiredText("fullName", it, "Full name", errors) }
         val specialization = request.specialization?.let { InputValidation.validateRequiredText("specialization", it, "Specialization", errors) }
+        if (request.role == UserRole.SUPER_ADMIN) {
+            errors["role"] = "SUPER_ADMIN role cannot be assigned within a company"
+        }
 
         if (request.clearEmail && request.email != null) {
             errors["email"] = "Cannot set email and clearEmail simultaneously"
@@ -387,9 +422,12 @@ class UserService(
     } catch (ex: DataIntegrityViolationException) {
         val message = ex.mostSpecificCause.message.orEmpty()
         when {
-            message.contains(UNIQUE_USERNAME_CONSTRAINT, ignoreCase = true) -> throw usernameAlreadyExistsException()
-            message.contains(UNIQUE_EMAIL_CONSTRAINT, ignoreCase = true) -> throw emailAlreadyExistsException()
-            message.contains(UNIQUE_PHONE_CONSTRAINT, ignoreCase = true) -> throw phoneAlreadyExistsException()
+            message.contains(UNIQUE_COMPANY_USERNAME_CONSTRAINT, ignoreCase = true) ||
+                message.contains(UNIQUE_PLATFORM_USERNAME_CONSTRAINT, ignoreCase = true) -> throw usernameAlreadyExistsException()
+            message.contains(UNIQUE_COMPANY_EMAIL_CONSTRAINT, ignoreCase = true) ||
+                message.contains(UNIQUE_PLATFORM_EMAIL_CONSTRAINT, ignoreCase = true) -> throw emailAlreadyExistsException()
+            message.contains(UNIQUE_COMPANY_PHONE_CONSTRAINT, ignoreCase = true) ||
+                message.contains(UNIQUE_PLATFORM_PHONE_CONSTRAINT, ignoreCase = true) -> throw phoneAlreadyExistsException()
             else -> throw ex
         }
     }
@@ -422,9 +460,12 @@ class UserService(
     )
 
     companion object {
-        private const val UNIQUE_USERNAME_CONSTRAINT = "uq_users_username"
-        private const val UNIQUE_EMAIL_CONSTRAINT = "uq_users_email"
-        private const val UNIQUE_PHONE_CONSTRAINT = "uq_users_phone"
+        private const val UNIQUE_COMPANY_USERNAME_CONSTRAINT = "uq_users_company_username"
+        private const val UNIQUE_PLATFORM_USERNAME_CONSTRAINT = "uq_users_platform_username"
+        private const val UNIQUE_COMPANY_EMAIL_CONSTRAINT = "uq_users_company_email"
+        private const val UNIQUE_PLATFORM_EMAIL_CONSTRAINT = "uq_users_platform_email"
+        private const val UNIQUE_COMPANY_PHONE_CONSTRAINT = "uq_users_company_phone"
+        private const val UNIQUE_PLATFORM_PHONE_CONSTRAINT = "uq_users_platform_phone"
         private val DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "createdAt")
         private val ALLOWED_SORT_FIELDS = setOf("createdAt", "username", "fullName", "role", "isActive")
     }

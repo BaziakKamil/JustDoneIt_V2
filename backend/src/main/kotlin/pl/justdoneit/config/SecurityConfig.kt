@@ -98,7 +98,15 @@ class SecurityConfig(
             }
             .authorizeHttpRequests { auth ->
                 auth.requestMatchers(*publicMatchers.toTypedArray()).permitAll()
-                auth.requestMatchers(matcher(HttpMethod.GET, "/actuator/info")).hasRole("ADMIN")
+                auth.requestMatchers(matcher(HttpMethod.GET, "/actuator/info")).hasAnyRole("SUPER_ADMIN", "ADMIN")
+                auth.requestMatchers(PathPatternRequestMatcher.withDefaults().matcher("/api/v1/platform/**"))
+                    .hasRole("SUPER_ADMIN")
+                auth.requestMatchers(PathPatternRequestMatcher.withDefaults().matcher("/api/v1/projects/**"))
+                    .hasAnyRole("ADMIN", "SUPERVISOR", "WORKER")
+                auth.requestMatchers(PathPatternRequestMatcher.withDefaults().matcher("/api/v1/users/**"))
+                    .hasAnyRole("ADMIN", "SUPERVISOR")
+                auth.requestMatchers(PathPatternRequestMatcher.withDefaults().matcher("/api/v1/notifications/**"))
+                    .hasAnyRole("ADMIN", "SUPERVISOR", "WORKER")
                 auth.anyRequest().authenticated()
             }
             .addFilterBefore(jsonBodySizeLimitFilter, UsernamePasswordAuthenticationFilter::class.java)

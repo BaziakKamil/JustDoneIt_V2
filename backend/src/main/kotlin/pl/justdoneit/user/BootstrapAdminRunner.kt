@@ -7,6 +7,9 @@ import org.springframework.core.annotation.Order
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import pl.justdoneit.company.CompanyEntity
+import pl.justdoneit.company.CompanyRepository
+import pl.justdoneit.shared.CompanySlugNormalizer
 import pl.justdoneit.shared.EmailNormalizer
 import pl.justdoneit.shared.PasswordPolicy
 import pl.justdoneit.shared.PhoneNumberNormalizer
@@ -18,7 +21,9 @@ import java.time.Clock
 @Order(1)
 class BootstrapAdminRunner(
     private val properties: BootstrapAdminProperties,
+    private val companyRepository: CompanyRepository,
     private val userRepository: UserRepository,
+    private val companySlugNormalizer: CompanySlugNormalizer,
     private val usernameNormalizer: UsernameNormalizer,
     private val emailNormalizer: EmailNormalizer,
     private val phoneNumberNormalizer: PhoneNumberNormalizer,
@@ -31,8 +36,12 @@ class BootstrapAdminRunner(
     @Transactional
     override fun run(args: ApplicationArguments) {
         if (!properties.isConfigured) return
-        if (userRepository.count() > 0L) return
+        if (userRepository.existsByCompanyIdIsNotNull()) return
 
+        val normalizedSlug = companySlugNormalizer.normalize(properties.companySlug)
+        require(!companySlugNormalizer.isReserved(normalizedSlug)) {
+            CompanySlugNormalizer.RESERVED_MESSAGE
+        }
         val normalizedUsername = usernameNormalizer.normalize(properties.username)
         val normalizedEmail = properties.email.takeIf { it.isNotBlank() }?.let { emailNormalizer.normalize(it) }
         val normalizedPhone = properties.phone.takeIf { it.isNotBlank() }?.let { phoneNumberNormalizer.normalize(it) }
@@ -41,8 +50,19 @@ class BootstrapAdminRunner(
         }
 
         val now = clock.instant()
+        val company = companyRepository.findBySlug(normalizedSlug) ?: companyRepository.save(
+            CompanyEntity(
+                slug = normalizedSlug,
+                name = properties.companyName.trim().ifEmpty { normalizedSlug },
+                isActive = true,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+
         val saved = userRepository.save(
             UserEntity(
+                companyId = company.id,
                 username = normalizedUsername,
                 fullName = properties.fullName.trim().ifEmpty { "Administrator" },
                 email = normalizedEmail,
@@ -56,6 +76,6 @@ class BootstrapAdminRunner(
                 updatedAt = now
             )
         )
-        log.info("Bootstrapped initial ADMIN account with id={}", saved.id)
+        log.info("Bootstrapped initial ADMIN account with id={} for companyId={}", saved.id, company.id)
     }
 }

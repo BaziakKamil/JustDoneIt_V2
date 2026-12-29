@@ -38,6 +38,17 @@ interface PasswordResetTokenRepository : JpaRepository<PasswordResetTokenEntity,
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         """
+        UPDATE PasswordResetTokenEntity t
+        SET t.usedAt = :now
+        WHERE t.usedAt IS NULL
+          AND t.userId IN (SELECT u.id FROM UserEntity u WHERE u.companyId = :companyId)
+        """
+    )
+    fun revokeAllActiveByCompanyId(companyId: UUID, now: Instant): Int
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        """
         DELETE FROM PasswordResetTokenEntity t
         WHERE t.expiresAt < :cutoff
            OR (t.usedAt IS NOT NULL AND t.usedAt < :cutoff)

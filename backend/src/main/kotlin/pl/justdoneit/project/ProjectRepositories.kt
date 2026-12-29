@@ -10,14 +10,29 @@ import java.util.UUID
 
 interface ProjectRepository : JpaRepository<ProjectEntity, UUID> {
 
+    fun findByIdAndCompanyId(id: UUID, companyId: UUID): ProjectEntity?
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT p FROM ProjectEntity p WHERE p.id = :id")
-    fun findByIdForUpdate(id: UUID): ProjectEntity?
+    @Query("SELECT p FROM ProjectEntity p WHERE p.id = :id AND p.companyId = :companyId")
+    fun findByIdAndCompanyIdForUpdate(id: UUID, companyId: UUID): ProjectEntity?
+
+    fun countByCompanyId(companyId: UUID): Long
+
+    @Query(
+        """
+        SELECT p.companyId, COUNT(p)
+        FROM ProjectEntity p
+        WHERE p.companyId IN :companyIds
+        GROUP BY p.companyId
+        """
+    )
+    fun countProjectsByCompanyIds(companyIds: Collection<UUID>): List<Array<Any>>
 
     @Query(
         """
         SELECT p FROM ProjectEntity p
-        WHERE (
+        WHERE p.companyId = :companyId
+        AND (
             :isAdmin = TRUE
             OR (:isSupervisor = TRUE AND p.supervisorId = :actorId)
             OR EXISTS (
@@ -64,6 +79,7 @@ interface ProjectRepository : JpaRepository<ProjectEntity, UUID> {
         """
     )
     fun searchVisibleProjects(
+        companyId: UUID,
         isAdmin: Boolean,
         isSupervisor: Boolean,
         actorId: UUID,

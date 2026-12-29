@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import pl.justdoneit.IntegrationTestBase
+import pl.justdoneit.company.CompanyEntity
 import pl.justdoneit.auth.AuthTokenResponse
 import pl.justdoneit.auth.LoginRateLimiter
 import pl.justdoneit.auth.LoginRequest
@@ -78,32 +79,35 @@ class ProjectCrudAndVisibilityIntegrationTest : IntegrationTestBase() {
     private lateinit var workerB: UserEntity
     private lateinit var inactiveSupervisor: UserEntity
 
+    private lateinit var testCompany: CompanyEntity
+
     @BeforeEach
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
         resetDatabase()
+        testCompany = ensureTestCompany()
 
         val encoded = checkNotNull(passwordEncoder.encode(PASSWORD))
         val now = clock.instant()
 
         admin = userRepository.save(
-            UserEntity(username = "admin_pc", fullName = "Szef", phone = "+48500100001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "admin_pc", fullName = "Szef", phone = "+48500100001", specialization = "admin", role = UserRole.ADMIN, passwordHash = encoded, createdAt = now)
         )
         supervisorA = userRepository.save(
-            UserEntity(username = "sup_a_pc", fullName = "Brygadzista A", phone = "+48500100002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "sup_a_pc", fullName = "Brygadzista A", phone = "+48500100002", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         supervisorB = userRepository.save(
-            UserEntity(username = "sup_b_pc", fullName = "Brygadzista B", phone = "+48500100003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "sup_b_pc", fullName = "Brygadzista B", phone = "+48500100003", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, createdAt = now)
         )
         workerA = userRepository.save(
-            UserEntity(username = "worker_a_pc", fullName = "Pracownik A", phone = "+48500100004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "worker_a_pc", fullName = "Pracownik A", phone = "+48500100004", specialization = "glazurnik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         workerB = userRepository.save(
-            UserEntity(username = "worker_b_pc", fullName = "Pracownik B", phone = "+48500100005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "worker_b_pc", fullName = "Pracownik B", phone = "+48500100005", specialization = "hydraulik", role = UserRole.WORKER, passwordHash = encoded, createdAt = now)
         )
         inactiveSupervisor = userRepository.save(
-            UserEntity(username = "inactive_pc", fullName = "Nieaktywny", phone = "+48500100006", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, isActive = false, createdAt = now)
+            UserEntity(companyId = testCompany.id, username = "inactive_pc", fullName = "Nieaktywny", phone = "+48500100006", specialization = "brygadzista", role = UserRole.SUPERVISOR, passwordHash = encoded, isActive = false, createdAt = now)
         )
     }
 
@@ -679,8 +683,7 @@ class ProjectCrudAndVisibilityIntegrationTest : IntegrationTestBase() {
     ): ProjectEntity {
         val now = clock.instant()
         val project = projectRepository.save(
-            ProjectEntity(
-                title = title,
+            ProjectEntity(companyId = testCompany.id, title = title,
                 address = "ul. Testowa 1",
                 description = "Opis $title",
                 status = status,
@@ -721,7 +724,7 @@ class ProjectCrudAndVisibilityIntegrationTest : IntegrationTestBase() {
     private fun login(username: String): String {
         val result = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(username = username, password = PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = username, password = PASSWORD))
         }.andExpect {
             status { isOk() }
         }.andReturn()

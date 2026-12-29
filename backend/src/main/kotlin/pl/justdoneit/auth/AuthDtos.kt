@@ -7,6 +7,8 @@ import pl.justdoneit.shared.PasswordPolicy
 import pl.justdoneit.user.UserProfileResponse
 
 data class LoginRequest(
+    @field:Size(max = 64, message = "Company slug is too long")
+    val companySlug: String? = null,
     @field:NotBlank(message = "Username is required")
     @field:Size(max = 64, message = "Username is too long")
     val username: String,
@@ -14,7 +16,7 @@ data class LoginRequest(
     @field:Size(max = PasswordPolicy.BCRYPT_MAX_BYTES, message = "Password is too long")
     val password: String
 ) {
-    override fun toString(): String = "LoginRequest(username=***, password=***)"
+    override fun toString(): String = "LoginRequest(companySlug=***, username=***, password=***)"
 }
 
 data class RefreshRequest(
@@ -53,11 +55,13 @@ data class ChangePasswordRequest(
 }
 
 data class ForgotPasswordRequest(
+    @field:Size(max = 64, message = "Company slug is too long")
+    val companySlug: String? = null,
     @field:NotBlank(message = "Email or phone number is required")
     @field:Size(max = 255, message = "Identifier is too long")
     val identifier: String
 ) {
-    override fun toString(): String = "ForgotPasswordRequest(identifier=***)"
+    override fun toString(): String = "ForgotPasswordRequest(companySlug=***, identifier=***)"
 }
 
 data class ForgotPasswordResponse(
@@ -65,6 +69,8 @@ data class ForgotPasswordResponse(
 )
 
 data class ConfirmPasswordResetRequest(
+    @field:Size(max = 64, message = "Company slug is too long")
+    val companySlug: String? = null,
     @field:NotBlank(message = "Email or phone number is required")
     @field:Size(max = 255, message = "Identifier is too long")
     val identifier: String,
@@ -84,7 +90,7 @@ data class ConfirmPasswordResetRequest(
     val newPassword: String
 ) {
     override fun toString(): String =
-        "ConfirmPasswordResetRequest(identifier=***, code=***, newPassword=***)"
+        "ConfirmPasswordResetRequest(companySlug=***, identifier=***, code=***, newPassword=***)"
 }
 
 data class AuthTokenResponse(

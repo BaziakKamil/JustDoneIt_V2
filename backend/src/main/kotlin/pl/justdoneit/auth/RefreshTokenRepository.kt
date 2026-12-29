@@ -31,6 +31,17 @@ interface RefreshTokenRepository : JpaRepository<RefreshTokenEntity, UUID> {
     fun revokeAllByUserId(userId: UUID, now: Instant): Int
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        """
+        UPDATE RefreshTokenEntity t
+        SET t.revokedAt = :now
+        WHERE t.revokedAt IS NULL
+          AND t.userId IN (SELECT u.id FROM UserEntity u WHERE u.companyId = :companyId)
+        """
+    )
+    fun revokeAllByCompanyId(companyId: UUID, now: Instant): Int
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM RefreshTokenEntity t WHERE t.expiresAt < :cutoff")
     fun deleteExpiredBefore(cutoff: Instant): Int
 }

@@ -9,6 +9,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.web.filter.OncePerRequestFilter
 import pl.justdoneit.shared.AuthenticatedUser
+import pl.justdoneit.shared.UserRole
 
 class JwtAuthenticationFilter(
     private val jwtService: JwtService,
@@ -25,11 +26,21 @@ class JwtAuthenticationFilter(
             val parsed = jwtService.parseAccessToken(bearerToken)
             if (parsed != null) {
                 val userState = userAuthStateCache.getOrLoad(parsed.userId)
-                if (userState != null && userState.isActive && parsed.tokenVersion == userState.tokenVersion) {
+                val tenantInvariantHolds = userState != null &&
+                    ((userState.role == UserRole.SUPER_ADMIN) == (userState.companyId == null))
+                if (userState != null &&
+                    tenantInvariantHolds &&
+                    userState.isActive &&
+                    userState.companyActive &&
+                    parsed.tokenVersion == userState.tokenVersion &&
+                    parsed.companyId == userState.companyId &&
+                    parsed.role == userState.role
+                ) {
                     val principal = AuthenticatedUser(
                         userId = userState.userId,
                         role = userState.role,
-                        mustChangePassword = userState.mustChangePassword
+                        mustChangePassword = userState.mustChangePassword,
+                        companyId = userState.companyId
                     )
                     val authorities = listOf(SimpleGrantedAuthority("ROLE_${userState.role.name}"))
                     val authentication = UsernamePasswordAuthenticationToken(principal, null, authorities)

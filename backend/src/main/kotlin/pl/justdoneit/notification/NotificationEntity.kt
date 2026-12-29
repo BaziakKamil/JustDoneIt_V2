@@ -22,6 +22,9 @@ enum class NotificationType {
 class NotificationEntity(
     id: UUID = UUID.randomUUID(),
 
+    @Column(name = "company_id", nullable = false, updatable = false)
+    val companyId: UUID,
+
     @Column(name = "recipient_user_id", nullable = false, updatable = false)
     val recipientUserId: UUID,
 

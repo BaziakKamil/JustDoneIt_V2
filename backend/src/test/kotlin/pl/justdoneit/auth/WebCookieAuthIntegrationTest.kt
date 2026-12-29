@@ -14,6 +14,7 @@ import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
 import pl.justdoneit.IntegrationTestBase
+import pl.justdoneit.company.CompanyEntity
 import pl.justdoneit.shared.UserRole
 import pl.justdoneit.user.UserEntity
 import pl.justdoneit.user.UserRepository
@@ -55,15 +56,17 @@ class WebCookieAuthIntegrationTest : IntegrationTestBase() {
 
     private lateinit var worker: UserEntity
 
+    private lateinit var testCompany: CompanyEntity
+
     @BeforeEach
     fun setUp() {
         loginRateLimiter.clear()
         userAuthStateCache.evictAll()
         resetDatabase()
+        testCompany = ensureTestCompany()
 
         worker = userRepository.save(
-            UserEntity(
-                username = "web.worker",
+            UserEntity(companyId = testCompany.id, username = "web.worker",
                 fullName = "Web Worker",
                 email = "web@justdoneit.pl",
                 specialization = "glazurnik",
@@ -83,7 +86,7 @@ class WebCookieAuthIntegrationTest : IntegrationTestBase() {
             header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
             header(WebCookieCsrfGuard.HEADER_SEC_FETCH_SITE, "same-site")
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(worker.username, PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = worker.username, password = PASSWORD))
         }.andExpect { status { isForbidden() } }
 
         // 2. CSRF layer 2: Sec-Fetch-Site: cross-site -> 403
@@ -93,7 +96,7 @@ class WebCookieAuthIntegrationTest : IntegrationTestBase() {
             header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
             header(WebCookieCsrfGuard.HEADER_SEC_FETCH_SITE, "cross-site")
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(worker.username, PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = worker.username, password = PASSWORD))
         }.andExpect { status { isForbidden() } }
 
         // 3. CSRF layer 3: disallowed Origin -> 403
@@ -103,7 +106,7 @@ class WebCookieAuthIntegrationTest : IntegrationTestBase() {
             header(HttpHeaders.ORIGIN, "https://evil.example")
             header(WebCookieCsrfGuard.HEADER_SEC_FETCH_SITE, "same-site")
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(worker.username, PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = worker.username, password = PASSWORD))
         }.andExpect { status { isForbidden() } }
 
         // 4. Missing Sec-Fetch-Site header -> 403
@@ -112,7 +115,7 @@ class WebCookieAuthIntegrationTest : IntegrationTestBase() {
             header(WebCookieCsrfGuard.HEADER_X_REQUESTED_WITH, "XMLHttpRequest")
             header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(worker.username, PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = worker.username, password = PASSWORD))
         }.andExpect { status { isForbidden() } }
 
         // 5. Valid Web cookie login sets __Host-jdi_refresh cookie and hides refreshToken from JSON body
@@ -122,7 +125,7 @@ class WebCookieAuthIntegrationTest : IntegrationTestBase() {
             header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
             header(WebCookieCsrfGuard.HEADER_SEC_FETCH_SITE, "same-site")
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(worker.username, PASSWORD))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = worker.username, password = PASSWORD))
         }.andExpect {
             status { isOk() }
             jsonPath("$.accessToken") { isNotEmpty() }
@@ -249,7 +252,7 @@ class WebCookieAuthIntegrationTest : IntegrationTestBase() {
         // 15. Standard JSON mobile login still works identically without cookie headers
         val mobileLoginJson = mockMvc.post("/api/v1/auth/login") {
             contentType = MediaType.APPLICATION_JSON
-            content = objectMapper.writeValueAsString(LoginRequest(worker.username, updatedPassword))
+            content = objectMapper.writeValueAsString(LoginRequest(companySlug = DEFAULT_COMPANY_SLUG, username = worker.username, password = updatedPassword))
         }.andExpect {
             status { isOk() }
             jsonPath("$.refreshToken") { isNotEmpty() }

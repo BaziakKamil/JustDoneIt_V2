@@ -97,7 +97,7 @@ class StageAssignmentService(
         val stage = requireMutableStageForUpdate(projectId, stageId, "Cannot assign users to a completed stage")
 
         val uniqueUserIds = request.userIds.distinct()
-        val foundUsers = userRepository.findAllById(uniqueUserIds).associateBy { it.id }
+        val foundUsers = userRepository.findAllByIdInAndCompanyId(uniqueUserIds, project.companyId).associateBy { it.id }
         val invalidUserIds = uniqueUserIds.filter { id ->
             val user = foundUsers[id]
             user == null || !user.isActive
@@ -144,6 +144,7 @@ class StageAssignmentService(
                 .filter { it != actor.userId }
                 .forEach { recipientId ->
                     notificationPublisher.publish(
+                        companyId = project.companyId,
                         recipientUserId = recipientId,
                         type = NotificationType.STAGE_ASSIGNED,
                         title = "Assigned to project: ${project.title}",
