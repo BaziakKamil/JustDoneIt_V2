@@ -838,6 +838,6 @@ class DevDemoDataSeeder(
             profile.startsWith("production_")
 
     companion object {
-        const val DEMO_PASSWORD = "JustDoneIt123!"
+        const val DEMO_PASSWORD = "asdf123!@#"
     }
 }
