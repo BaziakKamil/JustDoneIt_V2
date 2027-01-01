@@ -1,0 +1,96 @@
+appId: pl.kamilbaziak.justdoneit
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "login_submit_button"
+    timeout: 15000
+- runFlow:
+    file: subflows/login.yaml
+    env:
+      COMPANY_SLUG: "justdoneit"
+      USERNAME: "t.nowak"
+      PASSWORD: ${DEMO_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: "nav_tab_pool"
+    timeout: 15000
+- tapOn:
+    id: "nav_tab_pool"
+- extendedWaitUntil:
+    visible:
+      id: "project_card_claim_button"
+    timeout: 10000
+- tapOn:
+    id: "project_card_claim_button"
+- tapOn:
+    id: "nav_tab_projects"
+- extendedWaitUntil:
+    visible: "Zabudowa GK i instalacja elektryczna salonu"
+    timeout: 10000
+- tapOn: "Zabudowa GK i instalacja elektryczna salonu"
+- extendedWaitUntil:
+    visible:
+      id: "stage_action_start"
+    timeout: 10000
+- tapOn:
+    id: "stage_action_start"
+- extendedWaitUntil:
+    visible:
+      id: "stage_action_complete"
+    timeout: 10000
+- tapOn:
+    id: "project_detail_tab_materials"
+- extendedWaitUntil:
+    visible:
+      id: "materials_report_button"
+    timeout: 10000
+- tapOn:
+    id: "materials_report_button"
+- extendedWaitUntil:
+    visible:
+      id: "report_material_item_field"
+    timeout: 10000
+- tapOn:
+    id: "report_material_item_field"
+- inputText: "Fuga E2E"
+- tapOn:
+    id: "report_material_quantity_field"
+- inputText: "3 worki"
+- scrollUntilVisible:
+    element:
+      id: "report_material_submit_button"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "report_material_submit_button"
+- extendedWaitUntil:
+    visible: "Fuga E2E"
+    timeout: 10000
+- tapOn:
+    id: "project_detail_tab_stage"
+- extendedWaitUntil:
+    visible:
+      id: "stage_action_complete"
+    timeout: 10000
+- tapOn:
+    id: "stage_action_complete"
+- extendedWaitUntil:
+    visible:
+      id: "complete_stage_summary_field"
+    timeout: 10000
+- tapOn:
+    id: "complete_stage_summary_field"
+- inputText: "Zakonczono etap testowy E2E."
+- scrollUntilVisible:
+    element:
+      id: "complete_stage_submit_button"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "complete_stage_submit_button"
+- extendedWaitUntil:
+    notVisible:
+      id: "complete_stage_submit_button"
+    timeout: 10000

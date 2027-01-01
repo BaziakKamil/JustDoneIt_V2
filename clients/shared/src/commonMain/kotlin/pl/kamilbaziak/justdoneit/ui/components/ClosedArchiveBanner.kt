@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
@@ -30,6 +31,7 @@ import justdoneit.shared.generated.resources.closed_banner_readonly_note
 import justdoneit.shared.generated.resources.closed_banner_reason_label
 import justdoneit.shared.generated.resources.closed_banner_title
 import org.jetbrains.compose.resources.stringResource
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.formatIsoTimestampToPolish
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 import pl.kamilbaziak.justdoneit.ui.theme.tabular
@@ -48,7 +50,9 @@ fun ClosedArchiveBanner(
     val formattedDate = closedAt?.let { formatIsoTimestampToPolish(it) }.orEmpty()
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(UiTestTags.CLOSED_ARCHIVE_BANNER),
         shape = MaterialTheme.shapes.medium,
         color = closedColors.container,
         border = BorderStroke(1.dp, closedColors.border)

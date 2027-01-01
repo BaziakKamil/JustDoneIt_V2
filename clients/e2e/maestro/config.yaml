@@ -1,0 +1,9 @@
+flows:
+  - "0*.yaml"
+executionOrder:
+  continueOnFailure: false
+  flowsOrder:
+    - 01_login_session_persistence
+    - 02_inactive_user_blocked_and_tenant_isolation
+    - 03_worker_pool_claim_start_material_complete
+    - 04_supervisor_notifications_materials_and_closed_readonly

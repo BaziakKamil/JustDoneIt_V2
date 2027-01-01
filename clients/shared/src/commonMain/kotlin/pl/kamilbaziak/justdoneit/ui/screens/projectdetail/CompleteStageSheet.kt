@@ -19,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
@@ -28,6 +29,7 @@ import justdoneit.shared.generated.resources.complete_stage_submit
 import justdoneit.shared.generated.resources.complete_stage_summary_label
 import justdoneit.shared.generated.resources.complete_stage_summary_placeholder
 import org.jetbrains.compose.resources.stringResource
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.components.FormModalBottomSheet
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
@@ -101,14 +103,17 @@ private fun CompleteStageSheetContent(
             minLines = 3,
             maxLines = 6,
             shape = MaterialTheme.shapes.small,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(UiTestTags.COMPLETE_STAGE_SUMMARY_FIELD)
         )
 
         SheetFooterButtons(
             submitLabel = stringResource(Res.string.complete_stage_submit),
             isSubmitting = state.isSubmitting,
             onDismiss = onDismiss,
-            onSubmit = onSubmit
+            onSubmit = onSubmit,
+            submitButtonTestTag = UiTestTags.COMPLETE_STAGE_SUBMIT_BUTTON
         )
     }
 }

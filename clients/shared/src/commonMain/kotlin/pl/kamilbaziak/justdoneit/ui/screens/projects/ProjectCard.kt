@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,7 @@ import justdoneit.shared.generated.resources.project_card_unassigned
 import justdoneit.shared.generated.resources.stage_action_claim
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.model.ProjectSummary
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.formatIsoDateToPolish
 import pl.kamilbaziak.justdoneit.ui.components.OpenMaterialsBadge
 import pl.kamilbaziak.justdoneit.ui.components.ProjectStatusPill
@@ -142,6 +144,7 @@ fun ProjectCard(
                         .fillMaxWidth()
                         .padding(top = 4.dp)
                         .heightIn(min = 48.dp)
+                        .testTag(UiTestTags.PROJECT_CARD_CLAIM_BUTTON)
                 ) {
                     if (isClaiming) {
                         CircularProgressIndicator(

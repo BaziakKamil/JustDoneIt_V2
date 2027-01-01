@@ -51,6 +51,7 @@ import pl.kamilbaziak.justdoneit.domain.ProjectsListUiState
 import pl.kamilbaziak.justdoneit.model.ProjectStatus
 import pl.kamilbaziak.justdoneit.model.ProjectSummary
 import pl.kamilbaziak.justdoneit.model.ProjectView
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.common.toUiText
 import pl.kamilbaziak.justdoneit.ui.components.CardListSkeleton
@@ -86,10 +87,10 @@ fun ProjectsListScreen(
     val closedLabel = stringResource(Res.string.projects_filter_closed)
     val projectViewFilterOptions = remember(activeLabel, poolLabel, completedLabel, closedLabel) {
         listOf(
-            FilterChipOption(ProjectView.ACTIVE, activeLabel),
-            FilterChipOption(ProjectView.POOL, poolLabel),
-            FilterChipOption(ProjectView.COMPLETED, completedLabel),
-            FilterChipOption(ProjectView.CLOSED, closedLabel)
+            FilterChipOption(ProjectView.ACTIVE, activeLabel, UiTestTags.PROJECTS_FILTER_ACTIVE),
+            FilterChipOption(ProjectView.POOL, poolLabel, UiTestTags.PROJECTS_FILTER_POOL),
+            FilterChipOption(ProjectView.COMPLETED, completedLabel, UiTestTags.PROJECTS_FILTER_COMPLETED),
+            FilterChipOption(ProjectView.CLOSED, closedLabel, UiTestTags.PROJECTS_FILTER_CLOSED)
         )
     }
 

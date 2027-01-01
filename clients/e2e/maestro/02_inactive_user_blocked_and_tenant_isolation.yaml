@@ -1,0 +1,35 @@
+appId: pl.kamilbaziak.justdoneit
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "login_submit_button"
+    timeout: 15000
+- runFlow:
+    file: subflows/login.yaml
+    env:
+      COMPANY_SLUG: "justdoneit"
+      USERNAME: "d.mazur"
+      PASSWORD: ${DEMO_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: "login_error_banner"
+    timeout: 10000
+- runFlow:
+    file: subflows/login.yaml
+    env:
+      COMPANY_SLUG: "budmax"
+      USERNAME: "t.nowak"
+      PASSWORD: ${DEMO_PASSWORD}
+- extendedWaitUntil:
+    visible: "Wykończenie apartamentu 85 m²"
+    timeout: 15000
+- assertNotVisible: "Remont łazienki głównej i hydroizolacja"
+- tapOn:
+    id: "nav_tab_pool"
+- extendedWaitUntil:
+    visible: "Remont korytarza biurowego"
+    timeout: 10000
+- assertNotVisible: "Zabudowa GK i instalacja elektryczna salonu"
+- runFlow: subflows/logout.yaml

@@ -19,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
@@ -31,6 +32,7 @@ import justdoneit.shared.generated.resources.materials_sheet_title
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.domain.MaterialRequestDraftState
 import pl.kamilbaziak.justdoneit.network.ApiError
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.UiText
 import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.common.toUiText
@@ -114,7 +116,9 @@ private fun ReportMaterialSheetContent(
             enabled = !draft.isSubmitting,
             singleLine = true,
             shape = MaterialTheme.shapes.small,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(UiTestTags.REPORT_MATERIAL_ITEM_FIELD)
         )
 
         OutlinedTextField(
@@ -126,14 +130,17 @@ private fun ReportMaterialSheetContent(
             minLines = 2,
             maxLines = 4,
             shape = MaterialTheme.shapes.small,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(UiTestTags.REPORT_MATERIAL_QUANTITY_FIELD)
         )
 
         SheetFooterButtons(
             submitLabel = stringResource(Res.string.materials_sheet_submit),
             isSubmitting = draft.isSubmitting,
             onDismiss = onDismiss,
-            onSubmit = onSubmit
+            onSubmit = onSubmit,
+            submitButtonTestTag = UiTestTags.REPORT_MATERIAL_SUBMIT_BUTTON
         )
     }
 }

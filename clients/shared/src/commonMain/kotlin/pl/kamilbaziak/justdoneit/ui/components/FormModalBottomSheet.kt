@@ -15,6 +15,8 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import pl.kamilbaziak.justdoneit.ui.platform.enableTestTagsAsResourceId
 
 /**
  * Shared form [ModalBottomSheet] wrapper that prevents swipe/back dismissal while [isSubmitting]
@@ -40,6 +42,7 @@ fun FormModalBottomSheet(
         onDismissRequest = {
             if (!currentIsSubmitting) onDismiss()
         },
+        modifier = Modifier.enableTestTagsAsResourceId(),
         sheetState = sheetState,
         properties = ModalBottomSheetProperties(
             shouldDismissOnBackPress = !isSubmitting

@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -84,7 +85,9 @@ fun <T> AdaptiveFilterChipRow(
                     selectedLabelColor = colors.onSecondaryContainer,
                     selectedLeadingIconColor = colors.onSecondaryContainer
                 ),
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .let { base -> if (option.testTag != null) base.testTag(option.testTag) else base }
             )
         }
     }

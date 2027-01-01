@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
@@ -36,6 +37,7 @@ import justdoneit.shared.generated.resources.materials_report_button
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.model.MaterialRequest
 import pl.kamilbaziak.justdoneit.model.MaterialRequestStatus
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.common.toUiText
 import pl.kamilbaziak.justdoneit.ui.components.CardListSkeleton
@@ -83,6 +85,7 @@ fun MaterialsTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
+                            .testTag(UiTestTags.MATERIALS_REPORT_BUTTON)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,

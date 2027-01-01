@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
@@ -35,8 +36,10 @@ import justdoneit.shared.generated.resources.close_project_dialog_title
 import justdoneit.shared.generated.resources.close_project_dialog_warning
 import justdoneit.shared.generated.resources.common_cancel
 import org.jetbrains.compose.resources.stringResource
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
+import pl.kamilbaziak.justdoneit.ui.platform.enableTestTagsAsResourceId
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.CloseProjectDialogState
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 
@@ -60,6 +63,7 @@ fun CloseProjectDialog(
         onDismissRequest = {
             if (!state.isSubmitting) onDismiss()
         },
+        modifier = Modifier.enableTestTagsAsResourceId(),
         containerColor = colors.surface,
         icon = {
             Icon(
@@ -104,7 +108,9 @@ fun CloseProjectDialog(
                     containerColor = colors.error,
                     contentColor = colors.onError
                 ),
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag(UiTestTags.CLOSE_PROJECT_CONFIRM_BUTTON)
             ) {
                 if (state.isSubmitting) {
                     CircularProgressIndicator(
@@ -150,7 +156,9 @@ private fun CloseProjectDialogBody(
             minLines = 2,
             maxLines = 4,
             shape = MaterialTheme.shapes.small,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(UiTestTags.CLOSE_PROJECT_REASON_FIELD)
         )
     }
 }

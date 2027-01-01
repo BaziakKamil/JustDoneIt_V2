@@ -19,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
@@ -33,7 +34,8 @@ fun SheetFooterButtons(
     submitEnabled: Boolean = !isSubmitting,
     onDismiss: () -> Unit,
     onSubmit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    submitButtonTestTag: String? = null
 ) {
     Row(
         modifier = modifier
@@ -61,6 +63,7 @@ fun SheetFooterButtons(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
+                .let { base -> if (submitButtonTestTag != null) base.testTag(submitButtonTestTag) else base }
         ) {
             if (isSubmitting) {
                 CircularProgressIndicator(

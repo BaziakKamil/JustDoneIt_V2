@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
@@ -33,6 +34,7 @@ import justdoneit.shared.generated.resources.retry_banner_action
 import justdoneit.shared.generated.resources.retry_banner_idempotency_note
 import justdoneit.shared.generated.resources.retry_banner_title
 import org.jetbrains.compose.resources.stringResource
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 
 /**
@@ -50,7 +52,9 @@ fun RetryBanner(
     val delayedBorder = JustDoneItTheme.extendedColors.statusDelayed.border
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(UiTestTags.RETRY_BANNER),
         shape = MaterialTheme.shapes.small,
         color = colors.errorContainer,
         border = BorderStroke(1.dp, delayedBorder)
@@ -96,6 +100,7 @@ fun RetryBanner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
+                    .testTag(UiTestTags.RETRY_BANNER_ACTION)
             ) {
                 if (isRetrying) {
                     CircularProgressIndicator(

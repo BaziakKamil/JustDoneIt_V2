@@ -122,11 +122,19 @@ This document records third-party libraries, Gradle plugins, build tools, develo
 | Name / Coordinates | Version | SPDX License | Source | Scope | Notes |
 |---|---|---|---|---|---|
 | `org.jetbrains.compose.ui:ui-tooling` | `1.13.0` | `Apache-2.0` | JetBrains s.r.o. | `clients` / `debug-only` | Tooling/debug builds only |
+| `androidx.compose.ui:ui-test-manifest` | `1.13.0` | `Apache-2.0` | The Android Open Source Project | `clients` / `debug-only` | Debug Compose test manifest only |
 | `org.jetbrains.kotlin:kotlin-test` | `2.5.0` | `Apache-2.0` | JetBrains s.r.o. | `clients` / `test-only` | Not distributed |
 | `org.jetbrains.kotlin:kotlin-test-junit` | `2.5.0` | `Apache-2.0` | JetBrains s.r.o. | `clients` / `test-only` | Not distributed |
 | `org.jetbrains.kotlinx:kotlinx-coroutines-test` | `1.11.0` | `Apache-2.0` | JetBrains s.r.o. | `clients` / `test-only` | Not distributed |
 | `io.ktor:ktor-client-mock` | `3.6.2` | `Apache-2.0` | JetBrains s.r.o. | `clients` / `test-only` | Not distributed |
 | `androidx.test:runner` | `1.7.0` | `Apache-2.0` | The Android Open Source Project | `clients` / `test-only` | Not distributed |
+| `androidx.test.ext:junit` | `1.3.0` | `Apache-2.0` | The Android Open Source Project | `clients` / `test-only` | Not distributed |
+| `androidx.compose.ui:ui-test-junit4` | `1.13.0` | `Apache-2.0` | The Android Open Source Project | `clients` / `test-only` | Not distributed |
+| `org.robolectric:robolectric` | `4.18.1` | `MIT` | Robolectric Contributors — [LICENSE](https://opensource.org/licenses/MIT) | `clients` / `test-only` | Not distributed |
+| `io.github.takahirom.roborazzi:roborazzi` | `1.84.0` | `Apache-2.0` | takahirom — [LICENSE](https://www.apache.org/licenses/LICENSE-2.0) | `clients` / `test-only` | Not distributed |
+| `io.github.takahirom.roborazzi:roborazzi-compose` | `1.84.0` | `Apache-2.0` | takahirom — [LICENSE](https://www.apache.org/licenses/LICENSE-2.0) | `clients` / `test-only` | Not distributed |
+| `io.github.takahirom.roborazzi` (Gradle plugin) | `1.84.0` | `Apache-2.0` | takahirom — [LICENSE](https://www.apache.org/licenses/LICENSE-2.0) | `clients` / `build-only` | Gradle plugin |
+| Maestro CLI (`mobile-dev-inc/tap/maestro`) | `2.14.0` | `Apache-2.0` | Mobile.dev Inc. — [LICENSE](https://www.apache.org/licenses/LICENSE-2.0) | `clients` / `dev-only` | External E2E test runner CLI (never bundled) |
 | `com.android.application` | `9.3.1` | `Apache-2.0` | Google / Android Tools | `clients` / `build-only` | Gradle plugin |
 | `com.android.kotlin.multiplatform.library` | `9.3.1` | `Apache-2.0` | Google / Android Tools | `clients` / `build-only` | Gradle plugin |
 | `org.jetbrains.compose` | `1.13.0` | `Apache-2.0` | JetBrains s.r.o. | `clients` / `build-only` | Gradle plugin |
