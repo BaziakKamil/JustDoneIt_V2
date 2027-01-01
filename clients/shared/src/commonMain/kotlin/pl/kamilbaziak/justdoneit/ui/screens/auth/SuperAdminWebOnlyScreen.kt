@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,7 @@ import justdoneit.shared.generated.resources.super_admin_web_only_title
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.model.UserProfile
 import pl.kamilbaziak.justdoneit.model.UserRole
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.components.RoleBadge
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 
@@ -51,7 +53,9 @@ fun SuperAdminWebOnlyScreen(
     val colors = MaterialTheme.colorScheme
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag(UiTestTags.SUPER_ADMIN_WEB_ONLY_SCREEN),
         containerColor = colors.background
     ) { innerPadding ->
         Column(
@@ -106,6 +110,7 @@ fun SuperAdminWebOnlyScreen(
                             .fillMaxWidth()
                             .padding(top = 8.dp)
                             .heightIn(min = 48.dp)
+                            .testTag(UiTestTags.SUPER_ADMIN_LOGOUT_BUTTON)
                     ) {
                         Text(
                             text = stringResource(Res.string.super_admin_web_only_logout),

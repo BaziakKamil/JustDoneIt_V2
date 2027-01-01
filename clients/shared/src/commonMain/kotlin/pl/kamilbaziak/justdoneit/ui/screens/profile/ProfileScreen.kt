@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,7 @@ import justdoneit.shared.generated.resources.profile_section_security
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.model.UserProfile
 import pl.kamilbaziak.justdoneit.model.UserRole
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.labelResource
 import pl.kamilbaziak.justdoneit.ui.common.userInitials
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
@@ -299,7 +301,10 @@ fun ProfileScreen(
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = colors.error
                     ),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTestTags.PROFILE_LOGOUT_BUTTON)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Logout,

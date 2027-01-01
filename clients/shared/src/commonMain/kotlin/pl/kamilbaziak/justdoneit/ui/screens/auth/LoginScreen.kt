@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -62,6 +63,7 @@ import justdoneit.shared.generated.resources.login_username_label
 import justdoneit.shared.generated.resources.login_username_placeholder
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.components.CompanySlugTextField
 import pl.kamilbaziak.justdoneit.ui.components.InlineErrorBanner
@@ -147,7 +149,8 @@ fun LoginScreen(
                             value = uiState.companySlug,
                             onValueChange = onCompanySlugChanged,
                             enabled = !uiState.isSubmitting,
-                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                            modifier = Modifier.testTag(UiTestTags.LOGIN_COMPANY_SLUG_FIELD)
                         )
 
                         OutlinedTextField(
@@ -167,7 +170,9 @@ fun LoginScreen(
                             keyboardActions = KeyboardActions(
                                 onNext = { focusManager.moveFocus(FocusDirection.Down) }
                             ),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(UiTestTags.LOGIN_USERNAME_FIELD)
                         )
 
                         PasswordTextField(
@@ -178,6 +183,8 @@ fun LoginScreen(
                             onToggleVisibility = onTogglePasswordVisibility,
                             enabled = !uiState.isSubmitting,
                             imeAction = ImeAction.Done,
+                            visibilityToggleTestTag = UiTestTags.LOGIN_PASSWORD_VISIBILITY_TOGGLE,
+                            modifier = Modifier.testTag(UiTestTags.LOGIN_PASSWORD_FIELD),
                             onImeAction = {
                                 focusManager.clearFocus()
                                 if (uiState.canSubmit) onSubmit()
@@ -188,7 +195,10 @@ fun LoginScreen(
                         if (uiState.rateLimitRemainingSeconds > 0L) {
                             RateLimitBanner(remainingSeconds = uiState.rateLimitRemainingSeconds)
                         } else if (errorMessage != null) {
-                            InlineErrorBanner(message = errorMessage)
+                            InlineErrorBanner(
+                                message = errorMessage,
+                                modifier = Modifier.testTag(UiTestTags.LOGIN_ERROR_BANNER)
+                            )
                         }
 
                         Button(
@@ -201,6 +211,7 @@ fun LoginScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
+                                .testTag(UiTestTags.LOGIN_SUBMIT_BUTTON)
                         ) {
                             if (uiState.isSubmitting) {
                                 CircularProgressIndicator(

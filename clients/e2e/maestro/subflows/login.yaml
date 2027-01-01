@@ -1,0 +1,21 @@
+appId: pl.kamilbaziak.justdoneit
+---
+- tapOn:
+    id: "login_company_slug_field"
+- eraseText: 64
+- runFlow:
+    when:
+      true: ${COMPANY_SLUG != ""}
+    commands:
+      - inputText: ${COMPANY_SLUG}
+- tapOn:
+    id: "login_username_field"
+- eraseText: 64
+- inputText: ${USERNAME}
+- tapOn:
+    id: "login_password_field"
+- eraseText: 64
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "login_submit_button"

@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,7 +53,8 @@ fun PasswordTextField(
     enabled: Boolean,
     onImeAction: () -> Unit,
     modifier: Modifier = Modifier,
-    imeAction: ImeAction = ImeAction.Next
+    imeAction: ImeAction = ImeAction.Next,
+    visibilityToggleTestTag: String? = null
 ) {
     // Use plain remember (NOT rememberTextFieldState/rememberSaveable) so plaintext passwords
     // are never serialized into Android's onSaveInstanceState Bundle.
@@ -122,7 +124,12 @@ fun PasswordTextField(
             IconToggleButton(
                 checked = visible,
                 onCheckedChange = { onToggleVisibility() },
-                enabled = enabled
+                enabled = enabled,
+                modifier = if (visibilityToggleTestTag != null) {
+                    Modifier.testTag(visibilityToggleTestTag)
+                } else {
+                    Modifier
+                }
             ) {
                 Icon(
                     imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,

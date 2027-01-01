@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
@@ -35,6 +36,7 @@ import justdoneit.shared.generated.resources.stage_action_start
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.domain.ProjectPermissions
 import pl.kamilbaziak.justdoneit.domain.StagePermissions
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectStatusAction
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
 
@@ -59,6 +61,7 @@ fun StagePrimaryActionButton(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
+                .testTag(UiTestTags.STAGE_ACTION_CLAIM)
         ) {
             if (isMutating) {
                 CircularProgressIndicator(
@@ -87,6 +90,7 @@ fun StagePrimaryActionButton(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
+                .testTag(UiTestTags.STAGE_ACTION_START)
         ) {
             if (isMutating) {
                 CircularProgressIndicator(
@@ -115,6 +119,7 @@ fun StagePrimaryActionButton(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
+                .testTag(UiTestTags.STAGE_ACTION_COMPLETE)
         ) {
             Icon(
                 imageVector = Icons.Rounded.TaskAlt,
@@ -140,6 +145,7 @@ fun StagePrimaryActionButton(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 52.dp)
+                        .testTag(UiTestTags.STAGE_ACTION_REOPEN)
                 ) {
                     Text(
                         text = stringResource(Res.string.stage_action_reopen),
@@ -155,6 +161,7 @@ fun StagePrimaryActionButton(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 52.dp)
+                        .testTag(UiTestTags.STAGE_ACTION_CLOSE)
                 ) {
                     Text(
                         text = stringResource(Res.string.stage_action_close),

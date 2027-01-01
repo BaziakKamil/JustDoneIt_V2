@@ -20,10 +20,12 @@ import pl.kamilbaziak.justdoneit.security.AndroidTokenStorage
 import pl.kamilbaziak.justdoneit.theme.AndroidThemePreferenceStorage
 import pl.kamilbaziak.justdoneit.ui.di.projectDetailUiModule
 import pl.kamilbaziak.justdoneit.ui.di.sharedUiModule
+import pl.kamilbaziak.justdoneit.ui.platform.AndroidTestTagsConfig
 
 class JustDoneItApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        AndroidTestTagsConfig.enabled = BuildConfig.DEBUG
         val tokenStorage = AndroidTokenStorage.create(this)
         val themePreferenceStorage = AndroidThemePreferenceStorage.create(this)
         val companySlugStorage = AndroidCompanySlugStorage.create(this)

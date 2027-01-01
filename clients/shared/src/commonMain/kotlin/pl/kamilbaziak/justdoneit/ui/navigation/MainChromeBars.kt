@@ -32,6 +32,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import justdoneit.shared.generated.resources.nav_tab_projects
 import justdoneit.shared.generated.resources.nav_tab_team
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.model.UserRole
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.components.RoleBadge
 import pl.kamilbaziak.justdoneit.ui.platform.AdaptiveTopBarCreateAction
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
@@ -112,17 +114,22 @@ internal fun MainTopAppBar(
             if (showCreateProject) {
                 AdaptiveTopBarCreateAction(
                     contentDescription = stringResource(Res.string.nav_action_create_project),
-                    onClick = onCreateProjectClick
+                    onClick = onCreateProjectClick,
+                    modifier = Modifier.testTag(UiTestTags.TOP_BAR_CREATE_PROJECT_ACTION)
                 )
             }
             if (showCreateUser) {
                 AdaptiveTopBarCreateAction(
                     contentDescription = stringResource(Res.string.nav_action_create_user),
-                    onClick = onCreateUserClick
+                    onClick = onCreateUserClick,
+                    modifier = Modifier.testTag(UiTestTags.TOP_BAR_CREATE_USER_ACTION)
                 )
             }
             if (showProfileAction) {
-                IconButton(onClick = onProfileClick) {
+                IconButton(
+                    onClick = onProfileClick,
+                    modifier = Modifier.testTag(UiTestTags.TOP_BAR_PROFILE_ACTION)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.AccountCircle,
                         contentDescription = stringResource(Res.string.nav_action_open_profile)
@@ -156,9 +163,18 @@ internal fun MainBottomNavigationBar(
         ) {
             tabs.forEach { tab ->
                 val selected = tab.route == selectedRoute
+                val tabTag = when (tab.route) {
+                    MainRoute.Projects -> UiTestTags.NAV_TAB_PROJECTS
+                    MainRoute.Pool -> UiTestTags.NAV_TAB_POOL
+                    MainRoute.Notifications -> UiTestTags.NAV_TAB_NOTIFICATIONS
+                    MainRoute.Team -> UiTestTags.NAV_TAB_TEAM
+                    MainRoute.Profile -> UiTestTags.NAV_TAB_PROFILE
+                    else -> null
+                }
                 NavigationBarItem(
                     selected = selected,
                     onClick = { onTabSelected(tab.route) },
+                    modifier = if (tabTag != null) Modifier.testTag(tabTag) else Modifier,
                     icon = {
                         when (tab.route) {
                             MainRoute.Pool -> BadgedBox(

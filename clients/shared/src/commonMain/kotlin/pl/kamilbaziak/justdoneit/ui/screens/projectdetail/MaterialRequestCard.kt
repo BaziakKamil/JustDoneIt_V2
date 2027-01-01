@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
@@ -32,6 +33,7 @@ import justdoneit.shared.generated.resources.project_detail_unknown_person
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.model.MaterialRequest
 import pl.kamilbaziak.justdoneit.model.MaterialRequestStatus
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.formatIsoTimestampToPolish
 import pl.kamilbaziak.justdoneit.ui.components.MaterialStatusPill
 import pl.kamilbaziak.justdoneit.ui.theme.JustDoneItTheme
@@ -125,6 +127,7 @@ fun MaterialRequestCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
+                                    .testTag(UiTestTags.MATERIAL_ACTION_PREPARED)
                             ) {
                                 Text(
                                     text = stringResource(Res.string.materials_action_mark_prepared),
@@ -139,6 +142,7 @@ fun MaterialRequestCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
+                                    .testTag(UiTestTags.MATERIAL_ACTION_RESOLVED)
                             ) {
                                 Text(
                                     text = stringResource(Res.string.materials_action_mark_resolved),

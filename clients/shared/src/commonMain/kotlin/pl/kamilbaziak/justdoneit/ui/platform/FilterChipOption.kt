@@ -7,5 +7,6 @@ package pl.kamilbaziak.justdoneit.ui.platform
 
 data class FilterChipOption<T>(
     val value: T,
-    val label: String
+    val label: String,
+    val testTag: String? = null
 )

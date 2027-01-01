@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import justdoneit.shared.generated.resources.Res
@@ -47,6 +48,7 @@ import justdoneit.shared.generated.resources.notifications_unread_count
 import org.jetbrains.compose.resources.stringResource
 import pl.kamilbaziak.justdoneit.domain.NotificationsUiState
 import pl.kamilbaziak.justdoneit.model.NotificationItem
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.common.toUiText
 import pl.kamilbaziak.justdoneit.ui.components.CardListSkeleton
@@ -124,7 +126,9 @@ fun NotificationsScreen(
                 TextButton(
                     onClick = onMarkAllAsRead,
                     enabled = !uiState.isMutating,
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(UiTestTags.NOTIFICATIONS_MARK_ALL_READ_BUTTON)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DoneAll,

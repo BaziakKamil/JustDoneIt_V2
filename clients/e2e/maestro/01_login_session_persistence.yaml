@@ -1,0 +1,30 @@
+appId: pl.kamilbaziak.justdoneit
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "login_submit_button"
+    timeout: 15000
+- runFlow:
+    file: subflows/login.yaml
+    env:
+      COMPANY_SLUG: "justdoneit"
+      USERNAME: "k.baziak"
+      PASSWORD: ${DEMO_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: "nav_tab_projects"
+    timeout: 15000
+# Kill and relaunch without clearing state to verify AndroidTokenStorage persistence
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "nav_tab_projects"
+    timeout: 15000
+- runFlow: subflows/logout.yaml
+- assertVisible:
+    id: "login_company_slug_field"
+    text: "justdoneit"

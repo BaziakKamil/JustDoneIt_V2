@@ -49,6 +49,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -73,11 +74,13 @@ import pl.kamilbaziak.justdoneit.model.AttachmentType
 import pl.kamilbaziak.justdoneit.model.MaterialRequest
 import pl.kamilbaziak.justdoneit.model.MaterialRequestStatus
 import pl.kamilbaziak.justdoneit.model.StageAssignment
+import pl.kamilbaziak.justdoneit.ui.common.UiTestTags
 import pl.kamilbaziak.justdoneit.ui.common.asString
 import pl.kamilbaziak.justdoneit.ui.common.toUiText
 import pl.kamilbaziak.justdoneit.ui.components.CardListSkeleton
 import pl.kamilbaziak.justdoneit.ui.components.ErrorStateCard
 import pl.kamilbaziak.justdoneit.ui.platform.AdaptiveBottomSnackbarHost
+import pl.kamilbaziak.justdoneit.ui.platform.enableTestTagsAsResourceId
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectDetailScreenUiState
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectDetailTab
 import pl.kamilbaziak.justdoneit.ui.screens.projectdetail.model.ProjectStatusAction
@@ -159,7 +162,9 @@ fun ProjectDetailScreen(
                         Box {
                             IconButton(
                                 onClick = { menuExpanded = true },
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag(UiTestTags.PROJECT_DETAIL_OVERFLOW_MENU)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.MoreVert,
@@ -168,7 +173,8 @@ fun ProjectDetailScreen(
                             }
                             DropdownMenu(
                                 expanded = menuExpanded,
-                                onDismissRequest = { menuExpanded = false }
+                                onDismissRequest = { menuExpanded = false },
+                                modifier = Modifier.enableTestTagsAsResourceId()
                             ) {
                                 if (permissions.canEditProject) {
                                     DropdownMenuItem(
@@ -217,7 +223,8 @@ fun ProjectDetailScreen(
                                         onClick = {
                                             menuExpanded = false
                                             onCloseProjectClick()
-                                        }
+                                        },
+                                        modifier = Modifier.testTag(UiTestTags.PROJECT_DETAIL_MENU_CLOSE)
                                     )
                                 }
                             }
@@ -327,9 +334,16 @@ fun ProjectDetailScreen(
                             divider = { HorizontalDivider(color = colors.outlineVariant) }
                         ) {
                             tabs.forEachIndexed { index, tab ->
+                                val detailTabTag = when (tab) {
+                                    ProjectDetailTab.STAGE -> UiTestTags.PROJECT_DETAIL_TAB_STAGE
+                                    ProjectDetailTab.MATERIALS -> UiTestTags.PROJECT_DETAIL_TAB_MATERIALS
+                                    ProjectDetailTab.ATTACHMENTS -> UiTestTags.PROJECT_DETAIL_TAB_ATTACHMENTS
+                                    ProjectDetailTab.COMMENTS -> UiTestTags.PROJECT_DETAIL_TAB_COMMENTS
+                                }
                                 Tab(
                                     selected = index == selectedIndex,
                                     onClick = { onTabSelected(tab) },
+                                    modifier = Modifier.testTag(detailTabTag),
                                     text = {
                                         when (tab) {
                                             ProjectDetailTab.STAGE -> Text(

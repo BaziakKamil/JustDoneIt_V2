@@ -1,0 +1,97 @@
+appId: pl.kamilbaziak.justdoneit
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "login_submit_button"
+    timeout: 15000
+- runFlow:
+    file: subflows/login.yaml
+    env:
+      COMPANY_SLUG: "justdoneit"
+      USERNAME: "m.kowalski"
+      PASSWORD: ${DEMO_PASSWORD}
+- extendedWaitUntil:
+    visible:
+      id: "nav_tab_notifications"
+    timeout: 15000
+- tapOn:
+    id: "nav_tab_notifications"
+- extendedWaitUntil:
+    visible:
+      id: "notifications_mark_all_read_button"
+    timeout: 10000
+- tapOn:
+    id: "notifications_mark_all_read_button"
+- extendedWaitUntil:
+    notVisible:
+      id: "notifications_mark_all_read_button"
+    timeout: 10000
+- tapOn:
+    id: "nav_tab_projects"
+- extendedWaitUntil:
+    visible:
+      id: "projects_filter_completed"
+    timeout: 10000
+- tapOn:
+    id: "projects_filter_completed"
+- extendedWaitUntil:
+    visible: "Zabudowa GK i instalacja elektryczna salonu"
+    timeout: 10000
+- tapOn: "Zabudowa GK i instalacja elektryczna salonu"
+- extendedWaitUntil:
+    visible:
+      id: "project_detail_tab_materials"
+    timeout: 10000
+- tapOn:
+    id: "project_detail_tab_materials"
+- extendedWaitUntil:
+    visible: "Fuga E2E"
+    timeout: 10000
+- tapOn:
+    id: "material_action_prepared"
+- extendedWaitUntil:
+    notVisible:
+      id: "material_action_prepared"
+    timeout: 10000
+- tapOn:
+    id: "material_action_resolved"
+- extendedWaitUntil:
+    notVisible:
+      id: "material_action_resolved"
+    timeout: 10000
+- tapOn:
+    id: "project_detail_overflow_menu"
+- extendedWaitUntil:
+    visible:
+      id: "project_detail_menu_close"
+    timeout: 10000
+- tapOn:
+    id: "project_detail_menu_close"
+- extendedWaitUntil:
+    visible:
+      id: "close_project_reason_field"
+    timeout: 10000
+- tapOn:
+    id: "close_project_reason_field"
+- inputText: "Odbior koncowy E2E bez uwag."
+- scrollUntilVisible:
+    element:
+      id: "close_project_confirm_button"
+    direction: DOWN
+    timeout: 5000
+- tapOn:
+    id: "close_project_confirm_button"
+- extendedWaitUntil:
+    visible:
+      id: "closed_archive_banner"
+    timeout: 10000
+- assertNotVisible:
+    id: "project_detail_overflow_menu"
+- assertNotVisible:
+    id: "materials_report_button"
+- assertNotVisible:
+    id: "material_action_prepared"
+- assertNotVisible:
+    id: "material_action_resolved"
