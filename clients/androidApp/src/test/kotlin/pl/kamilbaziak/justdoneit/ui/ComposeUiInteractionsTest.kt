@@ -149,6 +149,7 @@ class ComposeUiInteractionsTest {
         composeTestRule.onNodeWithTag(UiTestTags.STAGE_ACTION_START).assertDoesNotExist()
         composeTestRule.onNodeWithTag(UiTestTags.STAGE_ACTION_COMPLETE).assertDoesNotExist()
         composeTestRule.onNodeWithTag(UiTestTags.STAGE_ACTION_CLOSE).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(UiTestTags.STAGE_ACTION_REOPEN).assertDoesNotExist()
 
         composeTestRule.onNodeWithTag(UiTestTags.PROJECT_DETAIL_TAB_MATERIALS).performClick()
         composeTestRule.onNodeWithTag(UiTestTags.MATERIALS_REPORT_BUTTON).assertDoesNotExist()

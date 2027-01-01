@@ -113,6 +113,12 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      - name: Setup Gradle for backend
+        uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
+        with:
+          build-root-directory: backend
+          gradle-home-cache-cleanup: true
+
       - name: Build backend bootJar
         working-directory: backend
         run: ./gradlew bootJar --no-daemon --stacktrace
@@ -134,7 +140,7 @@ jobs:
           fi
           BOOT_JAR="${JARS[0]}"
           mkdir -p "${RUNNER_TEMP}/justdoneit-ci-storage" backend/build
-          nohup java -jar "${BOOT_JAR}" > backend/build/e2e-backend.log 2>&1 &
+          nohup java -jar "${BOOT_JAR}" < /dev/null > backend/build/e2e-backend.log 2>&1 &
           echo $! > backend/build/e2e-backend.pid
           for i in $(seq 1 45); do
             if curl -sf http://localhost:8080/actuator/health >/dev/null 2>&1; then
@@ -151,6 +157,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Setup Gradle for clients
+        uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
+        with:
+          build-root-directory: clients
+          gradle-home-cache-cleanup: true
 
       - name: Enable KVM group permissions
         run: |

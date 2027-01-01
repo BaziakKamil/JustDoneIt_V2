@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import org.junit.Rule
@@ -137,6 +138,7 @@ class VisualRegressionScreenshotTest {
         darkTheme = true
     ) { SuperAdminContent() }
 
+    @OptIn(ExperimentalRoborazziApi::class)
     private fun captureScreen(
         fileName: String,
         darkTheme: Boolean,
